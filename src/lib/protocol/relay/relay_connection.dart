@@ -26,6 +26,10 @@ class WebSocketRelayConnection implements RelayConnection {
       StreamController<Uint8List>.broadcast();
   bool _connected = false;
 
+  bool get rejectedAsBusy =>
+      _channel?.closeCode == 1013 ||
+      (_channel?.closeReason?.toLowerCase().startsWith('server busy') ?? false);
+
   @override
   bool get isConnected => _connected;
 
@@ -47,7 +51,10 @@ class WebSocketRelayConnection implements RelayConnection {
         }
       },
       onError: _incoming.addError,
-      onDone: () => _connected = false,
+      onDone: () {
+        _connected = false;
+        if (!_incoming.isClosed) unawaited(_incoming.close());
+      },
     );
   }
 

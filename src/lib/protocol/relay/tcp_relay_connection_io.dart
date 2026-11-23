@@ -29,7 +29,10 @@ class TcpRelayConnection implements RelayConnection {
     socket.listen(
       (data) => _incoming.add(Uint8List.fromList(data)),
       onError: _incoming.addError,
-      onDone: () => _connected = false,
+      onDone: () {
+        _connected = false;
+        if (!_incoming.isClosed) unawaited(_incoming.close());
+      },
     );
   }
 

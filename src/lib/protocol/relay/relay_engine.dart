@@ -331,6 +331,10 @@ class RelayEngine with MemoryBlockTransfer implements ProtocolEngine {
     _buffer.addAll(data);
     while (_buffer.length >= 20) {
       final header = String.fromCharCodes(_buffer.take(20));
+      if (!RegExp(r'^[A-Z]{4}[0-9A-Fa-f]{16}$').hasMatch(header)) {
+        _consumeUnframedError();
+        return;
+      }
       final type = header.substring(0, 4);
       final id = header.substring(4, 12);
       final lengthHex = header.substring(12, 20);
@@ -364,6 +368,21 @@ class RelayEngine with MemoryBlockTransfer implements ProtocolEngine {
     }
   }
 
+  /// The TCP relay reports serial-port startup failures as plain text before it
+  /// has initialized the framed protocol. Preserve that diagnostic instead of
+  /// discarding it as a malformed frame and letting the request time out.
+  void _consumeUnframedError() {
+    final newline = _buffer.indexOf(0x0A);
+    if (newline < 0) return;
+
+    var message = String.fromCharCodes(_buffer.sublist(0, newline)).trim();
+    _buffer.removeRange(0, newline + 1);
+    if (message.isEmpty) return;
+
+    _failPending(message);
+    _buffer.clear();
+  }
+
   CommandResult _status(_Frame f, String okType, String message) {
     if (f.type == okType && f.payload.length == 1 && f.payload[0] == 0x4F) {
       return CommandResult.ok(response: message);
@@ -373,7 +392,16 @@ class RelayEngine with MemoryBlockTransfer implements ProtocolEngine {
 
   CommandResult _failure(_Frame f) {
     if (f.type == 'ERRO') {
-      return CommandResult.failure('Relay error: ${_asciiOf(f.payload)}');
+      final response = _asciiOf(f.payload);
+      try {
+        final decoded = jsonDecode(response);
+        if (decoded is Map<String, dynamic> && decoded['error'] is String) {
+          return CommandResult.failure('Relay error: ${decoded['error']}');
+        }
+      } on FormatException {
+        // Older relay servers may return a plain-text error payload.
+      }
+      return CommandResult.failure('Relay error: $response');
     }
     return CommandResult.failure('Unexpected relay response: ${f.type}');
   }
