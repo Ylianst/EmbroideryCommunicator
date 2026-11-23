@@ -12,11 +12,21 @@ import 'transport.dart';
 /// matching the machine's serial parameters. Baud rate can be changed on the
 /// fly, which the high-level protocol uses to upgrade from 19200 to 57600 baud.
 class DesktopSerialTransport implements Transport {
-  DesktopSerialTransport(this.portName, {int baudRate = 19200}) {
+  DesktopSerialTransport(
+    this.portName, {
+    int baudRate = 19200,
+    this.pollInterval,
+  }) {
     _baudRate = baudRate;
   }
 
   final String portName;
+
+  /// Headless clients reconnect for each request. Polling keeps all native
+  /// reads on this isolate, so a killed reader cannot access a freed port.
+  final Duration? pollInterval;
+  Timer? _pollTimer;
+  Object? _readError;
   late int _baudRate;
 
   SerialPort? _port;
@@ -45,8 +55,21 @@ class DesktopSerialTransport implements Transport {
       throw SerialPortError(
           'Failed to open $portName: ${SerialPort.lastError}');
     }
-    port.config = _buildConfig(_baudRate);
     _port = port;
+    port.config = _buildConfig(_baudRate);
+
+    if (pollInterval case final interval?) {
+      _pollTimer = Timer.periodic(interval, (_) {
+        try {
+          final count = port.bytesAvailable;
+          if (count > 0) _incoming.add(port.read(count));
+        } catch (error) {
+          _readError = error;
+          _pollTimer?.cancel();
+        }
+      });
+      return;
+    }
 
     final reader = SerialPortReader(port);
     _reader = reader;
@@ -59,6 +82,7 @@ class DesktopSerialTransport implements Transport {
 
   @override
   Future<void> send(Uint8List data) async {
+    if (_readError case final error?) throw error;
     final port = _port;
     if (port == null || !port.isOpen) {
       throw StateError('Serial port is not open');
@@ -77,6 +101,8 @@ class DesktopSerialTransport implements Transport {
 
   @override
   Future<void> close() async {
+    _pollTimer?.cancel();
+    _pollTimer = null;
     await _readerSub?.cancel();
     _readerSub = null;
     _reader?.close();
