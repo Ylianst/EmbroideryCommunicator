@@ -27,6 +27,10 @@ addresses belong to whichever CPU is currently answering the serial protocol.
 The normal firmware images in this package do **not** contain a boot-ROM bank.
 This is an application-firmware update, not a BIOS replacement.
 
+The main procedure below describes **V4.04**. Section 13 compares it with the
+V3.02 package: the core programming protocol is unchanged, but identification,
+model selection, and image layouts differ.
+
 ### Evidence and limitations
 
 This document combines:
@@ -78,6 +82,10 @@ For example, [English.ini](English.ini) selects:
 
 `NMMV` identifies the sewing application; `SRMV` identifies the embroidery
 application. The updater checks image identity at address `0x200100`.
+
+V4.04's connected-machine identification also reads one byte at `0x57FF80`.
+That additional value participates in the model-aware image selection; the
+V3.02 identification helper does not perform this read.
 
 Optional collections are specified by [Card5.ini](Card5.ini) and
 [Card7.ini](Card7.ini). They are **data images**, not the embroidery CPU's
@@ -372,6 +380,11 @@ Depending on cached connection state, that setup includes:
 
 - `TrME` to select the upstream/PC-facing protocol channel.
 - Reads such as `R200100` to distinguish `SRMV` from sewing firmware.
+- Additional module-information reads during uncached session initialization.
+  For reported embroidery firmware **3.09 or newer**, the DLL reads four-byte
+  pointers at `0x024044` and `0x024004`, then reads 18 and 11 bytes,
+  respectively, from the pointed-to locations. These are ordinary memory
+  reads, not new programming commands.
 - `J05` and `YQ`, with an application/session readiness `O`, during general
   session establishment.
 - A request for **115200 baud**, using `J02`.
@@ -785,6 +798,8 @@ whose image base is `0x10000000`. They are not H8 CPU memory addresses.
 | Halt helper sends `H` | `0x10005300` |
 | Baud divisor mapping and `J` / `BOS` / `EB` | `0x100057B0` |
 | Session identity/target setup | `0x10005980`, `0x10005E30` |
+| Additional module-information reads for firmware >= 3.09 | `0x10005CEB` through `0x10005D65` |
+| Connected-machine identification, including `0x57FF80` read | `0x10007380`, read at `0x1000741D` through `0x10007429` |
 | Module flag write/poll at `0xFFFEE0` | `0x10006070` |
 | ASCII `W` streaming helper | `0x10002B20`, normal-rate branch at `0x10002C2E` |
 | Eight-byte-state codec initialization / byte decoding | `0x1000A3A0`, `0x1000A4F0` |
@@ -816,3 +831,167 @@ CA47C7546D1A77E88FEE090E858D1725686CB5CBE9AC42E18F72418EDA76C2DC
 srm404.BE
 56461B8240ECE2BBA139ABF3B0C60349E91B34EF1A1EED168901E89A7F5DC261
 ```
+
+---
+
+## 13. Comparison with the V3.02 package
+
+This comparison uses the extracted files in
+[Firmware_V3.02_artista_165-185/v30204](../Firmware_V3.02_artista_165-185/v30204/).
+Both DLLs were examined statically, and all **22 V3.02** and **33 V4.04**
+`.BE` containers were decoded and validated. No executable or hardware was run.
+Firmware application behavior itself was not exhaustively compared.
+
+### 13.1 The programming protocol is unchanged
+
+Both updater versions use:
+
+- Physical power-cycle capture at **19200 baud**, waiting for `BOS` and
+  claiming the loader with `EB`.
+- The embroidery handoff **`G` -> readiness `O` -> another `EB` claim**.
+- **115200 baud / `J02`** for fast downloading, with `J05` / 57600 available
+  during general session establishment.
+- The fast embroidery session's `0xFFFEE0` flag request/poll and **`H`** halt.
+- **`PB`** bank programming with raw **256-byte pages**, the same `O/E`
+  status/request exchange, `Y` continuation, and final `N`.
+- The same length-dependent `.BE` decoding algorithm and addressed records.
+- `FF` bank-buffer initialization and page-rounded payload lengths.
+- Optional **`L`** unsigned-byte-sum verification using growing bank prefixes.
+  The verification of an unsent partial-bank suffix described in section 7.3
+  applies to V3.02 as well.
+- Embroidery/pattern processing before sewing-machine processing.
+- A final user power cycle, **not an automatic `S`, `G`, or `X` launch**.
+
+In particular, V3.02 does not introduce a different "stop application" or
+"resume application" command. The startup capture and conditional fast
+embroidery halt have the same roles in both versions.
+
+Neither package's decoded images contains bank zero. Neither updater's normal
+firmware workflow uploads a RAM-resident flash-programming stub.
+
+### 13.2 Executables and package configuration
+
+The two copies of [ArtistaUpdate.exe](ArtistaUpdate.exe) are **byte-identical**.
+The two copies of [Bear.BE](Bear.BE) are also byte-identical.
+
+The update implementation in [BEAGLink.dll](BEAGLink.dll) is **different**:
+V4.04 is not simply the V3.02 DLL bundled with newer firmware payloads.
+Its instruction layout, identification/session handling, and model-aware
+configuration processing have changed. Many instruction differences are
+compiler/register-allocation differences rather than wire-protocol changes.
+
+| Configuration | V3.02 | V4.04 |
+| --- | --- | --- |
+| Package version in `version.dat` | `v3.02.04` | `v4.04.01` |
+| English sewing image mapping | One `a18gb302.BE` entry, without model tags | Explicit 165/170/180 mapping to `a18gb404.BE`; separate `185gb404.BE` mapping for 185 |
+| Sewing image identity | `NMMV03.02` | `NMMV04.04` |
+| Embroidery image identity | `SRMV03.02` | `SRMV04.04` |
+| Listed languages | 14 | 15, adding Persian |
+| Listed pattern collections | 1-5 V1.00; 6 V1.01 | 5 and 7 V1.02 |
+
+These mappings are visible in the older
+[English.ini](../Firmware_V3.02_artista_165-185/v30204/English.ini) and
+[UpdateBE.ini](../Firmware_V3.02_artista_165-185/v30204/UpdateBE.ini), compared
+with the V4.04 [English.ini](English.ini) and [UpdateBE.ini](UpdateBE.ini).
+The lack of model tags in the older configuration is not proof that its one
+image is suitable for every model named in the installer filename.
+
+### 13.3 Identification and session differences
+
+V4.04 adds a sewing-machine identification read at **`0x57FF80`**, used by its
+model-aware selection path. Both versions still read the application identity
+at `0x200100`.
+
+The V4.04 embroidery-session helper adds a branch when the reported module
+firmware version is **3.09 or newer**:
+
+1. Read a four-byte pointer at `0x024044`.
+2. Read 18 bytes from that pointer's target.
+3. Read a four-byte pointer at `0x024004`.
+4. Read 11 bytes from that pointer's target.
+
+The equivalent V3.02 session helper has no such branch. A module still
+reporting `SRMV03.02` does not meet the V4.04 branch's version threshold.
+These reads are conditional session initialization, **not unconditional steps
+to insert into every cold-capture update**. The precise machine-side meanings
+of the pointed-to structures remain unresolved by this PC-side comparison.
+
+V4.04 also explicitly tracks transparent-session state internally and exports
+`IsInTransparentMode`; the older DLL does not export that query. This does not
+change the page payload format or create a new serial command.
+
+### 13.4 Payload sizes and bank layouts
+
+The following byte counts include page padding but exclude command bytes,
+echoes, and replies:
+
+| Image | Populated banks | Decoded payload bytes | Binary bytes transmitted | Pages |
+| --- | ---: | ---: | ---: | ---: |
+| [a18gb302.BE](../Firmware_V3.02_artista_165-185/v30204/a18gb302.BE) | 37 | 2,243,957 | 2,244,608 | 8,768 |
+| [a18gb404.BE](a18gb404.BE) | 38 | 2,265,923 | 2,266,880 | 8,855 |
+| [185gb404.BE](185gb404.BE) | 37 | 2,248,431 | 2,249,216 | 8,786 |
+| [srm302.BE](../Firmware_V3.02_artista_165-185/v30204/srm302.BE) | 4 | 197,565 | 197,632 | 772 |
+| [srm404.BE](srm404.BE) | 5 | 265,787 | 265,984 | 1,039 |
+
+The English `a18` sewing images populate these hexadecimal banks:
+
+```text
+V3.02: 20-25, 28-2F, 30-3E, 50-57
+V4.04: 20-26, 28-2E, 30-3F, 50-57
+```
+
+V4.04 therefore adds banks `26` and `3F` and omits bank `2F`; several retained
+banks also have different payload extents. Since absent banks are not
+programmed, this updater does not automatically erase the old bank `2F`
+when installing the newer image. This observation does not establish whether
+the newer application uses or ignores its old contents.
+
+The embroidery transfer changes from:
+
+```text
+V3.02:
+    PB20, PB21, PB22: 256 pages each
+    PB23:              4 pages
+
+V4.04:
+    PB20, PB21, PB22, PB23: 256 pages each
+    PB24:                   15 pages
+```
+
+V3.02's final bank contains **957 payload bytes**, padded with **67 `FF` bytes**
+to 1,024 bytes. V4.04's final bank contains **3,643 payload bytes**, padded with
+**197 `FF` bytes** to 3,840 bytes.
+
+The first full-bank `L200000010000` results also differ:
+
+| Target/image | V3.02 expected sum | V4.04 expected sum |
+| --- | --- | --- |
+| English `a18` sewing image | `005C1878` | `005986A0` |
+| Embroidery image | `004F8DAE` | `00518E59` |
+
+These layouts and sums are image-specific; they must not be hard-coded for
+other languages or treated as a compatibility test.
+
+### 13.5 Comparison evidence addresses
+
+These are preferred **PC x86 virtual addresses**, not target-CPU addresses.
+
+| Routine/evidence | V3.02 DLL | V4.04 DLL |
+| --- | --- | --- |
+| Exported `UpdateArtista` | `0x10009670` | `0x10009CA0` |
+| Per-target update loop | `0x10010A20` | `0x10011EC0` |
+| Cold capture and embroidery handoff | `0x10004EA0` | `0x10005450` |
+| `PB` page writer | `0x10004930` | `0x10004F10` |
+| Checksum / `L` helper | `0x10004B70` | `0x10005120` |
+| `H` halt helper | `0x10004D50` | `0x10005300` |
+| Baud-change / fresh-handshake helper | `0x10005230` | `0x100057B0` |
+| Session identity/target setup | `0x10005410` | `0x10005980` |
+| Module flag request/poll | `0x10005A60` | `0x10006070` |
+| Connected-device identification | `0x10006C70` | `0x10007380` |
+| Codec initialization / byte decoder | `0x10009930` / `0x10009A80` | `0x1000A3A0` / `0x1000A4F0` |
+
+**Practical conclusion:** the same host-side programming implementation can
+use the core protocol for either package, provided it decodes the selected
+image and derives bank/page counts from its records. Model selection,
+conditional session identification, payload bytes, and verification sums must
+remain version/image-aware.
