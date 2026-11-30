@@ -20,6 +20,7 @@ import '../../state/preferences.dart';
 import '../../state/session.dart';
 import '../about.dart';
 import '../app_exit.dart';
+import '../firmware_dialog.dart';
 import '../update_dialog.dart';
 import '../widgets/app_menu.dart';
 import '../widgets/debug_tab.dart';
@@ -292,7 +293,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                       ),
                       icon: const Icon(Icons.link_off),
                       label: const Text('Disconnect'),
-                      onPressed: () => ref
+                      onPressed: session.busy ? null : () => ref
                           .read(machineSessionProvider.notifier)
                           .disconnect(),
                     )
@@ -358,7 +359,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
           ),
           AppMenuAction(
             label: 'Disconnect',
-            onPressed: session.isConnected ? notifier.disconnect : null,
+            onPressed: session.isConnected && !session.busy ? notifier.disconnect : null,
           ),
           AppMenuAction(
             label: 'Refresh',
@@ -398,24 +399,30 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         label: 'Tools',
         children: [
           AppMenuAction(
-            label: 'Memory Dump',
+            label: 'Firmware\u2026',
+            onPressed: session.isConnected && !session.busy
+                ? () => showFirmwareDialog(context)
+                : null,
+          ),
+          AppMenuAction(
+            label: 'Memory Dump\u2026',
             onPressed: session.isConnected
                 ? () => _openTool(context, 'dump')
                 : null,
           ),
           const AppMenuDivider(),
           AppMenuAction(
-            label: 'Live Debug',
+            label: 'Live Debug\u2026',
             onPressed: () => _openTool(context, 'debug'),
           ),
           AppMenuAction(
-            label: 'Memory Viewer',
+            label: 'Memory Viewer\u2026',
             onPressed: session.isConnected
                 ? () => _openTool(context, 'memory')
                 : null,
           ),
           AppMenuAction(
-            label: 'Memory Trace',
+            label: 'Memory Trace\u2026',
             onPressed: session.isConnected
                 ? () => _openTool(context, 'trace')
                 : null,

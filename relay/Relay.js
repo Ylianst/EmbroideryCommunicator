@@ -2,6 +2,7 @@ const net = require('net');
 const { execSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const FirmwareRelay = require('./FirmwareRelay');
 
 // Note: SerialStack and TcpProtocol will be required after checking for serialport module
 let SerialStack;
@@ -374,6 +375,7 @@ function stopService() {
 // Track active connection and serial stack
 let activeConnection = null;
 let serialStack = null;
+let activeCleanup = null;
 
 // Configuration state (use loaded values from config.ini)
 let config = {
@@ -403,17 +405,43 @@ const server = net.createServer((socket) => {
   // Track initialization state
   let isInitialized = false;
   let messageQueue = [];
+  let processing = Promise.resolve();
+  let closing = false;
+  let disposal = null;
+
+  const enqueue = (message) => {
+    if (message.messageType === 'BCAN') {
+      handleMessage(socket, message).catch((error) => {
+        console.error(`Relay dispatch failed: ${error.message}`);
+        socket.destroy();
+      });
+    } else {
+      processing = processing.then(() => {
+        if (!closing) return handleMessage(socket, message);
+      }).catch((error) => {
+        console.error(`Relay dispatch failed: ${error.message}`);
+        socket.destroy();
+      });
+    }
+  };
 
   // Create and initialize SerialStack instance for this connection
-  (async () => {
+  const initialization = (async () => {
     try {
       console.log('Creating SerialStack instance...');
       serialStack = new SerialStack(config.serialPort, config.baudRate);
+      socket.firmware = new FirmwareRelay({
+        serialStack,
+        protocol,
+        send: (data) => { if (!closing) socket.write(data); },
+        disconnected: () => closing || socket.destroyed,
+      });
       console.log('SerialStack instance created');
 
       // Open the serial port with auto-detection
       console.log('Opening serial port with auto-detection...');
       await serialStack.open();
+      if (closing) return;
       console.log(`Serial port opened at ${serialStack.baudRate} baud`);
 
       // Close any existing embroidery session
@@ -431,6 +459,7 @@ const server = net.createServer((socket) => {
       }
 
       // Upgrade to maximum speed (57600)
+      if (closing) return;
       if (serialStack.baudRate !== 57600) {
         console.log(`Upgrading speed from ${serialStack.baudRate} to 57600 baud...`);
         try {
@@ -443,6 +472,7 @@ const server = net.createServer((socket) => {
         console.log('Already at maximum speed (57600 baud)');
       }
 
+      if (closing) return;
       console.log('SerialStack fully initialized and ready');
       isInitialized = true;
 
@@ -450,14 +480,13 @@ const server = net.createServer((socket) => {
       if (messageQueue.length > 0) {
         console.log(`Processing ${messageQueue.length} queued message(s)...`);
         for (const queuedMessage of messageQueue) {
-          handleMessage(socket, queuedMessage);
+          enqueue(queuedMessage);
         }
         messageQueue = [];
       }
     } catch (error) {
       console.error(`Failed to initialize SerialStack: ${error.message}`);
       socket.end('Failed to initialize serial connection\n');
-      activeConnection = null;
       if (serialStack) {
         try {
           await serialStack.close();
@@ -471,6 +500,7 @@ const server = net.createServer((socket) => {
 
   // Handle incoming data
   socket.on('data', (data) => {
+    if (closing) return;
     // Append new data to receive buffer
     receiveBuffer = Buffer.concat([receiveBuffer, data]);
     console.log(`Received ${data.length} bytes, buffer now ${receiveBuffer.length} bytes`);
@@ -503,66 +533,48 @@ const server = net.createServer((socket) => {
         console.log(`Queueing message ${message.messageType} until initialization completes...`);
         messageQueue.push(message);
       } else {
-        // Handle the message immediately
-        handleMessage(socket, message);
+        enqueue(message);
       }
     }
   });
 
-  // Handle connection close
-  socket.on('end', async () => {
-    console.log(`Connection closed from ${socket.remoteAddress}:${socket.remotePort}`);
-    
-    // Clear the receive buffer
+  const cleanup = () => {
+    if (disposal) return disposal;
+    closing = true;
     receiveBuffer = Buffer.alloc(0);
-    
-    // Close SerialStack if it exists
-    if (serialStack) {
-      try {
-        // End embroidery session if one is open
-        if (serialStack.isOpen) {
-          console.log('Ending embroidery session...');
-          await serialStack.EndEmbroiderySession();
+    messageQueue = [];
+    disposal = (async () => {
+      await initialization;
+      await processing;
+      if (serialStack) {
+        try {
+          if (serialStack.isOpen && !socket.firmware?.requiresPowerCycle) {
+            await serialStack.EndEmbroiderySession();
+          }
+        } catch (error) {
+          console.error(`Error ending serial session: ${error.message}`);
         }
-        
-        console.log('Closing SerialStack instance...');
-        await serialStack.close();
-        console.log('SerialStack instance closed');
-      } catch (error) {
-        console.error(`Error closing SerialStack: ${error.message}`);
+        try {
+          await serialStack.close();
+        } catch (error) {
+          console.error(`Error closing SerialStack: ${error.message}`);
+        }
+        serialStack = null;
       }
-      serialStack = null;
-    }
-    
-    activeConnection = null;
-  });
-
-  // Handle errors
-  socket.on('error', async (err) => {
+      socket.destroy();
+      if (activeConnection === socket) {
+        activeConnection = null;
+        activeCleanup = null;
+      }
+    })();
+    return disposal;
+  };
+  activeCleanup = cleanup;
+  socket.on('end', cleanup);
+  socket.on('close', cleanup);
+  socket.on('error', (err) => {
     console.error(`Socket error: ${err.message}`);
-    
-    // Clear the receive buffer
-    receiveBuffer = Buffer.alloc(0);
-    
-    // Close SerialStack if it exists
-    if (serialStack) {
-      try {
-        // End embroidery session if one is open
-        if (serialStack.isOpen) {
-          console.log('Ending embroidery session...');
-          await serialStack.EndEmbroiderySession();
-        }
-        
-        console.log('Closing SerialStack instance due to socket error...');
-        await serialStack.close();
-        console.log('SerialStack instance closed');
-      } catch (error) {
-        console.error(`Error closing SerialStack: ${error.message}`);
-      }
-      serialStack = null;
-    }
-    
-    activeConnection = null;
+    cleanup();
   });
 });
 
@@ -586,11 +598,22 @@ server.listen(PORT, HOST, () => {
 /**
  * Handle a decoded protocol message
  */
-function handleMessage(socket, message) {
+async function handleMessage(socket, message) {
   const { messageType, requestId, payload } = message;
 
   try {
+    if (socket.firmware?.requiresPowerCycle &&
+        !['GCFG', 'PBAN', 'BCAN'].includes(messageType)) {
+      throw new Error('Firmware target is halted; power-cycle and reconnect before normal commands');
+    }
     switch (messageType) {
+      case protocol.MessageTypes.FWRD:
+      case protocol.MessageTypes.PBAN:
+        await socket.firmware.handle(message);
+        break;
+      case protocol.MessageTypes.BCAN:
+        socket.firmware.cancel(message);
+        break;
       case protocol.MessageTypes.GCFG: // Get Configuration
         handleGetConfig(socket, requestId);
         break;
@@ -600,43 +623,43 @@ function handleMessage(socket, message) {
         break;
 
       case protocol.MessageTypes.STAT: // Get Status
-        handleGetStatus(socket, requestId);
+        await handleGetStatus(socket, requestId);
         break;
 
       case protocol.MessageTypes.READ: // Read Memory
-        handleRead(socket, requestId, payload);
+        await handleRead(socket, requestId, payload);
         break;
 
       case protocol.MessageTypes.LRED: // Large Read Memory
-        handleLargeRead(socket, requestId, payload);
+        await handleLargeRead(socket, requestId, payload);
         break;
 
       case protocol.MessageTypes.WRIT: // Write Memory
-        handleWrite(socket, requestId, payload);
+        await handleWrite(socket, requestId, payload);
         break;
 
       case protocol.MessageTypes.UPLD: // Upload Block
-        handleUpload(socket, requestId, payload);
+        await handleUpload(socket, requestId, payload);
         break;
 
       case protocol.MessageTypes.CSUM: // Calculate Checksum
-        handleChecksum(socket, requestId, payload);
+        await handleChecksum(socket, requestId, payload);
         break;
 
       case protocol.MessageTypes.SOPE: // Session Open
-        handleSessionOpen(socket, requestId);
+        await handleSessionOpen(socket, requestId);
         break;
 
       case protocol.MessageTypes.SCLO: // Session Close
-        handleSessionClose(socket, requestId);
+        await handleSessionClose(socket, requestId);
         break;
 
       case protocol.MessageTypes.BAUD: // Change Baud Rate
-        handleBaudChange(socket, requestId, payload);
+        await handleBaudChange(socket, requestId, payload);
         break;
 
       case protocol.MessageTypes.RSET: // Protocol Reset
-        handleReset(socket, requestId);
+        await handleReset(socket, requestId);
         break;
 
       default:
@@ -656,7 +679,8 @@ function handleMessage(socket, message) {
     const errorResponse = protocol.createErrorResponse(
       requestId,
       error.message,
-      protocol.ErrorCodes.INVALID_PARAMETERS
+      ['FWRD', 'PBAN'].includes(messageType)
+        ? protocol.ErrorCodes.MACHINE_ERROR : protocol.ErrorCodes.INVALID_PARAMETERS
     );
     console.log(`→ Sending error response (${errorResponse.length} bytes): ${error.message}`);
     socket.write(errorResponse);
@@ -670,8 +694,10 @@ function handleGetConfig(socket, requestId) {
   console.log('Handling GCFG - Get Configuration');
   const responseData = {
     serialPort: config.serialPort,
-    baudRate: config.baudRate,
-    relayVersion: RELAY_VERSION
+    baudRate: serialStack ? serialStack.baudRate : config.baudRate,
+    relayVersion: RELAY_VERSION,
+    firmwareUpload: true,
+    firmwareSnapshotBanks: true
   };
   const response = protocol.createConfigResponse(requestId, responseData);
   console.log(`→ Sending GCFG response (${response.length} bytes):`, JSON.stringify(responseData, null, 2));
@@ -1076,32 +1102,19 @@ async function handleReset(socket, requestId) {
 }
 
 // Handle graceful shutdown
-process.on('SIGINT', async () => {
+let shuttingDown = false;
+const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log('\nShutting down server...');
   
   // Set a timeout to force exit if graceful shutdown hangs
   const forceExitTimeout = setTimeout(() => {
     console.log('Force exiting after timeout...');
     process.exit(0);
-  }, 2000); // 2 second timeout
+  }, 30000);
   
-  // Close SerialStack if it exists
-  if (serialStack) {
-    try {
-      // End embroidery session if one is open
-      if (serialStack.isOpen) {
-        console.log('Ending embroidery session...');
-        await serialStack.EndEmbroiderySession();
-      }
-      
-      console.log('Closing SerialStack instance...');
-      await serialStack.close();
-      console.log('SerialStack instance closed');
-    } catch (error) {
-      console.error(`Error closing SerialStack: ${error.message}`);
-    }
-    serialStack = null;
-  }
+  if (activeCleanup) await activeCleanup();
   
   // Destroy active connection immediately instead of graceful end
   if (activeConnection) {
@@ -1117,4 +1130,6 @@ process.on('SIGINT', async () => {
   });
   
   // If server.close() callback doesn't fire, the timeout will handle it
-});
+};
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

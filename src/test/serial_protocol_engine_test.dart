@@ -64,6 +64,82 @@ void main() {
     expect(result.success, isFalse);
   });
 
+  test(
+    'PB checks pipelined final status and N, retaining coalesced OE',
+    () async {
+      final pages = [
+        Uint8List.fromList(List.generate(256, (i) => i)),
+        Uint8List(256)..fillRange(0, 256, 0xA5),
+      ];
+      final progress = <int>[];
+      final result = await engine.downloadBank(
+        0x20,
+        pages,
+        progress: (done, total) => progress.add(done),
+      );
+      expect(result.success, isTrue, reason: result.errorMessage);
+      expect(machine.commandLog, ['PB20']);
+      expect(machine.rawSent.toString(), 'PB20YYN');
+      expect(progress, [1, 2]);
+      expect(
+        List.generate(512, (i) => machine.memory[0x200000 + i]),
+        pages.expand((p) => p),
+      );
+    },
+  );
+
+  test('PB rejects final-page V rather than reporting success', () async {
+    machine.bankPageStatus = 'VE';
+    final result = await engine.downloadBank(0x20, [Uint8List(256)]);
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains("received 'V'"));
+    expect(machine.rawSent.toString(), 'PB20Y');
+  });
+
+  test('PB rejects missing termination acknowledgement', () async {
+    machine.bankEndAcknowledged = false;
+    final result = await engine.downloadBank(0x20, [Uint8List(256)]);
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains("waiting for 'N'"));
+  });
+
+  test('PB checks Y echo before transmitting binary data', () async {
+    machine.bankContinuationEchoed = false;
+    final result = await engine.downloadBank(0x20, [Uint8List(256)]);
+    expect(result.success, isFalse);
+    expect(machine.memory, isEmpty);
+    expect(result.errorMessage, contains("received 'Q'"));
+  });
+
+  test('PB cancellation terminates after the current page status', () async {
+    var cancelled = false;
+    final result = await engine.downloadBank(
+      0x20,
+      [Uint8List(256), Uint8List(256)],
+      cancelled: () => cancelled,
+      progress: (done, _) => cancelled = done == 1,
+    );
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('cancelled'));
+    expect(machine.rawSent.toString(), 'PB20YN');
+    expect(machine.memory.length, 256);
+  });
+
+  test('PB rejects bank/page overflow without sending anything', () async {
+    expect(
+      (await engine.downloadBank(0x100, [Uint8List(256)])).success,
+      isFalse,
+    );
+    expect(
+      (await engine.downloadBank(
+        0x20,
+        List.filled(257, Uint8List(256)),
+      )).success,
+      isFalse,
+    );
+    expect(machine.rawSent.toString(), isEmpty);
+  });
+
   test('sum returns the machine checksum', () async {
     writeMem(0x200100, [0xAE]);
     final result = await engine.sum(0x200100, 1);

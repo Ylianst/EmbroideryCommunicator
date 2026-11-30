@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import '../domain/models/enums.dart';
 import '../transport/transport.dart';
 import 'command_result.dart';
 import 'protocol_engine.dart';
@@ -139,6 +140,10 @@ class SerialProtocolEngine implements ProtocolEngine {
   Future<CommandResult> largeRead(int address) =>
       _mutex.run(() => _largeReadImpl(address, 256));
 
+  @override
+  Future<CommandResult> readFirmwarePage(int address) =>
+      _mutex.run(() => _executeCommand('N${_addr(address)}'));
+
   /// Write command (W + 6 hex + hex data + ?). Maximum 32 bytes.
   @override
   Future<CommandResult> write(int address, Uint8List data) {
@@ -229,10 +234,19 @@ class SerialProtocolEngine implements ProtocolEngine {
   Future<CommandResult> modifyFlash(int address, Uint8List data) =>
       _mutex.run(() => _modifyFlashImpl(address, data));
 
-  /// Bulk-programs a whole 64 KB flash bank (`PB`). [pages] are 256-byte pages
-  /// programmed in order. DANGEROUS and advanced - not exercised by the app.
-  Future<CommandResult> downloadBank(int bank, List<Uint8List> pages) =>
-      _mutex.run(() => _downloadBankImpl(bank, pages));
+  /// Programs up to 256 pages in a flash bank (`PB`), checking every status,
+  /// including the last page. Cancellation ends the bank at a page boundary.
+  @override
+  Future<CommandResult> downloadBank(
+    int bank,
+    List<Uint8List> pages, {
+    void Function(int done, int total)? progress,
+    bool Function()? cancelled,
+  }) => _mutex.run(() => _downloadBankImpl(bank, pages, progress, cancelled));
+
+  @override
+  Future<CommandResult> checkFirmwareUpload({bool extendedBanks = false}) =>
+      Future.value(CommandResult.ok());
 
   /// Starts the application via its primary entry (`S`). Hands over execution;
   /// the boot-loader protocol stops responding afterwards. DANGEROUS.
@@ -250,6 +264,46 @@ class SerialProtocolEngine implements ProtocolEngine {
   /// Halts the machine (`H`) while keeping the serial link alive. DANGEROUS.
   Future<CommandResult> halt() =>
       _mutex.run(() => _controlCommand(BerninaCommand.halt, 'Halt'));
+
+  @override
+  Future<CommandResult> prepareFirmware(
+    SessionMode target, {
+    bool fastModuleSession = false,
+    bool Function()? cancelled,
+  }) => _mutex.run(() async {
+    if (target == SessionMode.embroideryModule && fastModuleSession) {
+      final written = await _executeCommand('WFFFEE001?');
+      if (!written.success) return written;
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      var ready = false;
+      while (DateTime.now().isBefore(deadline)) {
+        if (cancelled?.call() ?? false) {
+          return CommandResult.failure('Firmware operation cancelled');
+        }
+        final result = await _executeCommand('RFFFEE0');
+        final data = result.binaryData;
+        if (!result.success || data == null || data.isEmpty) {
+          return CommandResult.failure(
+            'Module readiness read failed: ${result.errorMessage}',
+          );
+        }
+        if ((data[0] & 2) != 0) {
+          ready = true;
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      if (!ready) {
+        return CommandResult.failure(
+          'Module did not acknowledge firmware-update readiness',
+        );
+      }
+    }
+    if (cancelled?.call() ?? false) {
+      return CommandResult.failure('Firmware operation cancelled');
+    }
+    return _controlCommand(BerninaCommand.halt, 'Halt');
+  });
 
   // ---------------------------------------------------------------------------
   // Block transfers
@@ -795,48 +849,74 @@ class SerialProtocolEngine implements ProtocolEngine {
   }
 
   Future<CommandResult> _downloadBankImpl(
-      int bank, List<Uint8List> pages) async {
+    int bank,
+    List<Uint8List> pages,
+    void Function(int, int)? progress,
+    bool Function()? cancelled,
+  ) async {
     if (!transport.isOpen) return CommandResult.failure('Not connected');
-    if (pages.isEmpty) return CommandResult.failure('No pages to program');
+    if (bank < 0 || bank > 0xFF || pages.isEmpty || pages.length > 256) {
+      return CommandResult.failure(
+        'Invalid bank or page count (must be 1-256)',
+      );
+    }
     if (pages.any((p) => p.length != 256)) {
       return CommandResult.failure('Every page must be exactly 256 bytes');
     }
+    if (cancelled?.call() ?? false) {
+      return CommandResult.failure('Firmware operation cancelled');
+    }
     _buffer = '';
-    for (final c in 'PB${_hex2(bank)}'.codeUnits) {
-      if (!await _sendAndWaitForEcho(c, timing.echoTimeout)) {
-        return CommandResult.failure(
-            "Bank download: no echo for '${String.fromCharCode(c)}'");
+    try {
+      for (final c in 'PB${_hex2(bank)}'.codeUnits) {
+        await transport.send(_one(c));
+        await _expectBankByte(c, timing.echoTimeout);
       }
-    }
-    if (!await _waitForChar(_cO, timing.confirmationTimeout)) {
-      await _recover();
-      return CommandResult.failure('Bank download: machine not ready (no O)');
-    }
-    _buffer = '';
-    var failures = 0;
-    for (final page in pages) {
-      if (!await _waitForChar(_cE, timing.uploadConfirmTimeout)) {
-        await _recover();
-        return CommandResult.failure('Bank download: no page request (E)');
+      for (var sent = 0; sent <= pages.length; sent++) {
+        await _expectBankByte(_cO, timing.uploadConfirmTimeout);
+        await _expectBankByte(_cE, timing.uploadConfirmTimeout);
+        if (sent > 0) progress?.call(sent, pages.length);
+        final stop = cancelled?.call() ?? false;
+        if (sent == pages.length || stop) {
+          await transport.send(_one(BerninaStatus.negative));
+          await _expectBankByte(BerninaStatus.negative, timing.echoTimeout);
+          return stop
+              ? CommandResult.failure('Firmware operation cancelled')
+              : CommandResult.ok(
+                  response:
+                      'Programmed ${pages.length} pages into bank 0x${_hex2(bank)}',
+                );
+        }
+        await transport.send(_one(_cY));
+        await _expectBankByte(_cY, timing.echoTimeout);
+        await transport.send(pages[sent]);
       }
-      _buffer = '';
-      await transport.send(_one(_cY)); // 'Y' - a page follows
-      await transport.send(page);
-      // The O/V status lags one page; note any verify failure we see.
-      await Future.delayed(timing.postTransmitDelay);
-      if (_buffer.contains('V')) failures++;
-      _buffer = '';
-    }
-    // Stop: any non-'Y' answer ends the stream; the machine acknowledges 'N'.
-    await transport.send(_one(BerninaStatus.negative));
-    await _waitForChar(BerninaStatus.negative, timing.confirmationTimeout);
-    _buffer = '';
-    if (failures > 0) {
+    } on _BankProtocolException catch (error) {
       return CommandResult.failure(
-          'Bank download finished with $failures verify failure(s)');
+        'Bank 0x${_hex2(bank)} programming failed: ${error.message}',
+      );
     }
-    return CommandResult.ok(
-        response: 'Programmed ${pages.length} pages into bank 0x${_hex2(bank)}');
+    throw StateError('Bank programming did not terminate');
+  }
+
+  Future<void> _expectBankByte(int expected, Duration timeout) async {
+    final deadline = DateTime.now().add(timeout);
+    while (_buffer.isEmpty && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(timing.charPollInterval);
+    }
+    if (_buffer.isEmpty) {
+      throw _BankProtocolException(
+        "Timeout waiting for '${String.fromCharCode(expected)}'",
+      );
+    }
+    final actual = _buffer.codeUnitAt(0);
+    _buffer = _buffer.substring(1);
+    if (actual != expected) {
+      throw _BankProtocolException(
+        "Expected '${String.fromCharCode(expected)}', received "
+        "'${String.fromCharCode(actual)}' (0x${_hex2(actual)})",
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1038,6 +1118,11 @@ class SerialProtocolEngine implements ProtocolEngine {
 
 /// Sentinel returned by `Future.timeout` to detect a timeout without exceptions.
 final CommandResult _timedOut = CommandResult.failure('__timeout__');
+
+class _BankProtocolException implements Exception {
+  const _BankProtocolException(this.message);
+  final String message;
+}
 
 class _PendingCommand {
   _PendingCommand(this.command);

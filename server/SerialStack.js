@@ -1091,40 +1091,68 @@ class SerialStack extends EventEmitter {
    * @param {Buffer[]} pages - 256-byte pages, programmed in order
    * @returns {Promise<boolean>}
    */
-  async downloadBank(bank, pages) {
-    if (bank.length !== 2) throw new Error('Bank must be 2 HEX characters');
-    if (!Array.isArray(pages) || pages.length === 0) {
-      throw new Error('No pages to program');
+  async downloadBank(bank, pages, { progress, cancelled } = {}) {
+    if (typeof bank !== 'string' || !/^[0-9A-Fa-f]{2}$/.test(bank)) {
+      throw new Error('Bank must be 2 HEX characters');
+    }
+    if (!Array.isArray(pages) || pages.length < 1 || pages.length > 256) {
+      throw new Error('A bank requires 1 to 256 pages');
     }
     for (const p of pages) {
       if (!Buffer.isBuffer(p) || p.length !== 256) {
         throw new Error('Every page must be a 256-byte Buffer');
       }
     }
-    await this.sendCommand(`PB${bank.toUpperCase()}`);
-    const ready = await this.readChar(); // 'O' when ready
-    if (ready !== 'O') throw new Error(`Bank download not ready (got '${ready}')`);
-    let failures = 0;
-    for (const page of pages) {
-      const req = await this.readChar(); // 'E' = send a page
-      if (req !== 'E') throw new Error(`Expected page request 'E', got '${req}'`);
-      await this.writeChar('Y'); // a page follows
-      const yes = await this.readChar(); // machine confirms with 'Y'
-      if (yes !== 'Y') throw new Error(`Expected 'Y' confirm, got '${yes}'`);
-      await this._writeBytes(page);
-      const status = await this.readChar(); // 'O'/'V' status (lags one page)
-      if (status === 'V') failures++;
+    await this._flushSerialBuffer();
+    let wake;
+    // Keep receiving while writes/drains are pending, including coalesced echoes/OE.
+    const receive = (data) => {
+      this.readBuffer = Buffer.concat([this.readBuffer, data]);
+      if (wake) wake();
+    };
+    const expect = async (expected, timeout = this.commandTimeout) => {
+      if (this.readBuffer.length === 0) {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => {
+            wake = null;
+            reject(new Error(`PB timeout waiting for '${expected}'`));
+          }, timeout);
+          wake = () => {
+            clearTimeout(timer);
+            wake = null;
+            resolve();
+          };
+        });
+      }
+      const actual = String.fromCharCode(this.readBuffer[0]);
+      this.readBuffer = this.readBuffer.slice(1);
+      if (actual !== expected) {
+        throw new Error(`PB expected '${expected}', got '${actual}'`);
+      }
+    };
+    this.port.on('data', receive);
+    try {
+      for (const char of `PB${bank.toUpperCase()}`) {
+        await this.writeChar(char);
+        await expect(char, this.charTimeout);
+      }
+      for (let sent = 0; sent <= pages.length; sent++) {
+        await expect('O');
+        await expect('E');
+        if (progress) progress(sent, pages.length);
+        const stop = cancelled ? cancelled() : false;
+        if (sent === pages.length || stop) {
+          await this.writeChar('N');
+          await expect('N');
+          return !stop;
+        }
+        await this.writeChar('Y');
+        await expect('Y');
+        await this._writeBytes(pages[sent]);
+      }
+    } finally {
+      this.port.removeListener('data', receive);
     }
-    // Final 'E' request; any non-'Y' answer ends the stream (machine acks 'N').
-    const finalReq = await this.readChar();
-    if (finalReq === 'E') {
-      await this.writeChar('N');
-      await this.readChar();
-    }
-    if (failures > 0) {
-      throw new Error(`Bank download finished with ${failures} verify failure(s)`);
-    }
-    return true;
   }
 
   /** Start the application via its primary entry (S). Hands over execution. DANGEROUS. */
@@ -1137,7 +1165,12 @@ class SerialStack extends EventEmitter {
   async resetBootRom() { await this.sendCommand('X'); }
 
   /** Halt the machine (H) while keeping the serial link alive. DANGEROUS. */
-  async halt() { await this.sendCommand('H'); }
+  async halt() {
+    if (!this.isOpen) throw new Error('Serial port not open');
+    await this._flushSerialBuffer();
+    const [echo] = await Promise.all([this.readChar(), this.writeChar('H')]);
+    if (echo !== 'H') throw new Error(`Halt expected 'H', got '${echo}'`);
+  }
 
   /**
    * Helper method to convert HEX string to ASCII

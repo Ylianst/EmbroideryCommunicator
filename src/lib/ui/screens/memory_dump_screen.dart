@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/models/enums.dart';
+import '../../services/transfer_eta.dart';
 import '../../state/session.dart';
 
 /// Downloads a range of machine memory to a binary file, with progress and cancel.
@@ -154,36 +155,12 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
   /// Estimated time remaining and projected local completion time, based on the
   /// average throughput since the dump started. Null until enough progress.
   String? _etaText() {
-    final started = _startedAt;
-    if (started == null) return null;
-    final progressed = _done - _startDone;
-    final remaining = _total - _done;
-    if (progressed <= 0 || remaining <= 0) return null;
-    final elapsedMs = DateTime.now().difference(started).inMilliseconds;
-    if (elapsedMs <= 0) return null;
-    final remainingMs = (remaining * elapsedMs / progressed).round();
-    final done = DateTime.now().add(Duration(milliseconds: remainingMs));
-    return 'About ${_formatDuration(Duration(milliseconds: remainingMs))} '
-        'remaining · done around ${_formatClock(done)}';
-  }
-
-  static String _formatDuration(Duration d) {
-    final h = d.inHours;
-    final m = d.inMinutes % 60;
-    final s = d.inSeconds % 60;
-    if (h > 0) return '${h}h ${m}m';
-    if (m > 0) return '${m}m ${s}s';
-    return '${s}s';
-  }
-
-  /// Local wall-clock time; includes the date only when it isn't today.
-  static String _formatClock(DateTime t) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    final now = DateTime.now();
-    final time = '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
-    final sameDay =
-        t.year == now.year && t.month == now.month && t.day == now.day;
-    return sameDay ? time : '${t.year}-${two(t.month)}-${two(t.day)} $time';
+    return transferEtaText(
+      startedAt: _startedAt,
+      done: _done,
+      total: _total,
+      startDone: _startDone,
+    );
   }
 
   /// Compact, filesystem-safe local timestamp (yyyyMMdd-HHmmss).

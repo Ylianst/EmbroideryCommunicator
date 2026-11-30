@@ -1,5 +1,9 @@
 # Bernina Artista 165-185: how the V4.04 firmware update works
 
+For the complete decoded bank layouts for every supplied model, language,
+module image and pattern collection in both packages, see
+[FirmwareLayouts.md](FirmwareLayouts.md).
+
 ## 1. Summary
 
 The firmware update is a **PC-controlled sequence of addressed, 256-byte flash
@@ -995,3 +999,163 @@ use the core protocol for either package, provided it decodes the selected
 image and derives bank/page counts from its records. Model selection,
 conditional session identification, payload bytes, and verification sums must
 remain version/image-aware.
+
+## 14. Embroidery Communicator firmware dialog
+
+Open **Tools > Firmware...** after connecting. Select **Sewing Machine** or
+**Embroidery Module**, select **Verify**, **Upload**, or **Download**, and press
+**OK**. Verify/Upload accept a vendor `.zip` package, a `.BE` application image,
+or a full candidate-bank snapshot; Download instead asks for an output file.
+Raw memory dumps, BIOS images and pattern collections are not accepted.
+
+The dialog decodes the original length-dependent obfuscation, validates record
+bounds and the application identity, and shows the image's version, language,
+bank count and byte counts. It rejects sewing/module target mismatches.
+**It cannot automatically establish model compatibility:** choose the correct
+model/language image from the package's list or configurations. Version identity alone
+does not distinguish V4.04's 185 image from its 165/170/180 image.
+
+### ZIP packages
+
+Select either supplied V3.02 or V4.04 ZIP directly; no extraction is needed.
+The app reads `UpdateBE.ini` and its language/embroidery configurations and
+lists application firmware for the selected target with model, version,
+language and filename. Shared images combine their model tags (for example
+165/170/180); V3.02 entries display **Model not specified** because the vendor
+configuration provides no model tags. Pattern collections and executables
+are not offered or run. Missing files, invalid images and inconsistent
+configuration identities are reported as load errors.
+
+For **Upload**, explicitly select one entry and confirm it before programming.
+For **Verify**, no individual selection is needed: every image for the selected
+target participates in automatic matching. Shared bank/prefix checksums are
+requested only once and mismatching candidates are eliminated. A successful
+result names the matching model(s), version, language and file; multiple
+checksum matches are listed rather than claiming a unique identification.
+No match, cancellation or a communication error is reported explicitly.
+Matching retains the same checksum limitations and partial-bank suffix
+behavior as individual-image verification; it does not prove authenticity
+or connected-machine model compatibility.
+
+### Download
+
+Download reads only the selected processor's **candidate application banks**:
+
+| Target | Banks (hexadecimal, inclusive) | Records | Payload bytes | `.BE` bytes |
+| --- | --- | ---: | ---: | ---: |
+| Sewing machine | `20-3F, 50-5F` | 48 | 3,145,728 | 3,146,120 |
+| Embroidery module | `20-27` | 8 | 524,288 | 524,360 |
+
+Every bank is a full 64 KiB record, including all-`FF` banks and captured
+writable/session state. No trailing bytes are trimmed, no bytes are
+substituted, and BIOS, low RAM and hardware-register banks are not included.
+The original length-dependent `.BE` obfuscation and zero/zero end marker
+are applied after all banks have been read.
+
+Reads use raw 256-byte **`N` pages** (relay **`LRED`**) and require exactly
+256 bytes per page. There is no fallback to `R`/`r`, which mask protected code
+at `0x204000-0x207FFF`. If a raw read fails, even when ordinary memory reads
+could fall back successfully, Download stops with an error. Cancellation or
+read failure produces no partial `.BE` file and leaves an existing selected
+output unchanged. Saving starts only after complete acquisition; filesystem
+save errors are reported. There is no download resume.
+
+Download does not halt or program the processor. An embroidery download
+restores the sewing session afterward. It works over direct serial, TCP relay,
+and WebSocket relay, using the existing raw-read protocol.
+
+**A downloaded snapshot is not an original vendor release or a validated
+recovery image.** Candidate-bank selection is not proof of a complete flash
+map. Captured state may change during acquisition, so the snapshot is not
+necessarily atomic; stale/modified resources and machine-specific state may
+be included. Identical behavior after restoration and model compatibility
+remain unverified.
+
+Complete full-bank snapshots can be loaded for Verify/Upload. The dialog
+recognizes exactly the full candidate-bank layout, displays a snapshot
+warning, and adds a specific warning to Upload confirmation. Arbitrary
+additional banks or incomplete expanded-bank images are still rejected.
+For sewing snapshots using banks `58-5F`, remote Upload additionally requires
+the relay's `firmwareSnapshotBanks` capability; older relays are rejected
+**before target selection or programming**, not partway through an update.
+
+### Verify
+
+Verification selects the target using the existing application-session
+mechanism and compares the original `L` growing prefixes: 256, 512, ...,
+65,536 bytes for every represented bank. Partial banks have an expected `FF`
+suffix to the end of the bank, exactly as in the vendor's verification loop.
+Stale bytes in an unsent suffix can therefore cause a mismatch.
+
+This is an arithmetic byte sum, not a cryptographic authenticity check or a
+byte-for-byte comparison. For a single `.BE` image, the first mismatch or communication error stops the
+operation and reports the bank, prefix length and checksum details.
+Verification is available through either direct serial or the existing relay.
+An embroidery verification restores the sewing session afterward.
+
+### Upload
+
+Upload supports **direct serial**, the **TCP relay**, and the hosted server's
+**WebSocket relay**. Update and restart the complete relay/server installation
+before using remote upload; older relays are rejected before target selection
+or halt. Confirm the target, image and interruption warning before programming.
+Use trusted firmware, stable machine power and a reliable network connection.
+
+The app preserves its already-established connection and baud rate. It does
+**not** repeat the original updater's cold power-cycle capture, `G`/`EB`
+handoff, or baud negotiation. Instead it selects the target through the
+existing application session and sends `H` before flash programming. For a
+fast embroidery session (current baud above 19200), it first performs the
+original `0xFFFEE0` flag write/poll, with a five-second readiness deadline.
+For remote upload, the relay performs preparation using its actual serial baud,
+not the client's network connection settings. `FWRD` and `PBAN` keep all
+character echoes and page programming local to the serial link; `BPRG` reports
+acknowledged pages. These operations are specified in
+[TcpProtocol.md](TcpProtocol.md#firmware-commands).
+This connected-session preparation differs from the vendor's cold-capture
+workflow and has not yet been validated on physical hardware.
+
+Programming itself uses the vendor's exact `PB` exchange:
+
+- Banks in ascending address order; absent banks are not sent.
+- Payload extent rounded up to 256-byte pages, padded with `FF`.
+- Every command/continuation character checked for its echo.
+- Ordered `O` then `E` before each `Y`/binary page, and again after the last
+  page before `N`; the final `N` acknowledgement is required.
+- Any unexpected status, including `V`, stops the operation. Flash pages are
+  not blindly retried or automatically resumed.
+
+The target's local flash verification is always checked. Upload does not add
+the separate host `L` pass; select Verify after restarting/reconnecting if
+that independent comparison is wanted.
+
+After preparing/halt is attempted, the app releases the connection on success,
+failure or cancellation and requires a **sewing-machine power cycle and
+reconnection**. It does not send `S`, `G` or `X` to start firmware automatically.
+An interrupted update may leave application firmware unusable; this dialog
+does not implement cold-boot recovery.
+
+### Progress, ETA and cancellation
+
+All operations show percentage, progress counts, estimated time remaining,
+and projected local completion time, using the same estimate formatting as
+Memory Dump. Upload counts acknowledged programming bytes; Verify counts
+bytes processed by the growing-prefix sums so the estimate accounts for
+increasing checksum work. Download counts bytes acquired.
+
+Cancel stops Download between raw pages without saving a partial image,
+and stops Verify between checksum commands. During `PB`, cancellation
+finishes the in-flight page, consumes its status/request pair, then terminates
+the bank with `N`. Cancellation does not roll back programmed pages. Other
+machine operations and live memory polling are blocked during the transfer.
+Relays serialize serial commands, accept `BCAN` out-of-band, and cancel at the
+next page boundary after receiving cancellation or detecting network loss.
+Disconnect cleanup waits for that operation and never sends `TrME` or an
+application-start command to a halted target. A communication timeout or
+unexpected status is reported as a failure rather than retried.
+Bulk traffic events are temporarily suppressed, while traffic counters
+continue updating.
+
+The codec was checked against all 45 supplied application images from V3.02
+and V4.04. Protocol, lifecycle, progress and dialog tests use fake machines;
+**no physical device was programmed during implementation validation**.

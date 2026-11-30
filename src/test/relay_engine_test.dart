@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:embroidery_communicator/domain/models/enums.dart';
@@ -102,5 +103,98 @@ void main() {
 
     expect(files, isNotNull);
     expect(files!.map((f) => f.fileName), ['Alpha', 'Beta']);
+  });
+
+  Future<void> prepareFirmware() async {
+    putBytes(0x200100, 'NMMV04.04'.codeUnits);
+    final result = await engine.prepareFirmware(SessionMode.sewingMachine);
+    expect(result.success, isTrue, reason: result.errorMessage);
+  }
+
+  test('firmware bank waits for acknowledged pages and final completion', () async {
+    await prepareFirmware();
+    final counts = <int>[];
+    final pages = [Uint8List(256)..fillRange(0, 256, 0xA5), Uint8List(256)];
+    final result = await engine.downloadBank(
+      0x20, pages, progress: (done, _) => counts.add(done),
+    );
+    expect(result.success, isTrue, reason: result.errorMessage);
+    expect(counts, [0, 1, 2]);
+    expect(relay.programmedPages, 2);
+    expect(relay.memory[0x200000], 0xA5);
+    expect(relay.memory[0x200100], 0);
+    expect(relay.requestLog, isNot(contains('UPLD')));
+  });
+
+  test('firmware cancellation bypasses the bank mutex and stops at a page boundary', () async {
+    await prepareFirmware();
+    var cancel = false;
+    final result = await engine.downloadBank(
+      0x20, [Uint8List(256), Uint8List(256)],
+      cancelled: () => cancel,
+      progress: (done, _) => cancel = done == 1,
+    );
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('cancelled'));
+    expect(relay.requestLog, contains('BCAN'));
+    expect(relay.programmedPages, 1);
+  });
+
+  test('page progress refreshes the timeout for a long bank transfer', () async {
+    await engine.detach();
+    engine = RelayEngine(relay,
+      timing: const RelayTiming(requestTimeout: Duration(milliseconds: 300)))..attach();
+    relay.firmwarePageDelay = const Duration(milliseconds: 100);
+    await prepareFirmware();
+    final started = DateTime.now();
+    final result = await engine.downloadBank(0x20,
+      List.generate(4, (_) => Uint8List(256)));
+    expect(result.success, isTrue, reason: result.errorMessage);
+    expect(DateTime.now().difference(started), greaterThan(const Duration(milliseconds: 300)));
+  });
+
+  test('missing final bank acknowledgement times out instead of reporting success', () async {
+    await engine.detach();
+    engine = RelayEngine(relay,
+      timing: const RelayTiming(requestTimeout: Duration(milliseconds: 100)))..attach();
+    await prepareFirmware();
+    relay.omitFinalBankAck = true;
+    final result = await engine.downloadBank(0x20, [Uint8List(256)]);
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('timeout'));
+  });
+
+  test('rejects invalid progress and success without every page acknowledgement', () async {
+    await prepareFirmware();
+    relay.firmwareProgressOverride = 'FFFF';
+    var result = await engine.downloadBank(0x20, [Uint8List(256)]);
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('Out-of-order'));
+    await Future<void>.delayed(Duration.zero);
+    relay.firmwareProgressOverride = null;
+    relay.incompleteBankAck = true;
+    result = await engine.downloadBank(0x20, [Uint8List(256)]);
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('incomplete'));
+  });
+
+  test('network loss completes an active firmware request explicitly', () async {
+    await prepareFirmware();
+    final result = await engine.downloadBank(
+      0x20, [Uint8List(256), Uint8List(256)],
+      progress: (done, _) {
+        if (done == 1) unawaited(relay.close());
+      },
+    );
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('Connection closed'));
+    expect(relay.programmedPages, 1);
+  });
+
+  test('send failures are surfaced without waiting for a request timeout', () async {
+    relay.failSend = true;
+    final result = await engine.protocolReset();
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('Send failed'));
   });
 }

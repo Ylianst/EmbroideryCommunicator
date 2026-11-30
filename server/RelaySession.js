@@ -13,6 +13,7 @@
 
 const SerialStack = require('./SerialStack');
 const TcpProtocol = require('./TcpProtocol');
+const FirmwareRelay = require('./FirmwareRelay');
 
 const RELAY_VERSION = '1.0.0';
 const MAX_BUFFER_BYTES = 1048576; // 1 MB guard against runaway input.
@@ -35,6 +36,10 @@ class RelaySession {
     this.isInitialized = false;
     this.messageQueue = [];
     this.closed = false;
+    this.firmware = null;
+    this.processing = Promise.resolve();
+    this.initialization = null;
+    this.disposal = null;
   }
 
   /**
@@ -43,9 +48,27 @@ class RelaySession {
    * once ready. Throws (and disposes) if the serial port cannot be opened.
    */
   async init() {
+    this.initialization = this._init();
     try {
+      await this.initialization;
+    } catch (error) {
+      await this.dispose();
+      throw error;
+    }
+  }
+
+  async _init() {
+    try {
+      if (this.closed) return;
       this.serialStack = new SerialStack(this.config.serialPort, this.config.baudRate);
+      this.firmware = new FirmwareRelay({
+        serialStack: this.serialStack,
+        protocol: this.protocol,
+        send: (data) => this._send(data),
+        disconnected: () => this.closed,
+      });
       await this.serialStack.open();
+      if (this.closed) return;
       this.log.log(`Serial port opened at ${this.serialStack.baudRate} baud`);
 
       try {
@@ -57,6 +80,7 @@ class RelaySession {
         this.log.log(`Could not check/close embroidery session: ${error.message}`);
       }
 
+      if (this.closed) return;
       if (this.serialStack.baudRate !== 57600) {
         try {
           await this.serialStack.upgradeSpeed();
@@ -66,17 +90,17 @@ class RelaySession {
         }
       }
 
+      if (this.closed) return;
       this.isInitialized = true;
 
       const queued = this.messageQueue;
       this.messageQueue = [];
       for (const message of queued) {
         if (this.closed) break;
-        this._handleMessage(message);
+        this._enqueue(message);
       }
     } catch (error) {
       this.log.error(`Failed to initialize serial connection: ${error.message}`);
-      await this.dispose();
       throw error;
     }
   }
@@ -104,23 +128,41 @@ class RelaySession {
       if (!this.isInitialized) {
         this.messageQueue.push(message);
       } else {
-        this._handleMessage(message);
+        this._enqueue(message);
       }
     }
   }
 
-  /** Ends any open embroidery session and releases the serial port. */
-  async dispose() {
-    if (this.closed) return;
-    this.closed = true;
+  /** Waits for the current page before closing; never switches a halted target. */
+  dispose() {
+    if (!this.disposal) {
+      this.closed = true;
+      this.disposal = this._dispose();
+    }
+    return this.disposal;
+  }
+
+  async _dispose() {
     this.receiveBuffer = Buffer.alloc(0);
     this.messageQueue = [];
+    if (this.initialization) {
+      try {
+        await this.initialization;
+      } catch (error) {
+        this.log.error(`Serial initialization failed during cleanup: ${error.message}`);
+      }
+    }
+    await this.processing;
 
     if (this.serialStack) {
       try {
-        if (this.serialStack.isOpen) {
+        if (this.serialStack.isOpen && !this.firmware?.requiresPowerCycle) {
           await this.serialStack.EndEmbroiderySession();
         }
+      } catch (error) {
+        this.log.error(`Error ending serial session: ${error.message}`);
+      }
+      try {
         await this.serialStack.close();
       } catch (error) {
         this.log.error(`Error closing serial stack: ${error.message}`);
@@ -135,6 +177,7 @@ class RelaySession {
       this.send(buffer);
     } catch (error) {
       this.log.error(`Failed to send response: ${error.message}`);
+      this.dispose();
     }
   }
 
@@ -154,12 +197,40 @@ class RelaySession {
     return true;
   }
 
-  _handleMessage(message) {
+  _enqueue(message) {
+    const dispatch = () => this._handleMessage(message).catch((error) => {
+      this.log.error(`Relay dispatch failed: ${error.message}`);
+      this.dispose();
+    });
+    // Cancellation is out-of-band and changes only a flag, never serial bytes.
+    if (message.messageType === 'BCAN') {
+      dispatch();
+      return;
+    }
+    this.processing = this.processing.then(() => {
+      if (!this.closed) return dispatch();
+    });
+  }
+
+  async _handleMessage(message) {
     const { messageType, requestId, payload } = message;
     const types = this.protocol.MessageTypes;
 
     try {
+      if (this.firmware?.requiresPowerCycle &&
+          !['GCFG', 'PBAN', 'BCAN'].includes(messageType)) {
+        throw new Error('Firmware target is halted; power-cycle and reconnect before normal commands');
+      }
       switch (messageType) {
+        case types.FWRD:
+        case types.PBAN:
+          if (!this._requireSerial(requestId)) return;
+          await this.firmware.handle(message);
+          break;
+        case types.BCAN:
+          if (!this._requireSerial(requestId)) return;
+          this.firmware.cancel(message);
+          break;
         case types.GCFG:
           this._handleGetConfig(requestId);
           break;
@@ -167,34 +238,34 @@ class RelaySession {
           this._handleSetConfig(requestId);
           break;
         case types.STAT:
-          this._handleGetStatus(requestId);
+          await this._handleGetStatus(requestId);
           break;
         case types.READ:
-          this._handleRead(requestId, payload);
+          await this._handleRead(requestId, payload);
           break;
         case types.LRED:
-          this._handleLargeRead(requestId, payload);
+          await this._handleLargeRead(requestId, payload);
           break;
         case types.WRIT:
-          this._handleWrite(requestId, payload);
+          await this._handleWrite(requestId, payload);
           break;
         case types.UPLD:
-          this._handleUpload(requestId, payload);
+          await this._handleUpload(requestId, payload);
           break;
         case types.CSUM:
-          this._handleChecksum(requestId, payload);
+          await this._handleChecksum(requestId, payload);
           break;
         case types.SOPE:
-          this._handleSessionOpen(requestId);
+          await this._handleSessionOpen(requestId);
           break;
         case types.SCLO:
-          this._handleSessionClose(requestId);
+          await this._handleSessionClose(requestId);
           break;
         case types.BAUD:
-          this._handleBaudChange(requestId);
+          await this._handleBaudChange(requestId);
           break;
         case types.RSET:
-          this._handleReset(requestId);
+          await this._handleReset(requestId);
           break;
         default:
           this._sendError(
@@ -205,7 +276,9 @@ class RelaySession {
       }
     } catch (error) {
       this.log.error(`Error handling ${messageType}: ${error.message}`);
-      this._sendError(requestId, error.message, this.protocol.ErrorCodes.INVALID_PARAMETERS);
+      this._sendError(requestId, error.message,
+        ['FWRD', 'PBAN'].includes(messageType)
+          ? this.protocol.ErrorCodes.MACHINE_ERROR : this.protocol.ErrorCodes.INVALID_PARAMETERS);
     }
   }
 
@@ -215,6 +288,8 @@ class RelaySession {
         serialPort: this.config.serialPort,
         baudRate: this.serialStack ? this.serialStack.baudRate : this.config.baudRate,
         relayVersion: RELAY_VERSION,
+        firmwareUpload: true,
+        firmwareSnapshotBanks: true,
       }),
     );
   }

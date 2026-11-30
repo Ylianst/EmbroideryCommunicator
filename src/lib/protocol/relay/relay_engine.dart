@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../domain/models/enums.dart';
 import '../command_result.dart';
 import '../memory_block_transfer.dart';
 import '../protocol_engine.dart';
@@ -28,7 +30,7 @@ class RelayEngine with MemoryBlockTransfer implements ProtocolEngine {
 
   StreamSubscription<Uint8List>? _sub;
   final List<int> _buffer = [];
-  final Map<String, Completer<_Frame>> _pending = {};
+  final Map<String, _PendingRequest> _pending = {};
   int _nextId = 1;
   final _Mutex _mutex = _Mutex();
 
@@ -36,13 +38,17 @@ class RelayEngine with MemoryBlockTransfer implements ProtocolEngine {
   bool get isReady => connection.isConnected;
 
   /// Begins parsing frames. Call once after [RelayConnection.connect].
-  void attach() => _sub ??= connection.incoming.listen(_onData);
+  void attach() => _sub ??= connection.incoming.listen(
+        _onData,
+        onDone: () => _failPending('Connection closed'),
+        onError: (Object error) => _failPending('Connection error: $error'),
+      );
 
   Future<void> detach() async {
     await _sub?.cancel();
     _sub = null;
     _buffer.clear();
-    _pending.clear();
+    _failPending('Connection detached');
   }
 
   // ---------------------------------------------------------------------------
@@ -68,6 +74,10 @@ class RelayEngine with MemoryBlockTransfer implements ProtocolEngine {
         }
         return _failure(f);
       });
+
+  // LRED is a raw N read in both relay implementations, without R fallback.
+  @override
+  Future<CommandResult> readFirmwarePage(int address) => largeRead(address);
 
   @override
   Future<CommandResult> write(int address, Uint8List data) => _mutex.run(() async {
@@ -114,23 +124,157 @@ class RelayEngine with MemoryBlockTransfer implements ProtocolEngine {
         return _status(f, 'SACK', 'Session closed');
       });
 
+  @override
+  Future<CommandResult> checkFirmwareUpload({bool extendedBanks = false}) => _mutex.run(() async {
+    final f = await _request('GCFG', const []);
+    if (f.type != 'RCFG') return _failure(f);
+    try {
+      final config = jsonDecode(utf8.decode(f.payload));
+      if (config is! Map<String, dynamic>) {
+        return CommandResult.failure('Invalid relay configuration response');
+      }
+      if (config['firmwareUpload'] == true) {
+        if (extendedBanks && config['firmwareSnapshotBanks'] != true) {
+          return CommandResult.failure(
+            'This relay does not support full candidate-bank snapshots. '
+            'Update the relay/server and reconnect before uploading.',
+          );
+        }
+        return CommandResult.ok();
+      }
+      return CommandResult.failure(
+        'This relay does not support firmware upload. Update the relay/server and reconnect.',
+      );
+    } on FormatException catch (error) {
+      return CommandResult.failure('Invalid relay configuration response: $error');
+    }
+  });
+
+  @override
+  Future<CommandResult> prepareFirmware(
+    SessionMode target, {
+    bool fastModuleSession = false,
+    bool Function()? cancelled,
+  }) => _mutex.run(() async {
+    if (cancelled?.call() ?? false) {
+      return CommandResult.failure('Firmware operation cancelled');
+    }
+    final f = await _request(
+      'FWRD',
+      _ascii(target == SessionMode.sewingMachine ? 'S' : 'E'),
+    );
+    final result = _status(f, 'FACK', 'Firmware target halted');
+    if (!result.success) {
+      return CommandResult.failure(
+        '${result.errorMessage}. Firmware upload requires an updated relay/server.',
+      );
+    }
+    return result;
+  });
+
+  @override
+  Future<CommandResult> downloadBank(
+    int bank,
+    List<Uint8List> pages, {
+    void Function(int done, int total)? progress,
+    bool Function()? cancelled,
+  }) => _mutex.run(() async {
+    if (bank < 0 || bank > 255 ||
+        pages.isEmpty || pages.length > 256 ||
+        pages.any((page) => page.length != 256)) {
+      return CommandResult.failure('A bank requires 1 to 256 complete pages and a valid bank number');
+    }
+    if (cancelled?.call() ?? false) {
+      return CommandResult.failure('Firmware operation cancelled');
+    }
+    var acknowledged = -1;
+    Future<CommandResult>? cancellation;
+    final f = await _request(
+      'PBAN',
+      [
+        ..._ascii(bank.toRadixString(16).toUpperCase().padLeft(2, '0')),
+        for (final page in pages) ...page,
+      ],
+      progress: (frame) {
+        final text = _asciiOf(frame.payload);
+        if (!RegExp(r'^[0-9A-Fa-f]{4}$').hasMatch(text)) {
+          throw const FormatException('Invalid firmware page progress');
+        }
+        final count = int.parse(text, radix: 16);
+        if (count != acknowledged + 1 || count > pages.length) {
+          throw const FormatException('Out-of-order firmware page progress');
+        }
+        acknowledged = count;
+        progress?.call(count, pages.length);
+        if (count < pages.length && cancellation == null &&
+            (cancelled?.call() ?? false)) {
+          cancellation = _request('BCAN', _ascii(frame.id)).then(
+            (ack) => _status(ack, 'BCAK', 'Firmware cancellation requested'),
+          );
+        }
+      },
+    );
+    final cancelAck = await cancellation;
+    if (cancelAck != null && !cancelAck.success) return cancelAck;
+    final result = _status(f, 'BPOK', 'Bank programmed');
+    if (result.success && acknowledged != pages.length) {
+      return CommandResult.failure('Relay acknowledged an incomplete firmware bank');
+    }
+    return result;
+  });
+
   // ---------------------------------------------------------------------------
   // Framing
   // ---------------------------------------------------------------------------
 
-  Future<_Frame> _request(String type, List<int> payload) {
+  Future<_Frame> _request(
+    String type,
+    List<int> payload, {
+    void Function(_Frame)? progress,
+  }) {
     final id = (_nextId++ & 0xFFFFFFFF)
         .toRadixString(16)
         .toUpperCase()
         .padLeft(8, '0');
-    final completer = Completer<_Frame>();
-    _pending[id] = completer;
-    connection.send(_buildFrame(type, id, payload));
-    return completer.future.timeout(timing.requestTimeout, onTimeout: () {
-      _pending.remove(id);
-      return _Frame('ERRO', id, Uint8List.fromList(_ascii('{"error":"timeout"}')));
+    final pending = _PendingRequest(progress);
+    _pending[id] = pending;
+    _armTimeout(id, pending);
+    try {
+      unawaited(connection.send(_buildFrame(type, id, payload)).then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stack) {
+          _complete(_errorFrame(id, 'Send failed: $error'));
+        },
+      ));
+    } catch (error) {
+      _complete(_errorFrame(id, 'Send failed: $error'));
+    }
+    return pending.completer.future;
+  }
+
+  void _armTimeout(String id, _PendingRequest pending) {
+    if (_pending[id] != pending) return;
+    pending.timer?.cancel();
+    pending.timer = Timer(timing.requestTimeout, () {
+      _complete(_errorFrame(id, 'timeout'));
     });
   }
+
+  void _complete(_Frame frame) {
+    final pending = _pending.remove(frame.id);
+    if (pending == null) return;
+    pending.timer?.cancel();
+    pending.completer.complete(frame);
+  }
+
+  void _failPending(String message) {
+    for (final id in _pending.keys.toList()) {
+      _complete(_errorFrame(id, message));
+    }
+  }
+
+  static _Frame _errorFrame(String id, String message) =>
+      _Frame('ERRO', id, Uint8List.fromList(utf8.encode(jsonEncode({'error': message}))));
 
   static Uint8List _buildFrame(String type, String id, List<int> payload) {
     final header = type +
@@ -145,16 +289,39 @@ class RelayEngine with MemoryBlockTransfer implements ProtocolEngine {
       final header = String.fromCharCodes(_buffer.take(20));
       final type = header.substring(0, 4);
       final id = header.substring(4, 12);
-      final len = int.tryParse(header.substring(12, 20), radix: 16) ?? 0;
+      final lengthHex = header.substring(12, 20);
+      if (!RegExp(r'^[0-9A-Fa-f]{8}$').hasMatch(id) ||
+          !RegExp(r'^[0-9A-Fa-f]{8}$').hasMatch(lengthHex)) {
+        _buffer.clear();
+        _failPending('Invalid relay frame header');
+        return;
+      }
+      final len = int.parse(lengthHex, radix: 16);
+      if (len > 1048576) {
+        _buffer.clear();
+        _failPending('Relay frame exceeds maximum payload size');
+        return;
+      }
       if (_buffer.length < 20 + len) break;
       final payload = Uint8List.fromList(_buffer.sublist(20, 20 + len));
       _buffer.removeRange(0, 20 + len);
-      _pending.remove(id)?.complete(_Frame(type, id, payload));
+      final frame = _Frame(type, id, payload);
+      final pending = _pending[id];
+      if (type == 'BPRG' && pending?.progress != null) {
+        try {
+          pending!.progress!(frame);
+          _armTimeout(id, pending);
+        } catch (error) {
+          _complete(_errorFrame(id, 'Firmware progress failed: $error'));
+        }
+      } else {
+        _complete(frame);
+      }
     }
   }
 
   CommandResult _status(_Frame f, String okType, String message) {
-    if (f.type == okType && f.payload.isNotEmpty && f.payload[0] == 0x4F) {
+    if (f.type == okType && f.payload.length == 1 && f.payload[0] == 0x4F) {
       return CommandResult.ok(response: message);
     }
     return _failure(f);
@@ -199,6 +366,13 @@ class _Frame {
   final String id;
   final Uint8List payload;
   const _Frame(this.type, this.id, this.payload);
+}
+
+class _PendingRequest {
+  _PendingRequest(this.progress);
+  final Completer<_Frame> completer = Completer<_Frame>();
+  final void Function(_Frame)? progress;
+  Timer? timer;
 }
 
 class _Mutex {

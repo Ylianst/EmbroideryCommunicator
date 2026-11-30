@@ -27,6 +27,14 @@ class TcpProtocol {
       UACK: 'UACK', // Upload Acknowledge
       CSUM: 'CSUM', // Calculate Checksum
       RSUM: 'RSUM', // Response Sum
+
+      FWRD: 'FWRD', // Prepare firmware target and halt
+      FACK: 'FACK', // Firmware preparation acknowledgement
+      PBAN: 'PBAN', // Program a flash bank
+      BPRG: 'BPRG', // Acknowledged page count (same request ID)
+      BPOK: 'BPOK', // Bank programming acknowledgement
+      BCAN: 'BCAN', // Cancel active bank at a page boundary
+      BCAK: 'BCAK', // Cancellation acknowledgement
       
       // Session Management Commands
       SOPE: 'SOPE', // Session Open

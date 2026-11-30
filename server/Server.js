@@ -283,8 +283,8 @@ function runServer() {
     const cleanup = async (reason) => {
       if (activeSession !== session) return;
       console.log(`WebSocket ${reason} from ${peer}`);
-      activeSession = null;
       await session.dispose();
+      if (activeSession === session) activeSession = null;
     };
     ws.on('close', () => cleanup('closed'));
     ws.on('error', (err) => {
@@ -315,13 +315,14 @@ function runServer() {
 
   const shutdown = () => {
     console.log('\nShutting down server...');
-    const force = setTimeout(() => process.exit(0), 2000);
+    const force = setTimeout(() => process.exit(0), 30000);
     const done = () => {
       clearTimeout(force);
       process.exit(0);
     };
     const disposal = activeSession ? activeSession.dispose() : Promise.resolve();
     Promise.resolve(disposal).finally(() => {
+      for (const client of wss.clients) client.close(1001, 'Server shutting down');
       wss.close(() => server.close(done));
     });
   };

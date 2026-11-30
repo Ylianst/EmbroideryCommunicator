@@ -32,6 +32,10 @@ class FakeMachine implements Transport {
 
   /// Offset applied to checksums to model corrupted data in transit.
   int checksumDelta = 0;
+  String bankReadyStatus = 'OE';
+  String bankPageStatus = 'OE';
+  bool bankEndAcknowledged = true;
+  bool bankContinuationEchoed = true;
 
   /// Commands received (fully assembled) for assertions in tests.
   final List<String> commandLog = [];
@@ -43,6 +47,7 @@ class FakeMachine implements Transport {
   int _uploadRemaining = 0;
   int _uploadAddr = 0;
   bool _baudConfirmationPending = false;
+  bool _bankActive = false;
 
   static const _hex = '0123456789ABCDEF';
 
@@ -77,7 +82,18 @@ class FakeMachine implements Transport {
         memory[_uploadAddr++] = b;
         _uploadRemaining--;
         if (_uploadRemaining == 0) {
-          _emit('O');
+          _emit(_bankActive ? bankPageStatus : 'O');
+        }
+        continue;
+      }
+      if (_bankActive) {
+        rawSent.writeCharCode(b);
+        if (b == 0x59) {
+          _emit(bankContinuationEchoed ? 'Y' : 'Q');
+          _uploadRemaining = 256;
+        } else {
+          _bankActive = false;
+          if (bankEndAcknowledged) _emit('N');
         }
         continue;
       }
@@ -123,6 +139,7 @@ class FakeMachine implements Transport {
     }
     if (s.length == 13 && s[0] == 'L' && _allHex(s, 1)) return true;
     if (s.length == 6 && s.startsWith('PS') && _allHex(s, 2)) return true;
+    if (s.length == 4 && s.startsWith('PB') && _allHex(s, 2)) return true;
     if (s[0] == 'W' && s.endsWith('?') && s.length >= 8) {
       final body = s.substring(1, s.length - 1);
       return body.length >= 6 && body.length.isEven && _allHex(body, 0);
@@ -146,6 +163,8 @@ class FakeMachine implements Transport {
     if (s[0] == 'L' && s.length < 13 && _allHex(s, 1)) return true;
     if (s[0] == 'W' && !s.contains('?') && _allHex(s, 1)) return true;
     if ('PS'.startsWith(s)) return true;
+    if ('PB'.startsWith(s)) return true;
+    if (s.startsWith('PB') && s.length < 4 && _allHex(s, 2)) return true;
     if (s.startsWith('PS') && s.length < 6 && _allHex(s, 2)) return true;
     if (s[0] == 'r' && s.length < 7 && _allHex(s, 1)) return true;
     if ((s[0] == 'w' || s[0] == 'Z') && s.length < 9 && _allHex(s, 1)) {
@@ -244,6 +263,10 @@ class FakeMachine implements Transport {
       _uploadAddr = int.parse(command.substring(2), radix: 16) << 8;
       _uploadRemaining = 256;
       _emit('OE');
+    } else if (command.startsWith('PB')) {
+      _uploadAddr = int.parse(command.substring(2), radix: 16) << 16;
+      _bankActive = true;
+      _emit(bankReadyStatus);
     }
   }
 

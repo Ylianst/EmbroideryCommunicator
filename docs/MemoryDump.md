@@ -23,7 +23,7 @@ The Memory Dump feature allows advanced users to download the entire 16MB memory
 
 ### Step 2: Open Memory Dump Tool
 
-1. From the menu bar, select **Help → Memory Dump...**
+1. From the menu bar, select **Tools → Memory Dump...**
 2. The Memory Dump window will open
 
 ### Step 3: Configure Settings

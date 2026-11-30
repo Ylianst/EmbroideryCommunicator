@@ -4,7 +4,7 @@ This document describes the TCP protocol used to communicate with an Embroidery 
 
 ## Protocol Overview
 
-- **Transport**: TCP/IP
+- **Transport**: TCP/IP or WebSocket (the hosted server's `/ws` endpoint)
 - **Port**: Configurable (default: 8888)
 - **Encoding**: ASCII/Binary hybrid (command headers in ASCII, data payloads may be binary)
 - **Authentication**: None (trusted network assumed)
@@ -53,7 +53,8 @@ RCFG[RequestID:8][PayloadLength:8][Payload]
 {
   "serialPort": "COM3",
   "baudRate": 57600,
-  "relayVersion": "1.0.0"
+  "relayVersion": "1.0.0",
+  "firmwareUpload": true
 }
 ```
 
@@ -66,7 +67,8 @@ Decoded payload:
 {
   "serialPort": "COM3",
   "baudRate": 57600,
-  "relayVersion": "1.0.0"
+  "relayVersion": "1.0.0",
+  "firmwareUpload": true
 }
 ```
 
@@ -281,6 +283,82 @@ Response: RSUM000000080000000800004CC9
 
 Checksum result: 0x00004CC9
 ```
+
+### Firmware Commands
+
+These extensions are available in both the standalone TCP relay and the hosted
+WebSocket server. `GCFG` advertises `"firmwareUpload": true`; a missing/false
+capability means the client must not attempt firmware upload. `UPLD` remains a
+`PS` sector operation and must **not** be used for firmware bank programming.
+Updated relays also advertise `"firmwareSnapshotBanks": true`. Before
+uploading a sewing snapshot containing banks `58-5F`, clients must require
+this capability in addition to `firmwareUpload`, before any target selection
+or halt. Older relays must not be allowed to fail midway through programming.
+Firmware snapshot Download uses existing raw `LRED`/`LDAT` pages and requires
+exactly 256 response bytes; it never substitutes ordinary `READ` requests.
+
+#### FWRD - Prepare Firmware
+
+Request: `FWRD[RequestID:8]00000001[Target:1]`, where the target is `S` (sewing
+machine) or `E` (embroidery module).
+
+Select the target using the existing session commands before this request.
+The relay checks the connected `NMMV`/`SRMV` identity, uses its current baud
+rate, performs the `0xFFFEE0` write/poll for a fast module session, and sends
+`H`. It does not reconnect, renegotiate baud, or perform cold-loader capture.
+
+Response: `FACK[RequestID:8]00000001O`, only after successful preparation.
+Errors return `ERRO`. Once preparation/halt is attempted, only `GCFG`, `PBAN`
+and `BCAN` are allowed; normal reads, resets, baud changes and session switches
+are rejected. Power-cycle the sewing machine and reconnect after the operation.
+
+#### PBAN - Program Bank
+
+Request: `PBAN[RequestID:8][PayloadLength:8][Bank:2][Pages:N]`.
+
+- `Bank`: exactly two ASCII hex digits.
+- `Pages`: 1 to 256 contiguous binary pages of exactly 256 bytes.
+- Payload length: `2 + 256 * pageCount` (258 to 65,538 bytes).
+- Allowed application banks: `20`-`27` for the module; `20`-`3F` and `50`-`57`
+  for the sewing machine. Sewing snapshot banks `58`-`5F` are additionally
+  accepted only with all 256 pages (65,536 payload bytes) per bank.
+- Require successful `FWRD` first. The client supplies the original image's
+  page extent and `FF` padding; the relay does not expand or erase absent banks.
+
+The relay performs the serial `PB` exchange, checking all header echoes,
+each ordered `O`/`E`, every `Y`, and the final `N` acknowledgement. It does
+not retry failed pages. An unexpected status or timeout returns `ERRO` and
+disables further bank programming until power-cycle/reconnection.
+
+Progress: `BPRG[RequestID:8]00000004[Done:4]`.
+`Done` is four ASCII hex digits counting **acknowledged** pages. Counts begin
+at `0000`, advance by one, and include the final page count (`0100` for a full
+bank). Progress uses the **PBAN request ID**, not a new ID. Each valid progress
+frame refreshes the client's inactivity timeout; it does not complete the RPC.
+
+Completion: `BPOK[RequestID:8]00000001O`, only after all pages and final `N`.
+Progress alone is never success. Do not send another serial request while the
+bank is in progress.
+
+#### BCAN - Cancel Bank
+
+Request: `BCAN[CancelRequestID:8]00000008[BankRequestID:8]`.
+The payload identifies the active `PBAN` request. Invalid/inactive IDs return
+`ERRO`. Valid requests return `BCAK[CancelRequestID:8]00000001O` immediately,
+acknowledging receipt, **not** completion.
+
+Cancellation is processed out-of-band without writing serial bytes. The relay
+finishes the in-flight page/status exchange, sends `N` at the next available
+page boundary, checks its acknowledgement, then completes the bank request
+with `ERRO` describing cancellation. Network loss follows the same cleanup
+path. Network latency can allow additional pages before cancellation arrives.
+Already programmed pages are not rolled back.
+
+Serial requests are queued for both relay transports. Disconnect cleanup waits
+for the current bank to stop (or report a protocol failure), closes the serial
+port, and never sends `TrME`, `S`, `G` or `X` after firmware preparation.
+An interrupted update still requires a power cycle and may require the
+vendor's cold-boot recovery procedure.
 
 ### Session Management Commands
 

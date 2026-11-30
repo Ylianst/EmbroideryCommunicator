@@ -6,8 +6,11 @@ import '../domain/exp/exp_parser.dart';
 import '../domain/models/embroidery_file.dart';
 import '../domain/models/enums.dart';
 import '../domain/models/firmware_info.dart';
+import '../domain/models/firmware_image.dart';
+import '../domain/models/firmware_package.dart';
 import '../domain/models/stitch.dart';
 import '../protocol/command_result.dart';
+import '../protocol/firmware_transfer.dart';
 import '../protocol/machine_controller.dart';
 import '../protocol/protocol_timing.dart';
 import '../protocol/relay/relay_connection.dart';
@@ -24,15 +27,18 @@ import '../transport/transport.dart';
 typedef TransportFactory = Transport Function(String port, {int baudRate});
 
 final transportFactoryProvider = Provider<TransportFactory>(
-  (ref) => (port, {int baudRate = 19200}) =>
-      createSerialTransport(port, baudRate: baudRate),
+  (ref) =>
+      (port, {int baudRate = 19200}) =>
+          createSerialTransport(port, baudRate: baudRate),
 );
 
-final protocolTimingProvider =
-    Provider<ProtocolTiming>((ref) => const ProtocolTiming());
+final protocolTimingProvider = Provider<ProtocolTiming>(
+  (ref) => const ProtocolTiming(),
+);
 
-final controllerTimingProvider =
-    Provider<ControllerTiming>((ref) => const ControllerTiming());
+final controllerTimingProvider = Provider<ControllerTiming>(
+  (ref) => const ControllerTiming(),
+);
 
 /// Shared live-traffic log fed by the transport taps.
 final trafficLogProvider = Provider<TrafficLog>((ref) {
@@ -103,12 +109,15 @@ class MachineSessionState {
 
 final machineSessionProvider =
     NotifierProvider<MachineSessionNotifier, MachineSessionState>(
-        MachineSessionNotifier.new);
+      MachineSessionNotifier.new,
+    );
 
 /// Owns the transport/engine/controller lifecycle and the connection flow.
 class MachineSessionNotifier extends Notifier<MachineSessionState> {
   MachineController? _controller;
   Future<void> Function()? _cleanup;
+  bool _firmwareActive = false;
+  bool _firmwareCancelled = false;
 
   MachineController? get controller => _controller;
 
@@ -122,7 +131,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   Future<void> connect(String port) async {
     if (state.status == ConnectionState.connecting || state.isConnected) return;
     state = state.copyWith(
-        status: ConnectionState.connecting, message: 'Connecting…');
+      status: ConnectionState.connecting,
+      message: 'Connecting…',
+    );
 
     ref.read(trafficLogProvider)
       ..resetCounters()
@@ -130,8 +141,10 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     final factory = ref.read(transportFactoryProvider);
     final timing = ref.read(protocolTimingProvider);
     for (final baud in _connectBauds) {
-      final transport =
-          TrafficTap(factory(port, baudRate: baud), ref.read(trafficLogProvider));
+      final transport = TrafficTap(
+        factory(port, baudRate: baud),
+        ref.read(trafficLogProvider),
+      );
       try {
         await transport.open();
       } catch (_) {
@@ -145,12 +158,15 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
           await engine.detach();
           await transport.close();
         };
-        _controller =
-            MachineController(engine, timing: ref.read(controllerTimingProvider));
+        _controller = MachineController(
+          engine,
+          timing: ref.read(controllerTimingProvider),
+        );
         state = state.copyWith(
-            status: ConnectionState.connected,
-            message: 'Connected at $baud baud',
-            baudRate: baud);
+          status: ConnectionState.connected,
+          message: 'Connected at $baud baud',
+          baudRate: baud,
+        );
         await refresh();
         return;
       }
@@ -159,13 +175,18 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     }
 
     state = const MachineSessionState(
-        status: ConnectionState.error, message: 'No machine found on that port');
+      status: ConnectionState.error,
+      message: 'No machine found on that port',
+    );
   }
 
   /// Connects to an embroidery relay. Uses raw TCP on desktop or a WebSocket
   /// (when [useWebSocket] is set, or on web where TCP is unavailable).
-  Future<void> connectNetwork(String host, int port,
-      {bool useWebSocket = false}) async {
+  Future<void> connectNetwork(
+    String host,
+    int port, {
+    bool useWebSocket = false,
+  }) async {
     final RelayConnection base = useWebSocket
         ? WebSocketRelayConnection('ws://$host:$port')
         : createTcpRelayConnection(host, port);
@@ -180,7 +201,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   Future<void> _connectRelay(RelayConnection base, String label) async {
     if (state.status == ConnectionState.connecting || state.isConnected) return;
     state = state.copyWith(
-        status: ConnectionState.connecting, message: 'Connecting to $label…');
+      status: ConnectionState.connecting,
+      message: 'Connecting to $label…',
+    );
 
     ref.read(trafficLogProvider)
       ..resetCounters()
@@ -193,7 +216,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
       await connection.connect();
     } catch (e) {
       state = MachineSessionState(
-          status: ConnectionState.error, message: 'Could not reach relay: $e');
+        status: ConnectionState.error,
+        message: 'Could not reach relay: $e',
+      );
       return;
     }
 
@@ -204,7 +229,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
       await engine.detach();
       await connection.close();
       state = const MachineSessionState(
-          status: ConnectionState.error, message: 'Relay did not respond');
+        status: ConnectionState.error,
+        message: 'Relay did not respond',
+      );
       return;
     }
 
@@ -212,15 +239,20 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
       await engine.detach();
       await connection.close();
     };
-    _controller =
-        MachineController(engine, timing: ref.read(controllerTimingProvider));
+    _controller = MachineController(
+      engine,
+      timing: ref.read(controllerTimingProvider),
+    );
     state = state.copyWith(
-        status: ConnectionState.connected, message: 'Connected to $label');
+      status: ConnectionState.connected,
+      message: 'Connected to $label',
+    );
     await refresh();
   }
 
   /// Reads firmware and file listings from the machine.
   Future<void> refresh() async {
+    if (_firmwareActive) return;
     final controller = _controller;
     if (controller == null) return;
     state = state.copyWith(
@@ -283,10 +315,16 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   /// Downloads a file's full contents (main + extra data).
   Future<EmbroideryFile?> download(
-      StorageLocation location, EmbroideryFile file) async {
+    StorageLocation location,
+    EmbroideryFile file,
+  ) async {
+    if (_firmwareActive) return null;
     final controller = _controller;
     if (controller == null) return null;
-    state = state.copyWith(busy: true, message: 'Downloading ${file.fileName}…');
+    state = state.copyWith(
+      busy: true,
+      message: 'Downloading ${file.fileName}…',
+    );
     final result = await controller.readEmbroideryFile(location, file.fileId);
     state = state.copyWith(busy: false, message: 'Ready');
     return result;
@@ -294,7 +332,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   /// Downloads and parses a file into a viewable pattern.
   Future<EmbroideryPattern?> loadPattern(
-      StorageLocation location, EmbroideryFile file) async {
+    StorageLocation location,
+    EmbroideryFile file,
+  ) async {
     final downloaded = await download(location, file);
     final data = downloaded?.fileData;
     if (data == null) return null;
@@ -303,7 +343,13 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   /// Uploads an .EXP payload as a new file named [name].
   Future<CommandResult> upload(
-      StorageLocation location, String name, Uint8List expBytes) async {
+    StorageLocation location,
+    String name,
+    Uint8List expBytes,
+  ) async {
+    if (_firmwareActive) {
+      return CommandResult.failure('A firmware operation is in progress');
+    }
     final controller = _controller;
     if (controller == null) return CommandResult.failure('Not connected');
 
@@ -324,6 +370,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   /// Deletes a file, then refreshes listings.
   Future<bool> delete(StorageLocation location, EmbroideryFile file) async {
+    if (_firmwareActive) return false;
     final controller = _controller;
     if (controller == null) return false;
     state = state.copyWith(busy: true, message: 'Deleting ${file.fileName}…');
@@ -338,6 +385,11 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   /// Reads 32 (or 256 with [large]) bytes at [address] for the memory viewer.
   Future<CommandResult?> readMemory(int address, {bool large = false}) {
+    if (_firmwareActive) {
+      return Future.value(
+        CommandResult.failure('A firmware operation is in progress'),
+      );
+    }
     final controller = _controller;
     if (controller == null) return Future.value(null);
     return large
@@ -347,6 +399,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   /// Reads exactly [length] bytes at [address], or null on failure.
   Future<Uint8List?> readMemoryRange(int address, int length) async {
+    if (_firmwareActive) return null;
     final engine = _controller?.engine;
     if (engine == null || length <= 0) return null;
     final result = await engine.readMemoryBlock(address, length);
@@ -357,6 +410,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// Returns the machine's checksum over [length] bytes at [address], or null
   /// on failure. Used for cheap change detection without transferring data.
   Future<int?> memorySum(int address, int length) async {
+    if (_firmwareActive) return null;
     final engine = _controller?.engine;
     if (engine == null || length <= 0) return null;
     final result = await engine.sum(address, length);
@@ -385,6 +439,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     int maxRetries = 10,
     Duration retryDelay = const Duration(seconds: 3),
   }) async {
+    if (_firmwareActive) return null;
     final controller = _controller;
     final engine = controller?.engine;
     if (controller == null || engine == null || end <= start) return null;
@@ -433,10 +488,10 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
           result = await engine.readMemoryBlock(addr, chunk);
           if (result.success && result.binaryData != null) break;
           if (attempt == maxRetries) break;
-          final addrHex =
-              addr.toRadixString(16).toUpperCase().padLeft(6, '0');
+          final addrHex = addr.toRadixString(16).toUpperCase().padLeft(6, '0');
           state = state.copyWith(
-            message: 'Read error at 0x$addrHex, retrying '
+            message:
+                'Read error at 0x$addrHex, retrying '
                 '${attempt + 1}/$maxRetries…',
           );
           await Future.delayed(retryDelay);
@@ -459,18 +514,113 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     }
   }
 
+  void cancelFirmware() => _firmwareCancelled = true;
+
+  Future<CommandResult> runFirmware({
+    FirmwareImage? image,
+    List<FirmwareCandidate>? candidates,
+    required SessionMode target,
+    required FirmwareOperation operation,
+    FirmwareProgress? progress,
+  }) async {
+    final engine = _controller?.engine;
+    if (engine == null || !state.isConnected) {
+      return CommandResult.failure('Connect to a machine first');
+    }
+    if (state.busy || _firmwareActive) {
+      return CommandResult.failure('Another machine operation is in progress');
+    }
+    final matching =
+        operation == FirmwareOperation.verify && candidates != null;
+    if (candidates != null &&
+        (!matching ||
+            candidates.isEmpty ||
+            candidates.any((candidate) => candidate.image.target != target))) {
+      return CommandResult.failure(
+        'Select firmware candidates for the selected target',
+      );
+    }
+    if (operation != FirmwareOperation.download && !matching && image == null) {
+      return CommandResult.failure('Select a firmware image first');
+    }
+    if (operation != FirmwareOperation.download &&
+        !matching &&
+        image?.target != target) {
+      return CommandResult.failure(
+        'Firmware image does not match the selected target',
+      );
+    }
+    _firmwareActive = true;
+    _firmwareCancelled = false;
+    state = state.copyWith(
+      busy: true,
+      message: 'Firmware ${operation.name} in progress',
+    );
+    final transfer = FirmwareTransfer(engine);
+    final log = ref.read(trafficLogProvider);
+    final wasRecording = log.recordEvents;
+    log.recordEvents = false;
+    var result = CommandResult.failure('Firmware operation did not complete');
+    try {
+      result = await transfer.run(
+        image: image,
+        candidates: candidates,
+        target: target,
+        operation: operation,
+        fastModuleSession: (state.baudRate ?? 0) > 19200,
+        progress: progress,
+        cancelled: () => _firmwareCancelled,
+      );
+    } catch (error) {
+      result = CommandResult.failure('Firmware operation failed: $error');
+    } finally {
+      if (transfer.requiresPowerCycle) {
+        try {
+          await _teardown(propagateErrors: true);
+        } catch (error) {
+          result = CommandResult.failure(
+            '${result.errorMessage ?? result.response}. Could not close connection: $error',
+          );
+        }
+        final message =
+            '${result.errorMessage ?? "Firmware uploaded"}. '
+            'Power-cycle the sewing machine and reconnect before further operations.';
+        result = result.success
+            ? CommandResult.ok(response: message)
+            : CommandResult.failure(message);
+        state = MachineSessionState(message: message);
+      } else {
+        state = state.copyWith(
+          busy: false,
+          message: result.errorMessage ?? result.response,
+        );
+      }
+      log.recordEvents = wasRecording;
+      _firmwareActive = false;
+    }
+    return result;
+  }
+
   /// Disconnects and releases resources.
   Future<void> disconnect() async {
+    if (_firmwareActive) {
+      state = state.copyWith(
+        message: 'Cancel the firmware operation before disconnecting',
+      );
+      return;
+    }
     await _teardown();
     state = const MachineSessionState(message: 'Disconnected');
   }
 
-  Future<void> _teardown() async {
+  Future<void> _teardown({bool propagateErrors = false}) async {
     final cleanup = _cleanup;
     _controller = null;
     _cleanup = null;
     try {
       await cleanup?.call();
-    } catch (_) {}
+    } catch (_) {
+      if (propagateErrors) rethrow;
+    }
   }
 }

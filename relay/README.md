@@ -8,6 +8,29 @@ A simple server that provides network access to your embroidery machine via seri
 
 Relay.js is a program that lets you communicate with your Bernina Artista 180 embroidery machine over your network. It creates a bridge between your machine's serial port and your network, so you can send commands from any computer on your local network. You typically run Embroidery Commander and use it to connect to this relay to upload/download patterns to your machine.
 
+## Firmware updates
+
+The current relay supports **Tools > Firmware > Verify/Upload** for both the
+sewing machine and embroidery module. Firmware download is not supported.
+Remote upload uses the original `PB` programming exchange locally on the relay,
+with acknowledged-page progress, ETA and page-boundary cancellation.
+
+Update the **whole relay folder**, including `Relay.js`, `SerialStack.js`,
+`TcpProtocol.js` and `FirmwareRelay.js`, then restart the relay/service.
+Use the updated Embroidery Communicator app; old relays are explicitly rejected
+before firmware preparation. Keep machine power and the network stable.
+After upload, failure or cancellation, power-cycle the sewing machine and
+reconnect. Disconnect cleanup never switches away from a halted target.
+
+See [firmware instructions](../docs/FirmwareUpdate.md#14-embroidery-communicator-firmware-dialog)
+and [relay protocol](../docs/TcpProtocol.md#firmware-commands).
+Firmware programming has been tested with simulated hardware, not a physical
+machine.
+
+From a complete repository checkout, run the relay/server firmware tests with
+Node.js 18+ using `node --test relay/test/firmware.test.js` (no serial hardware
+or dependency installation required).
+
 ## What You'll Need
 
 - **Raspberry Pi**

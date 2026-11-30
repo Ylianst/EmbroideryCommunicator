@@ -10,6 +10,18 @@ import 'package:embroidery_communicator/protocol/relay/relay_connection.dart';
 class FakeRelay implements RelayConnection {
   final Map<int, int> memory = {};
   final List<String> requestLog = [];
+  bool firmwareSupported = true;
+  bool firmwareSnapshotBanksSupported = true;
+  bool halted = false;
+  bool failSend = false;
+  String? bankError;
+  String? firmwareProgressOverride;
+  bool incompleteBankAck = false;
+  bool omitFinalBankAck = false;
+  Duration firmwarePageDelay = Duration.zero;
+  int programmedPages = 0;
+  String? _bankId;
+  bool _bankCancelled = false;
 
   final StreamController<Uint8List> _incoming =
       StreamController<Uint8List>.broadcast();
@@ -33,6 +45,7 @@ class FakeRelay implements RelayConnection {
 
   @override
   Future<void> send(Uint8List data) async {
+    if (failSend) throw StateError('Simulated network send failure');
     _buf.addAll(data);
     while (_buf.length >= 20) {
       final header = String.fromCharCodes(_buf.take(20));
@@ -49,7 +62,44 @@ class FakeRelay implements RelayConnection {
   void _handle(String type, String id, Uint8List payload) {
     requestLog.add(type);
     final ascii = String.fromCharCodes(payload);
+    if (halted && !['GCFG', 'PBAN', 'BCAN'].contains(type)) {
+      _reply('ERRO', id, '{"error":"target halted"}'.codeUnits);
+      return;
+    }
     switch (type) {
+      case 'GCFG':
+        _reply(
+          'RCFG',
+          id,
+          '{"firmwareUpload":$firmwareSupported,'
+                  '"firmwareSnapshotBanks":$firmwareSnapshotBanksSupported,"baudRate":57600}'
+              .codeUnits,
+        );
+      case 'FWRD':
+        if (!firmwareSupported) {
+          _reply('ERRO', id, '{"error":"unknown FWRD"}'.codeUnits);
+          return;
+        }
+        final expected = ascii == 'S' ? 'NMMV' : 'SRMV';
+        if (String.fromCharCodes(_read(0x200100, 4)) != expected) {
+          _reply('ERRO', id, '{"error":"wrong target"}'.codeUnits);
+          return;
+        }
+        halted = true;
+        _reply('FACK', id, const [0x4F]);
+      case 'PBAN':
+        if (!halted) {
+          _reply('ERRO', id, '{"error":"target not halted"}'.codeUnits);
+          return;
+        }
+        unawaited(_programBank(id, payload));
+      case 'BCAN':
+        if (ascii != _bankId) {
+          _reply('ERRO', id, '{"error":"no active bank"}'.codeUnits);
+          return;
+        }
+        _bankCancelled = true;
+        _reply('BCAK', id, const [0x4F]);
       case 'READ':
         final addr = int.parse(ascii, radix: 16);
         final bytes = _read(addr, 32);
@@ -65,13 +115,16 @@ class FakeRelay implements RelayConnection {
         final addr = int.parse(ascii.substring(0, 6), radix: 16);
         final body = ascii.substring(6);
         for (var i = 0; i < body.length; i += 2) {
-          memory[addr + i ~/ 2] = int.parse(body.substring(i, i + 2), radix: 16);
+          memory[addr + i ~/ 2] = int.parse(
+            body.substring(i, i + 2),
+            radix: 16,
+          );
         }
         _reply('WACK', id, const [0x4F]);
       case 'UPLD':
         final addr =
             int.parse(String.fromCharCodes(payload.sublist(0, 4)), radix: 16) <<
-                8;
+            8;
         for (var i = 0; i < 256; i++) {
           memory[addr + i] = payload[4 + i];
         }
@@ -83,8 +136,11 @@ class FakeRelay implements RelayConnection {
         for (var i = 0; i < len; i++) {
           sum += memory[addr + i] ?? 0;
         }
-        _reply('RSUM', id,
-            sum.toRadixString(16).toUpperCase().padLeft(8, '0').codeUnits);
+        _reply(
+          'RSUM',
+          id,
+          sum.toRadixString(16).toUpperCase().padLeft(8, '0').codeUnits,
+        );
       case 'RSET':
         _reply('RACK', id, const [0x4F]);
       case 'SOPE':
@@ -92,6 +148,48 @@ class FakeRelay implements RelayConnection {
         _reply('SACK', id, const [0x4F]);
       default:
         _reply('ERRO', id, '{"error":"unknown"}'.codeUnits);
+    }
+  }
+
+  Future<void> _programBank(String id, Uint8List payload) async {
+    _bankId = id;
+    _bankCancelled = false;
+    final address =
+        int.parse(String.fromCharCodes(payload.take(2)), radix: 16) << 16;
+    final count = (payload.length - 2) ~/ 256;
+    try {
+      if (incompleteBankAck) {
+        _reply('BPOK', id, const [0x4F]);
+        return;
+      }
+      for (var done = 0; done <= count; done++) {
+        _reply(
+          'BPRG',
+          id,
+          (firmwareProgressOverride ?? done.toRadixString(16).padLeft(4, '0'))
+              .codeUnits,
+        );
+        await Future<void>.delayed(firmwarePageDelay);
+        if (!_connected) return;
+        if (_bankCancelled || bankError != null) {
+          _reply(
+            'ERRO',
+            id,
+            '{"error":"${bankError ?? "Firmware upload cancelled"}"}'.codeUnits,
+          );
+          return;
+        }
+        if (done == count) {
+          if (!omitFinalBankAck) _reply('BPOK', id, const [0x4F]);
+          return;
+        }
+        for (var i = 0; i < 256; i++) {
+          memory[address + done * 256 + i] = payload[2 + done * 256 + i];
+        }
+        programmedPages++;
+      }
+    } finally {
+      _bankId = null;
     }
   }
 
@@ -107,7 +205,9 @@ class FakeRelay implements RelayConnection {
   }
 
   void _reply(String type, String id, List<int> payload) {
-    final header = type +
+    if (!_connected) return;
+    final header =
+        type +
         id +
         payload.length.toRadixString(16).toUpperCase().padLeft(8, '0');
     _incoming.add(Uint8List.fromList([...header.codeUnits, ...payload]));

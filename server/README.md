@@ -25,6 +25,30 @@ Only **one** machine session is allowed at a time (the serial port is a single
 physical resource); additional WebSocket clients are rejected until the active
 one disconnects.
 
+## Firmware updates
+
+The updated client supports **Tools > Firmware > Verify/Upload** over the
+server's WebSocket relay for both processors. Firmware download is not
+supported. Programming uses the original serial `PB` exchange, with page
+acknowledgements, progress/ETA and safe page-boundary cancellation.
+
+Update the **whole server folder**, including the bundled `FirmwareRelay.js`,
+then restart the service. Also rebuild/deploy the updated Flutter web app:
+`flutter build web` from `src`, then deploy the contents of `src/build/web` to
+`docs/app` (or your configured `webRoot`). Updating Node files alone does not
+update the hosted UI.
+
+Use stable power and a reliable network. After upload, failure or cancellation,
+power-cycle the sewing machine and reconnect. Network-loss cleanup waits for
+the active page and never sends a session switch or application-start command
+to a halted processor. Older relays are rejected before preparation.
+Physical-machine firmware programming has not yet been validated.
+
+See [firmware instructions](../docs/FirmwareUpdate.md#14-embroidery-communicator-firmware-dialog)
+and [protocol extensions](../docs/TcpProtocol.md#firmware-commands).
+From a complete checkout, test both Node relay variants with Node.js 18+:
+`node --test relay/test/firmware.test.js`.
+
 ## What you'll need
 
 - A machine with Node.js 16+ (a Raspberry Pi works well)

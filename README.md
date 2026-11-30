@@ -21,6 +21,8 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
 
 - Auto-detect new serial ports when USB-to-Serial adapters are connected.
 - View machine information, including firmware version.
+- Select firmware from a vendor ZIP by model, version and language, or automatically match installed firmware against its images. Individual .BE images remain supported.
+- Upload firmware over direct serial or an updated network relay, with progress and a required restart.
 - List embroidery patterns stored in the embroidery module and PC card.
 - Upload embroidery patterns in .EXP format to the embroidery module.
 - Download embroidery patterns from the embroidery module and PC card in .EXP format.
@@ -47,6 +49,7 @@ So far, this software has only been tested on my own machine:
 For advanced users, you can help contribute and access your embroidery machine over the network.
 
 - [Memory Dump](https://github.com/Ylianst/EmbroideryCommunicator/blob/main/docs/MemoryDump.md) - Copy the entire memory content of the sewing machine and embroidery module to a file.
+- [Firmware](docs/FirmwareUpdate.md#14-embroidery-communicator-firmware-dialog) - Verify/upload application firmware or download full candidate-bank snapshots as `.BE` images.
 - [Live Debug](https://github.com/Ylianst/EmbroideryCommunicator/blob/main/docs/Debug.md) - See all of the serial traffic and commands sent and received on the serial port.
 - [Serial Capture](https://github.com/Ylianst/EmbroideryCommunicator/blob/main/docs/SerialCapture.md) - Capture traffic between original software and the machine.
 - [Embroidery Relay](https://github.com/Ylianst/EmbroideryCommunicator/tree/main/relay) - For advanced users, this allows you to talk to your older Bernina machine over the network.
