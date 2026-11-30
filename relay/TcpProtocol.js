@@ -307,9 +307,9 @@ class TcpProtocol {
    * Parse baud rate from BAUD payload
    */
   parseBaudRate(payload) {
-    const rate = payload.toString('ascii', 0, 5);
-    if (rate !== '19200' && rate !== '57600') {
-      throw new Error('Invalid baud rate: must be 19200 or 57600');
+    const rate = payload.toString('utf8');
+    if (rate !== '19200' && rate !== '57600' && rate !== '115200') {
+      throw new Error('Invalid baud rate: must be 19200, 57600 or 115200');
     }
     return parseInt(rate);
   }

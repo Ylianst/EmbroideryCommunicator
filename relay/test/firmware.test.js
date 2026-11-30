@@ -101,6 +101,11 @@ async function relaySession(folder) {
     async IsEmbroiderySessionOpen() { return false; }
     async EndEmbroiderySession() { this.events.push('TrME'); }
     async upgradeSpeed() { this.events.push('upgrade'); this.baudRate = 57600; }
+    async changeBaudRate(rate) {
+      this.events.push(`baud:${rate}`);
+      if (this.baudChangeError) throw new Error(this.baudChangeError);
+      this.baudRate = rate;
+    }
     async _flushSerialBuffer() { this.readBuffer = Buffer.alloc(0); }
     async read(address) {
       this.events.push(`R${address}`);
@@ -188,6 +193,68 @@ async function relaySession(folder) {
   assert.equal(JSON.parse(config.payload).firmwareSnapshotBanks, true);
   return { stack, frames, dispatch, request, dispose, shutdown, socketClosed, exits,
     onFrame: (handler) => { onFrame = handler; } };
+}
+
+for (const folder of ['relay', 'server']) {
+  test(`${folder}: BAUD honors all requested rates and rejects malformed payloads`, async () => {
+    const session = await relaySession(folder);
+    try {
+      assert.equal(session.stack.baudRate, 19200);
+      assert.equal(session.stack.events.includes('upgrade'), false);
+      const config = await session.request('GCFG');
+      assert.equal(JSON.parse(config.payload).baudChange, true);
+      for (const rate of [115200, 57600, 19200]) {
+        const ack = await session.request('BAUD', String(rate));
+        assert.equal(ack.messageType, 'BACK');
+        assert.equal(ack.payload.toString(), 'O');
+        assert.equal(JSON.parse((await session.request('GCFG')).payload).baudRate, rate);
+      }
+      for (const payload of ['11520', '57600extra', '19200\n', '99999', '']) {
+        const response = await session.request('BAUD', payload);
+        assert.equal(response.messageType, 'ERRO');
+        assert.equal(session.stack.baudRate, 19200);
+      }
+      session.stack.baudChangeError = 'No baud confirmation';
+      const failed = await session.request('BAUD', '115200');
+      assert.equal(failed.messageType, 'ERRO');
+      assert.match(JSON.parse(failed.payload).error, /No baud confirmation/);
+    } finally {
+      await session.dispose();
+    }
+  });
+
+  test(`${folder}: serial baud switch updates the open port and confirms BOS/EBYQ`, async () => {
+    const stack = driver(folder);
+    const commands = [];
+    let confirmations = true;
+    stack.EndEmbroiderySession = async () => { commands.push('end'); };
+    stack.port.update = ({ baudRate }, callback) => {
+      commands.push(`update:${baudRate}`);
+      stack.port.emit('data', Buffer.from('BOS'));
+      callback();
+    };
+    stack.sendCommand = async (command, options) => {
+      commands.push(command);
+      if (command === 'EBYQ') {
+        assert.equal(options.flush, false);
+        stack.readBuffer = Buffer.from(confirmations ? 'O' : 'N');
+      }
+      return command;
+    };
+    for (const [rate, command] of [[115200, 'TrMEJ02'], [57600, 'TrMEJ05'], [19200, 'TrMEJ04']]) {
+      commands.length = 0;
+      assert.equal(await stack.changeBaudRate(rate), true);
+      assert.equal(stack.baudRate, rate);
+      assert.deepEqual(commands, ['end', command, `update:${rate}`, 'EBYQ', 'RF?']);
+      assert.equal(stack.port.listenerCount('data'), 0);
+    }
+    commands.length = 0;
+    await stack.changeBaudRate(19200);
+    assert.deepEqual(commands, []);
+    confirmations = false;
+    await assert.rejects(stack.changeBaudRate(115200), /Expected "O" confirmation/);
+    await assert.rejects(stack.changeBaudRate(9600), /Unsupported baud rate/);
+  });
 }
 
 test('standalone SIGTERM stops the current bank before closing its socket', async () => {
@@ -297,6 +364,7 @@ for (const folder of ['relay', 'server']) {
     const session = await relaySession(folder);
     try {
       session.stack.identity = 'SRMV04.04';
+      assert.equal((await session.request('BAUD', '115200')).messageType, 'BACK');
       assert.equal((await session.request('FWRD', 'S')).messageType, 'ERRO');
       assert.equal(session.stack.events.includes('H'), false);
       assert.equal((await session.request('FWRD', 'E')).messageType, 'FACK');

@@ -4,7 +4,7 @@ import 'dart:typed_data';
 ///
 /// Implementations:
 ///  - `DesktopSerialTransport` (flutter_libserialport) — supports baud change.
-///  - `WebSerialTransport` (Web Serial API) — fixed baud, no baud change.
+///  - `WebSerialTransport` (Web Serial API) — reopens the port for baud changes.
 ///  - `RelayTransport` (TCP / WebSocket) — speaks the relay's framed protocol.
 ///
 /// The high-level `MachineController` adapts its behavior based on the
@@ -24,7 +24,7 @@ abstract class Transport {
 
   /// Whether the transport can change baud rate on an open link.
   ///
-  /// False for Web Serial (baud is fixed for the lifetime of the connection).
+  /// Implementations may reopen the underlying port while preserving the stream.
   bool get supportsBaudChange;
 
   /// Whether the transport speaks the higher-level relay framing rather than

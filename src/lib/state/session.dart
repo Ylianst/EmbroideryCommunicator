@@ -22,6 +22,7 @@ import '../services/traffic_log.dart';
 import '../transport/serial_transport.dart';
 import '../transport/traffic_tap.dart';
 import '../transport/transport.dart';
+import 'preferences.dart';
 
 /// Creates a serial [Transport] for a port. Overridable in tests.
 typedef TransportFactory = Transport Function(String port, {int baudRate});
@@ -50,7 +51,7 @@ final trafficLogProvider = Provider<TrafficLog>((ref) {
 /// Baud rates attempted when connecting, in order. Covers the same set the
 /// official `RF?` auto-detect cycles (4800/19200/57600/115200); the common
 /// defaults are tried first so a healthy machine connects quickly.
-const List<int> _connectBauds = [19200, 57600, 4800, 115200];
+const List<int> _connectBauds = [19200, 57600, 115200, 4800];
 
 /// Immutable snapshot of the machine session for the UI.
 class MachineSessionState {
@@ -63,7 +64,7 @@ class MachineSessionState {
   final bool pcCardPresent;
   final bool busy;
 
-  /// Current serial baud rate, or null for network/relay connections.
+  /// Current machine baud rate, including rates reported by a relay.
   final int? baudRate;
 
   const MachineSessionState({
@@ -166,7 +167,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
           status: ConnectionState.connected,
           message: 'Connected at $baud baud',
           baudRate: baud,
+          busy: true,
         );
+        if (!await _applyPreferredBaud()) return;
         await refresh();
         return;
       }
@@ -246,8 +249,79 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     state = state.copyWith(
       status: ConnectionState.connected,
       message: 'Connected to $label',
+      busy: true,
     );
+    final rate = await engine.readBaudRate();
+    if (!rate.success) {
+      state = state.copyWith(busy: false, message: rate.errorMessage);
+      return;
+    }
+    state = state.copyWith(baudRate: int.parse(rate.response!));
+    if (!await _applyPreferredBaud()) {
+      if (state.isConnected) {
+        final message = state.message;
+        await refresh();
+        state = state.copyWith(message: message);
+      }
+      return;
+    }
     await refresh();
+  }
+
+  Future<CommandResult> selectBaudRate(int baud) async {
+    if (state.busy || state.isConnecting || _firmwareActive) {
+      return CommandResult.failure(
+        'Wait for the current operation before changing baud rate',
+      );
+    }
+    try {
+      await ref.read(preferredBaudRateProvider.notifier).select(baud);
+    } catch (error) {
+      state = state.copyWith(message: 'Could not save baud rate: $error');
+      return CommandResult.failure(state.message!);
+    }
+    if (!state.isConnected || baud == 0 || baud == state.baudRate) {
+      return CommandResult.ok();
+    }
+    state = state.copyWith(busy: true, message: 'Changing baud rate…');
+    if (!await _applyPreferredBaud()) {
+      return CommandResult.failure(state.message!);
+    }
+    await refresh();
+    return CommandResult.ok();
+  }
+
+  Future<bool> _applyPreferredBaud() async {
+    final baud = ref.read(preferredBaudRateProvider);
+    if (baud == 0 || baud == state.baudRate) return true;
+    final engine = _controller!.engine;
+    if (engine is RelayEngine && !engine.supportsBaudChange) {
+      state = state.copyWith(
+        busy: false,
+        message: 'Update the relay/server to enable remote baud changes',
+      );
+      return false;
+    }
+    CommandResult result;
+    try {
+      result = switch (engine) {
+        SerialProtocolEngine serial => await serial.changeBaudRate(baud),
+        RelayEngine relay => await relay.changeBaudRate(baud),
+        _ => CommandResult.failure('This connection cannot change baud rate'),
+      };
+    } catch (error) {
+      result = CommandResult.failure('Baud rate change failed: $error');
+    }
+    if (!result.success) {
+      await _teardown();
+      state = MachineSessionState(
+        status: ConnectionState.error,
+        message: result.errorMessage,
+      );
+      return false;
+    }
+    state = state.copyWith(baudRate: baud);
+    return true;
   }
 
   /// Reads firmware and file listings from the machine.

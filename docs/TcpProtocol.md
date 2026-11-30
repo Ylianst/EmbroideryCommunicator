@@ -409,14 +409,23 @@ Status 'O' = Session closed successfully
 ```
 
 #### BAUD - Change Baud Rate
-Change serial baud rate (corresponds to serial "TrMEJ04" or "TrMEJ05" commands).
+Change serial baud rate (serial `TrMEJ04`, `TrMEJ05` or `TrMEJ02`).
+The updated relay/server honors the requested rate and only acknowledges after
+the machine confirms it. Initialization retains the auto-detected rate rather
+than automatically upgrading to 57600.
+
+`GCFG` reports the actual `baudRate` and `baudChange: true` capability. Clients
+must check this capability before sending `BAUD`: older implementations ignore
+the payload and may return success without applying the requested rate.
+`STAT` also reports the actual rate. After `BACK`, clients can read `GCFG` to
+verify the result. Failed changes return `ERRO`, not a success-shaped `BACK`.
 
 **Request:**
 ```
-BAUD[RequestID:8]00000005[Rate:5]
+BAUD[RequestID:8][PayloadLength:8][Rate:5 or 6]
 ```
 
-**Rate**: 5 ASCII characters representing baud rate ("19200" or "57600")
+**Rate**: exactly "19200", "57600" (5 ASCII bytes) or "115200" (6 ASCII bytes).
 
 **Response:**
 ```
@@ -431,6 +440,9 @@ Request:  BAUD0000000B0000000557600
 Response: BACK0000000B0000000104F
 
 Status 'O' = Baud rate changed to 57600
+
+Request:  BAUD0000000C00000006115200
+Response: BACK0000000C00000001O
 ```
 
 #### RSET - Protocol Reset

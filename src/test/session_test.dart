@@ -8,14 +8,31 @@ import 'package:embroidery_communicator/domain/models/firmware_image.dart';
 import 'package:embroidery_communicator/protocol/firmware_transfer.dart';
 import 'package:embroidery_communicator/protocol/protocol_timing.dart';
 import 'package:embroidery_communicator/state/session.dart';
+import 'package:embroidery_communicator/state/preferences.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fake_machine.dart';
 import 'support/fake_relay.dart';
 import 'support/firmware_fixture.dart';
 
 void main() {
+  test('baud preference persists across app sessions', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final first = ProviderContainer(overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+    ]);
+    expect(first.read(preferredBaudRateProvider), 0);
+    await first.read(preferredBaudRateProvider.notifier).select(115200);
+    first.dispose();
+    final second = ProviderContainer(overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+    ]);
+    addTearDown(second.dispose);
+    expect(second.read(preferredBaudRateProvider), 115200);
+  });
   test('connect detects the machine and loads empty file lists', () async {
     final fake = FakeMachine();
     fake.memory[0x57FF80] = 0xB4; // sewing mode marker
@@ -36,6 +53,68 @@ void main() {
     expect(state.isConnected, isTrue);
     expect(state.moduleFiles, isEmpty);
     expect(state.pcCardPresent, isFalse);
+    expect(state.baudRate, 19200);
+    expect(fake.commandLog.where((c) => c.startsWith('J')), isEmpty);
+  });
+
+  test(
+    'detects a machine already at 115200 without changing its rate',
+    () async {
+      final attempts = <int>[];
+      final fake = FakeMachine()..baudRate = 115200;
+      final container = ProviderContainer(
+        overrides: [
+          transportFactoryProvider.overrideWithValue((
+            port, {
+            int baudRate = 19200,
+          }) {
+            attempts.add(baudRate);
+            return baudRate == 115200 ? fake : _SilentTransport();
+          }),
+          protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+          controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(machineSessionProvider.notifier).connect('COM-TEST');
+      expect(attempts, [19200, 57600, 115200]);
+      expect(container.read(machineSessionProvider).baudRate, 115200);
+      expect(fake.commandLog.where((c) => c.startsWith('J')), isEmpty);
+    },
+  );
+
+  test(
+    'applies selection on connect and immediately while connected',
+    () async {
+      final fake = FakeMachine();
+      final container = ProviderContainer(
+        overrides: [
+          transportFactoryProvider.overrideWithValue(
+            (port, {int baudRate = 19200}) => fake,
+          ),
+          protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+          controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+        ],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(machineSessionProvider.notifier);
+      await notifier.selectBaudRate(115200);
+      await notifier.connect('COM-TEST');
+      expect(container.read(machineSessionProvider).baudRate, 115200);
+      expect(
+        fake.commandLog.indexOf('J02'),
+        lessThan(fake.commandLog.indexWhere((c) => c.startsWith('R200100'))),
+      );
+      expect((await notifier.selectBaudRate(19200)).success, isTrue);
+      expect(container.read(machineSessionProvider).baudRate, 19200);
+      final changes = fake.commandLog.where((c) => c.startsWith('J')).length;
+      await notifier.selectBaudRate(0);
+      expect(fake.commandLog.where((c) => c.startsWith('J')).length, changes);
+      expect(container.read(machineSessionProvider).baudRate, 19200);
+      fake.baudChangeConfirmed = false;
+      expect((await notifier.selectBaudRate(115200)).success, isFalse);
+      expect(container.read(machineSessionProvider).isError, isTrue);
+      expect(fake.isOpen, isFalse);
   });
 
   test('connect fails cleanly when no machine answers', () async {
@@ -171,7 +250,10 @@ void main() {
       final notifier = container.read(machineSessionProvider.notifier);
       await notifier.connectNetwork('127.0.0.1', server.port);
       expect(container.read(machineSessionProvider).isConnected, isTrue);
-      expect(container.read(machineSessionProvider).baudRate, isNull);
+        expect(container.read(machineSessionProvider).baudRate, 57600);
+        expect((await notifier.selectBaudRate(115200)).success, isTrue);
+        expect(container.read(machineSessionProvider).baudRate, 115200);
+        expect(relay.baudRate, 115200);
       relay.bankError = error;
       final result = await notifier.runFirmware(
         image: image, target: image.target, operation: FirmwareOperation.upload,

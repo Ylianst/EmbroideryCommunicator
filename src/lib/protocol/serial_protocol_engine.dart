@@ -356,6 +356,33 @@ class SerialProtocolEngine implements ProtocolEngine {
   Future<bool> changeTo57600Baud() =>
       _mutex.run(() => _changeBaudRateImpl(57600, 'TrMEJ05'));
 
+  Future<bool> changeTo115200Baud() =>
+      _mutex.run(() => _changeBaudRateImpl(115200, 'TrMEJ02'));
+
+  Future<CommandResult> changeBaudRate(int baud) => _mutex.run(() async {
+    final command = switch (baud) {
+      19200 => 'TrMEJ04',
+      57600 => 'TrMEJ05',
+      115200 => 'TrMEJ02',
+      _ => null,
+    };
+    if (command == null) {
+      return CommandResult.failure('Unsupported baud rate: $baud');
+    }
+    if (!transport.supportsBaudChange) {
+      return CommandResult.failure(
+        'This serial transport cannot change baud rate',
+      );
+    }
+    final ended = await _sessionEndImpl();
+    if (!ended.success) return ended;
+    return await _changeBaudRateImpl(baud, command)
+        ? CommandResult.ok(response: '$baud')
+        : CommandResult.failure(
+            'Baud change to $baud was not confirmed; power-cycle the machine before reconnecting',
+          );
+  });
+
   // ---------------------------------------------------------------------------
   // Internal command primitives (lock-free)
   // ---------------------------------------------------------------------------

@@ -47,6 +47,7 @@ class FakeMachine implements Transport {
   int _uploadRemaining = 0;
   int _uploadAddr = 0;
   bool _baudConfirmationPending = false;
+  bool baudChangeConfirmed = true;
   bool _bankActive = false;
 
   static const _hex = '0123456789ABCDEF';
@@ -202,7 +203,7 @@ class FakeMachine implements Transport {
     }
     if (command == 'YQ' && _baudConfirmationPending) {
       _baudConfirmationPending = false;
-      _emit('O');
+      if (baudChangeConfirmed) _emit('O');
       return;
     }
     if (command == 'YQ' ||

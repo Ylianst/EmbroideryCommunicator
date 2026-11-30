@@ -74,6 +74,42 @@ void main() {
     expect(relay.requestLog, containsAll(['RSET', 'SOPE', 'SCLO']));
   });
 
+  test(
+    'reports actual baud and verifies requested remote transitions',
+    () async {
+      expect((await engine.readBaudRate()).response, '57600');
+      for (final baud in [115200, 19200, 57600]) {
+        final result = await engine.changeBaudRate(baud);
+        expect(result.success, isTrue, reason: result.errorMessage);
+        expect(result.response, '$baud');
+        expect(relay.baudRate, baud);
+      }
+    },
+  );
+
+  test('does not send BAUD to old relays that ignore rate requests', () async {
+    relay.baudChangeSupported = false;
+    expect((await engine.readBaudRate()).success, isTrue);
+    expect((await engine.changeBaudRate(115200)).success, isFalse);
+    expect(relay.requestLog, isNot(contains('BAUD')));
+  });
+
+  test(
+    'rejects baud errors and success acknowledgements at the wrong rate',
+    () async {
+      await engine.readBaudRate();
+      relay.baudChangeError = 'Baud switch failed';
+      var result = await engine.changeBaudRate(115200);
+      expect(result.success, isFalse);
+      expect(result.errorMessage, contains('Baud switch failed'));
+      relay.baudChangeError = null;
+      relay.ignoreBaudChange = true;
+      result = await engine.changeBaudRate(115200);
+      expect(result.success, isFalse);
+      expect(result.errorMessage, contains('reported 57600'));
+    },
+  );
+
   test('block read stitches large reads and verifies checksum', () async {
     final expected = List.generate(512, (i) => (i * 7) & 0xFF);
     putBytes(0x030000, expected);

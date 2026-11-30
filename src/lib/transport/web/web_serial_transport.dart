@@ -7,14 +7,13 @@ import 'web_serial_interop.dart';
 
 /// [Transport] backed by the Web Serial API for the web target.
 ///
-/// The baud rate is fixed for the lifetime of the connection (Web Serial cannot
-/// change it on an open port), so [supportsBaudChange] is false and the
-/// high-level layer skips the fast-baud upgrade.
+/// Web Serial requires closing and reopening the port to change baud rate.
+/// The incoming stream remains attached across that transition.
 class WebSerialTransport implements Transport {
   WebSerialTransport(this._port, {this.baudRate = 19200});
 
   final WebSerialPort _port;
-  final int baudRate;
+  int baudRate;
 
   final StreamController<Uint8List> _incoming =
       StreamController<Uint8List>.broadcast();
@@ -22,9 +21,10 @@ class WebSerialTransport implements Transport {
   WritableStreamWriter? _writer;
   bool _open = false;
   bool _reading = false;
+  Future<void>? _readTask;
 
   @override
-  bool get supportsBaudChange => false;
+  bool get supportsBaudChange => true;
 
   @override
   bool get isRelay => false;
@@ -49,7 +49,7 @@ class WebSerialTransport implements Transport {
     _open = true;
     _writer = _port.writable?.getWriter();
     _reader = _port.readable?.getReader();
-    unawaited(_readLoop());
+    _readTask = _readLoop();
   }
 
   Future<void> _readLoop() async {
@@ -79,31 +79,34 @@ class WebSerialTransport implements Transport {
 
   @override
   Future<void> setBaudRate(int baud) async {
-    // Web Serial cannot change baud on an open port; intentionally a no-op.
+    if (!_open) throw StateError('Serial port is not open');
+    if (baud == baudRate) return;
+    await _closePort();
+    baudRate = baud;
+    await open();
+  }
+
+  Future<void> _closePort() async {
+    _reading = false;
+    _open = false;
+    await _reader?.cancel().toDart;
+    await _readTask;
+    _reader?.releaseLock();
+    await _writer?.close().toDart;
+    _writer?.releaseLock();
+    await _port.close().toDart;
+    _reader = null;
+    _writer = null;
+    _readTask = null;
   }
 
   @override
   Future<void> close() async {
-    _reading = false;
-    _open = false;
     try {
-      await _reader?.cancel().toDart;
-    } catch (_) {}
-    try {
-      _reader?.releaseLock();
-    } catch (_) {}
-    try {
-      await _writer?.close().toDart;
-    } catch (_) {}
-    try {
-      _writer?.releaseLock();
-    } catch (_) {}
-    try {
-      await _port.close().toDart;
-    } catch (_) {}
-    _reader = null;
-    _writer = null;
-    if (!_incoming.isClosed) await _incoming.close();
+      if (_reader != null || _writer != null || _open) await _closePort();
+    } finally {
+      if (!_incoming.isClosed) await _incoming.close();
+    }
   }
 }
 

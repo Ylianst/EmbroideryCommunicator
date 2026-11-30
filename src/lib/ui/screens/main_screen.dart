@@ -341,6 +341,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   ) {
     final notifier = ref.read(machineSessionProvider.notifier);
     final visible = ref.watch(visibleTabsProvider);
+    final preferredBaud = ref.watch(preferredBaudRateProvider);
     return [
       AppSubmenu(
         label: 'File',
@@ -398,6 +399,25 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       AppSubmenu(
         label: 'Tools',
         children: [
+          AppSubmenu(
+            label: 'Baud Rate',
+            enabled: !session.busy && !session.isConnecting,
+            children: [
+              for (final baud in [0, 19200, 57600, 115200])
+                AppMenuAction(
+                  label: baud == 0 ? "Don't change" : '$baud',
+                  checked: preferredBaud == baud,
+                  onPressed: () async {
+                    final result = await notifier.selectBaudRate(baud);
+                    if (!result.success && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(result.errorMessage!)),
+                      );
+                    }
+                  },
+                ),
+            ],
+          ),
           AppMenuAction(
             label: 'Firmware\u2026',
             onPressed: session.isConnected && !session.busy
@@ -451,7 +471,6 @@ class _MainScreenState extends ConsumerState<MainScreen> {
 
   Future<void> _showNetworkDialog(BuildContext context, WidgetRef ref) =>
       showNetworkConnectDialog(context, ref);
-
 
   Future<void> _openLocalFile(BuildContext context) async {
     final file = await openFile(acceptedTypeGroups: const [_expTypeGroup]);

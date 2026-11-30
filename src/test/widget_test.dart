@@ -1,5 +1,6 @@
 import 'package:embroidery_communicator/app.dart';
 import 'package:embroidery_communicator/state/port_providers.dart';
+import 'package:embroidery_communicator/state/preferences.dart';
 import 'package:embroidery_communicator/transport/port_discovery.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,8 +23,34 @@ class _FakePortDiscovery implements PortDiscovery {
 }
 
 void main() {
-  testWidgets('connect dialog lists available ports',
-      (WidgetTester tester) async {
+  testWidgets('baud menu offers all rates and selects 115200', (tester) async {
+    await tester.pumpWidget(
+      const ProviderScope(child: EmbroideryCommunicatorApp()),
+    );
+    await tester.pump();
+    await tester.tap(find.widgetWithText(SubmenuButton, 'Tools'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byWidgetPredicate(
+      (widget) => widget is SubmenuButton &&
+          widget.child is Text &&
+          (widget.child as Text).data == 'Baud Rate',
+    ));
+    await tester.pumpAndSettle();
+    for (final label in ["Don't change", '19200', '57600', '115200']) {
+      expect(find.widgetWithText(MenuItemButton, label), findsOneWidget);
+    }
+    await tester.tap(find.widgetWithText(MenuItemButton, '115200'));
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(EmbroideryCommunicatorApp));
+    expect(
+      ProviderScope.containerOf(context).read(preferredBaudRateProvider),
+      115200,
+    );
+  });
+
+  testWidgets('connect dialog lists available ports', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [

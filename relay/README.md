@@ -8,6 +8,15 @@ A simple server that provides network access to your embroidery machine via seri
 
 Relay.js is a program that lets you communicate with your Bernina Artista 180 embroidery machine over your network. It creates a bridge between your machine's serial port and your network, so you can send commands from any computer on your local network. You typically run Embroidery Commander and use it to connect to this relay to upload/download patterns to your machine.
 
+## Baud rate control
+
+For baud control, use **Tools > Baud Rate** in Embroidery Communicator.
+The relay detects the machine's current rate (including 115200) and leaves it
+unchanged until the client requests 19200, 57600 or 115200. `GCFG` and `STAT`
+report the current machine rate. Update the whole relay folder and restart to
+enable remote changes; older relays ignore requested rates. If a speed change
+cannot be confirmed, power-cycle the machine before reconnecting.
+
 ## Firmware updates
 
 The current relay supports **Tools > Firmware > Verify/Upload** for both the

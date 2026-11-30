@@ -43,8 +43,8 @@ class RelaySession {
   }
 
   /**
-   * Opens the serial port, closes any stale embroidery session, and upgrades to
-   * the maximum baud rate. Queued messages received during init are flushed
+   * Opens the serial port and closes any stale embroidery session, retaining
+   * the detected baud rate. Queued messages received during init are flushed
    * once ready. Throws (and disposes) if the serial port cannot be opened.
    */
   async init() {
@@ -81,15 +81,6 @@ class RelaySession {
       }
 
       if (this.closed) return;
-      if (this.serialStack.baudRate !== 57600) {
-        try {
-          await this.serialStack.upgradeSpeed();
-          this.log.log(`Upgraded to ${this.serialStack.baudRate} baud`);
-        } catch (error) {
-          this.log.log(`Staying at ${this.serialStack.baudRate} baud: ${error.message}`);
-        }
-      }
-
       if (this.closed) return;
       this.isInitialized = true;
 
@@ -262,7 +253,7 @@ class RelaySession {
           await this._handleSessionClose(requestId);
           break;
         case types.BAUD:
-          await this._handleBaudChange(requestId);
+          await this._handleBaudChange(requestId, payload);
           break;
         case types.RSET:
           await this._handleReset(requestId);
@@ -290,6 +281,7 @@ class RelaySession {
         relayVersion: RELAY_VERSION,
         firmwareUpload: true,
         firmwareSnapshotBanks: true,
+        baudChange: true,
       }),
     );
   }
@@ -395,24 +387,17 @@ class RelaySession {
     }
   }
 
-  async _handleBaudChange(requestId) {
-    // Client's requested rate is ignored; the server always auto-detects and
-    // upgrades to the maximum supported rate.
+  async _handleBaudChange(requestId, payload) {
     if (!this.serialStack) {
       this._sendError(requestId, 'Serial stack not initialized', this.protocol.ErrorCodes.PORT_NOT_CONFIGURED);
       return;
     }
     try {
+      const rate = this.protocol.parseBaudRate(payload);
       if (!this.serialStack.isOpen) {
         await this.serialStack.open();
       }
-      if (this.serialStack.baudRate !== 57600) {
-        try {
-          await this.serialStack.upgradeSpeed();
-        } catch (error) {
-          this.log.log(`Could not upgrade baud rate: ${error.message}`);
-        }
-      }
+      await this.serialStack.changeBaudRate(rate);
       this._send(this.protocol.createBaudAckResponse(requestId, 'O'));
     } catch (error) {
       this._sendError(requestId, `Baud rate change failed: ${error.message}`, this.protocol.ErrorCodes.BAUD_CHANGE_FAILED);

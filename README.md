@@ -20,6 +20,11 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
 ## Features
 
 - Auto-detect new serial ports when USB-to-Serial adapters are connected.
+- Detect machines at 19200, 57600, 115200 or 4800 baud. Use **Tools > Baud Rate**
+  to select **Don't change** (default), **19200**, **57600** or **115200**.
+  The selection is remembered, applied after connecting, and applied immediately
+  when changed while connected. Machine information shows the actual baud rate,
+  including for updated TCP/WebSocket relays.
 - View machine information, including firmware version.
 - Select firmware from a vendor ZIP by model, version and language, or automatically match installed firmware against its images. Individual .BE images remain supported.
 - Upload firmware over direct serial or an updated network relay, with progress and a required restart.

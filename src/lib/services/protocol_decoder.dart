@@ -42,6 +42,7 @@ class ProtocolCommandDecoder {
   static const Map<String, String> _fixed = {
     'TrMEJ04': 'Baud 19200',
     'TrMEJ05': 'Baud 57600',
+    'TrMEJ02': 'Baud 115200',
     'TrMEYQ': 'Session start',
     'TrME': 'Session end',
     'EBYQ': 'Baud confirm',

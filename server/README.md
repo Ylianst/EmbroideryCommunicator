@@ -25,6 +25,13 @@ Only **one** machine session is allowed at a time (the serial port is a single
 physical resource); additional WebSocket clients are rejected until the active
 one disconnects.
 
+## Baud rate control
+
+**Tools > Baud Rate** supports remote 19200, 57600 and 115200 baud selection.
+The server retains the auto-detected machine rate unless the client requests a
+change; **Don't change** is the default. Update the whole server bundle and
+the hosted web app to enable baud control and actual-rate reporting.
+
 ## Firmware updates
 
 The updated client supports **Tools > Firmware > Verify/Upload** over the

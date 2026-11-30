@@ -286,6 +286,28 @@ void main() {
     expect(machine.commandLog.where((c) => c.startsWith('N')).length, 2);
   });
 
+  for (final entry in {19200: 'J04', 57600: 'J05', 115200: 'J02'}.entries) {
+    test('switches to ${entry.key} and confirms at the new rate', () async {
+      expect((await engine.sessionStart()).success, isTrue);
+      final result = await engine.changeBaudRate(entry.key);
+      expect(result.success, isTrue, reason: result.errorMessage);
+      expect(machine.baudRate, entry.key);
+      expect(
+        machine.commandLog,
+        containsAllInOrder(['TrME', entry.value, 'YQ']),
+      );
+      expect(machine.rawSent.toString(), contains('${entry.value}EBYQ'));
+      expect((await engine.read(0x200100)).success, isTrue);
+    });
+  }
+
+  test('missing baud confirmation is reported as a failed change', () async {
+    machine.baudChangeConfirmed = false;
+    final result = await engine.changeBaudRate(115200);
+    expect(result.success, isFalse);
+    expect(result.errorMessage, contains('not confirmed'));
+  });
+
   test('healthy module keeps using N across bulk reads', () async {
     expect((await engine.sessionStart()).success, isTrue);
     expect((await engine.readMemoryBlock(0x034000, 512)).success, isTrue);

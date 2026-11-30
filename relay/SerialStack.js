@@ -231,13 +231,13 @@ class SerialStack extends EventEmitter {
    * @param {string} command - The command string to send
    * @returns {Promise<string>} - Returns the full echo response
    */
-  async sendCommand(command) {
+  async sendCommand(command, { flush = true } = {}) {
     if (!this.isOpen) {
       throw new Error('Serial port is not open');
     }
 
     // Flush any pending data from the serial buffer before sending command
-    await this._flushSerialBuffer();
+    if (flush) await this._flushSerialBuffer();
 
     console.log(`Sending command: ${command}`);
     let echoBuffer = '';
@@ -423,22 +423,37 @@ class SerialStack extends EventEmitter {
    * Does nothing if already at 57600 baud
    */
   async upgradeSpeed() {
-    // Check if already at 57600 baud
-    if (this.baudRate === 57600) {
-      console.log('Already at 57600 baud, no upgrade needed');
+    return this.changeBaudRate(57600);
+  }
+
+  async changeBaudRate(target) {
+    const commands = { 19200: 'TrMEJ04', 57600: 'TrMEJ05', 115200: 'TrMEJ02' };
+    const command = commands[target];
+    if (!command) throw new Error('Unsupported baud rate: ' + target);
+    if (!this.isOpen) throw new Error('Serial port is not open');
+    if (this.baudRate === target) {
       return true;
     }
 
-    console.log(`Upgrading from ${this.baudRate} to 57600 baud...`);
+    console.log(`Changing from ${this.baudRate} to ${target} baud...`);
     
     try {
-      // Send TrMEJ05 command - after last char echo, baud rate changes
-      console.log('Sending TrMEJ05 command...');
-      await this.sendCommand('TrMEJ05');
+      await this.EndEmbroiderySession();
+      await this.sendCommand(command);
       
-      // Immediately after receiving the last echo, switch to 57600 baud
-      console.log('Switching to 57600 baud...');
-      await this.openAtBaudRate(57600);
+      // Keep the port open and retain BOS bytes arriving during the update.
+      const collect = (data) => {
+        this.readBuffer = Buffer.concat([this.readBuffer, data]);
+      };
+      this.port.on('data', collect);
+      try {
+        await new Promise((resolve, reject) => {
+          this.port.update({ baudRate: target }, (error) => error ? reject(error) : resolve());
+        });
+        this.baudRate = target;
+      } finally {
+        this.port.removeListener('data', collect);
+      }
       
       // Wait for "BOS" message from machine (3 bytes: 42 4F 53)
       console.log('Waiting for BOS confirmation...');
@@ -451,7 +466,7 @@ class SerialStack extends EventEmitter {
       
       // Send EBYQ to confirm speed change
       console.log('Sending EBYQ confirmation...');
-      const ebyqEcho = await this.sendCommand('EBYQ');
+      await this.sendCommand('EBYQ', { flush: false });
       
       // Read the 'O' confirmation
       const confirm = await this.readChar();
@@ -462,14 +477,14 @@ class SerialStack extends EventEmitter {
       
       // For good measure, send RF? to verify everything is ok
       console.log('Verifying connection with RF?...');
-      await this.resync();
+      if (!await this.resync()) throw new Error('Connection verification failed');
       
-      console.log('✓ Successfully upgraded to 57600 baud');
+      console.log(`✓ Successfully changed to ${target} baud`);
       return true;
       
     } catch (error) {
-      console.error('Speed upgrade failed:', error.message);
-      throw new Error(`Failed to upgrade speed: ${error.message}`);
+      console.error('Baud change failed:', error.message);
+      throw new Error(`Failed to change baud rate: ${error.message}. Power-cycle the machine before reconnecting.`);
     }
   }
 

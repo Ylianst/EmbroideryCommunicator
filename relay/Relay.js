@@ -458,20 +458,6 @@ const server = net.createServer((socket) => {
         console.log('Could not check/close embroidery session:', error.message);
       }
 
-      // Upgrade to maximum speed (57600)
-      if (closing) return;
-      if (serialStack.baudRate !== 57600) {
-        console.log(`Upgrading speed from ${serialStack.baudRate} to 57600 baud...`);
-        try {
-          await serialStack.upgradeSpeed();
-          console.log(`Successfully upgraded to ${serialStack.baudRate} baud`);
-        } catch (error) {
-          console.log(`Could not upgrade to 57600, staying at ${serialStack.baudRate} baud:`, error.message);
-        }
-      } else {
-        console.log('Already at maximum speed (57600 baud)');
-      }
-
       if (closing) return;
       console.log('SerialStack fully initialized and ready');
       isInitialized = true;
@@ -697,7 +683,8 @@ function handleGetConfig(socket, requestId) {
     baudRate: serialStack ? serialStack.baudRate : config.baudRate,
     relayVersion: RELAY_VERSION,
     firmwareUpload: true,
-    firmwareSnapshotBanks: true
+    firmwareSnapshotBanks: true,
+    baudChange: true
   };
   const response = protocol.createConfigResponse(requestId, responseData);
   console.log(`→ Sending GCFG response (${response.length} bytes):`, JSON.stringify(responseData, null, 2));
@@ -1002,11 +989,11 @@ async function handleSessionClose(socket, requestId) {
 
 /**
  * Handle BAUD - Change Baud Rate
- * Note: Ignores client's baud rate request. Always auto-detects and upgrades to 57600.
  */
 async function handleBaudChange(socket, requestId, payload) {
-  console.log('Handling BAUD - Auto-detect and upgrade to maximum baud rate');
+  console.log('Handling BAUD - Change baud rate');
   try {
+    const rate = protocol.parseBaudRate(payload);
     if (!serialStack) {
       const errorMsg = 'Serial stack not initialized';
       const errorResponse = protocol.createErrorResponse(
@@ -1019,37 +1006,10 @@ async function handleBaudChange(socket, requestId, payload) {
       return;
     }
 
-    // If port is not open, open it with auto-detection
     if (!serialStack.isOpen) {
-      console.log('Opening serial port with auto-detection...');
-      await serialStack.open(); // Auto-detects baud rate
-      
-      // Try to upgrade to 57600 if not already there
-      if (serialStack.baudRate !== 57600) {
-        console.log(`Currently at ${serialStack.baudRate} baud, upgrading to 57600...`);
-        try {
-          await serialStack.upgradeSpeed();
-          console.log(`Successfully upgraded to ${serialStack.baudRate} baud`);
-        } catch (error) {
-          console.log(`Could not upgrade to 57600, staying at ${serialStack.baudRate} baud`);
-        }
-      } else {
-        console.log('Already at 57600 baud');
-      }
-    } else {
-      // Port is already open, try to upgrade if not at 57600
-      if (serialStack.baudRate !== 57600) {
-        console.log(`Port already open at ${serialStack.baudRate} baud, upgrading to 57600...`);
-        try {
-          await serialStack.upgradeSpeed();
-          console.log(`Successfully upgraded to ${serialStack.baudRate} baud`);
-        } catch (error) {
-          console.log(`Could not upgrade to 57600, staying at ${serialStack.baudRate} baud`);
-        }
-      } else {
-        console.log('Already at 57600 baud');
-      }
+      await serialStack.open();
     }
+    await serialStack.changeBaudRate(rate);
     
     const response = protocol.createBaudAckResponse(requestId, 'O');
     console.log(`→ Sending BAUD response (${response.length} bytes): Successfully set to ${serialStack.baudRate} baud`);

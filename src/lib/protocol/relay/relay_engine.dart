@@ -33,6 +33,7 @@ class RelayEngine with MemoryBlockTransfer implements ProtocolEngine {
   final Map<String, _PendingRequest> _pending = {};
   int _nextId = 1;
   final _Mutex _mutex = _Mutex();
+  bool supportsBaudChange = false;
 
   @override
   bool get isReady => connection.isConnected;
@@ -120,9 +121,52 @@ class RelayEngine with MemoryBlockTransfer implements ProtocolEngine {
 
   @override
   Future<CommandResult> sessionEnd() => _mutex.run(() async {
-        final f = await _request('SCLO', const []);
-        return _status(f, 'SACK', 'Session closed');
-      });
+    final f = await _request('SCLO', const []);
+    return _status(f, 'SACK', 'Session closed');
+  });
+
+  Future<CommandResult> readBaudRate() => _mutex.run(_readBaudRateImpl);
+
+  Future<CommandResult> _readBaudRateImpl() async {
+    final f = await _request('GCFG', const []);
+    if (f.type != 'RCFG') return _failure(f);
+    try {
+      final config = jsonDecode(utf8.decode(f.payload));
+      if (config is! Map<String, dynamic> ||
+          config['baudRate'] is! int ||
+          ![4800, 19200, 57600, 115200].contains(config['baudRate'])) {
+        return CommandResult.failure('Invalid relay baud rate response');
+      }
+      supportsBaudChange = config['baudChange'] == true;
+      return CommandResult.ok(response: '${config['baudRate']}');
+    } on FormatException catch (error) {
+      return CommandResult.failure(
+        'Invalid relay configuration response: $error',
+      );
+    }
+  }
+
+  Future<CommandResult> changeBaudRate(int baud) => _mutex.run(() async {
+    if (![19200, 57600, 115200].contains(baud)) {
+      return CommandResult.failure('Unsupported baud rate: $baud');
+    }
+    if (!supportsBaudChange) {
+      return CommandResult.failure(
+        'Update the relay/server to enable remote baud changes',
+      );
+    }
+    final f = await _request('BAUD', _ascii('$baud'));
+    final result = _status(f, 'BACK', 'Baud rate changed');
+    if (!result.success) return result;
+    final actual = await _readBaudRateImpl();
+    if (!actual.success) return actual;
+    if (actual.response != '$baud') {
+      return CommandResult.failure(
+        'Relay did not switch to $baud baud (reported ${actual.response})',
+      );
+    }
+    return actual;
+  });
 
   @override
   Future<CommandResult> checkFirmwareUpload({bool extendedBanks = false}) => _mutex.run(() async {

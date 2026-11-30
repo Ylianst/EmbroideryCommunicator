@@ -14,6 +14,10 @@ class FakeRelay implements RelayConnection {
   bool firmwareSnapshotBanksSupported = true;
   bool halted = false;
   bool failSend = false;
+  int baudRate = 57600;
+  bool baudChangeSupported = true;
+  bool ignoreBaudChange = false;
+  String? baudChangeError;
   String? bankError;
   String? firmwareProgressOverride;
   bool incompleteBankAck = false;
@@ -72,9 +76,17 @@ class FakeRelay implements RelayConnection {
           'RCFG',
           id,
           '{"firmwareUpload":$firmwareSupported,'
-                  '"firmwareSnapshotBanks":$firmwareSnapshotBanksSupported,"baudRate":57600}'
+                  '"firmwareSnapshotBanks":$firmwareSnapshotBanksSupported,'
+                  '"baudRate":$baudRate,"baudChange":$baudChangeSupported}'
               .codeUnits,
         );
+      case 'BAUD':
+        if (baudChangeError != null) {
+          _reply('ERRO', id, '{"error":"$baudChangeError"}'.codeUnits);
+          return;
+        }
+        if (!ignoreBaudChange) baudRate = int.parse(ascii);
+        _reply('BACK', id, const [0x4F]);
       case 'FWRD':
         if (!firmwareSupported) {
           _reply('ERRO', id, '{"error":"unknown FWRD"}'.codeUnits);
