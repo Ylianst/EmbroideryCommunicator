@@ -113,8 +113,46 @@ void main() {
       expect(container.read(machineSessionProvider).baudRate, 19200);
       fake.baudChangeConfirmed = false;
       expect((await notifier.selectBaudRate(115200)).success, isFalse);
-      expect(container.read(machineSessionProvider).isError, isTrue);
-      expect(fake.isOpen, isFalse);
+      // A rate the machine will not take must not cost the connection. The
+      // preference is remembered, so disconnecting here would happen again on
+      // every connect, with no way back to a working link from inside the app.
+      final refused = container.read(machineSessionProvider);
+      expect(refused.isConnected, isTrue);
+      expect(refused.baudRate, 19200);
+      expect(fake.isOpen, isTrue);
+      expect(fake.baudRate, 19200);
+  });
+
+  test('a saved rate the machine refuses still leaves a usable connection',
+      () async {
+    final fake = FakeMachine()..baudChangeConfirmed = false;
+    fake.memory[0x57FF80] = 0xB4;
+    fake.memory[0x57FF81] = 0xA5;
+    fake.memory[0x024080] = 0;
+    SharedPreferences.setMockInitialValues({'flutter.baud_rate': 115200});
+    final prefs = await SharedPreferences.getInstance();
+
+    final container = ProviderContainer(overrides: [
+      transportFactoryProvider
+          .overrideWithValue((port, {int baudRate = 19200}) => fake),
+      protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+      controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+      sharedPreferencesProvider.overrideWithValue(prefs),
+    ]);
+    addTearDown(container.dispose);
+
+    await container.read(machineSessionProvider.notifier).connect('COM-TEST');
+
+    final state = container.read(machineSessionProvider);
+    expect(state.isConnected, isTrue, reason: state.message);
+    expect(state.baudRate, 19200);
+    expect(state.busy, isFalse);
+    expect(fake.isOpen, isTrue);
+    // The link still carries commands after the refused change.
+    final jAt = fake.commandLog.indexWhere((c) => c.startsWith('J'));
+    expect(jAt, greaterThanOrEqualTo(0));
+    expect(fake.commandLog.skip(jAt + 1).where((c) => c.startsWith('R')),
+        isNotEmpty);
   });
 
   test('connect fails cleanly when no machine answers', () async {

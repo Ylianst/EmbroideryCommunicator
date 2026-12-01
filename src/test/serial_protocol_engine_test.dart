@@ -308,6 +308,28 @@ void main() {
     expect(result.errorMessage, contains('not confirmed'));
   });
 
+  test('a refused change puts the port back where it was', () async {
+    machine.baudChangeConfirmed = false;
+    expect(machine.baudRate, 19200);
+
+    final result = await engine.changeBaudRate(115200, revertTo: 19200);
+
+    expect(result.success, isFalse);
+    // Leaving the port at 115200 while the machine sits at 19200 would make
+    // the still-open link unusable for everything that followed.
+    expect(machine.baudRate, 19200);
+  });
+
+  test('a refused change leaves the link usable', () async {
+    writeMem(0x040000, List.generate(32, (i) => i));
+    machine.baudChangeConfirmed = false;
+
+    expect((await engine.changeBaudRate(57600, revertTo: 19200)).success,
+        isFalse);
+
+    expect((await engine.read(0x040000)).binaryData, List.generate(32, (i) => i));
+  });
+
   test('healthy module keeps using N across bulk reads', () async {
     expect((await engine.sessionStart()).success, isTrue);
     expect((await engine.readMemoryBlock(0x034000, 512)).success, isTrue);

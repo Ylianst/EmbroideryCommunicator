@@ -359,7 +359,14 @@ class SerialProtocolEngine implements ProtocolEngine {
   Future<bool> changeTo115200Baud() =>
       _mutex.run(() => _changeBaudRateImpl(115200, 'TrMEJ02'));
 
-  Future<CommandResult> changeBaudRate(int baud) => _mutex.run(() async {
+  /// Moves both ends of the link to [baud].
+  ///
+  /// [revertTo] is the rate the link is at now. Where the machine does not
+  /// take the new rate, the port is put back there, so a refused change costs
+  /// the caller nothing; without it the port is left at [baud] and the two
+  /// ends are left disagreeing.
+  Future<CommandResult> changeBaudRate(int baud, {int? revertTo}) =>
+      _mutex.run(() async {
     final command = switch (baud) {
       19200 => 'TrMEJ04',
       57600 => 'TrMEJ05',
@@ -376,7 +383,7 @@ class SerialProtocolEngine implements ProtocolEngine {
     }
     final ended = await _sessionEndImpl();
     if (!ended.success) return ended;
-    return await _changeBaudRateImpl(baud, command)
+    return await _changeBaudRateImpl(baud, command, revertTo: revertTo)
         ? CommandResult.ok(response: '$baud')
         : CommandResult.failure(
             'Baud change to $baud was not confirmed; power-cycle the machine before reconnecting',
@@ -744,17 +751,29 @@ class SerialProtocolEngine implements ProtocolEngine {
     return CommandResult.failure('SessionEnd failed after $maxRetries attempts');
   }
 
-  Future<bool> _changeBaudRateImpl(int target, String command) async {
+  Future<bool> _changeBaudRateImpl(int target, String command,
+      {int? revertTo}) async {
     if (!transport.isOpen || !transport.supportsBaudChange) return false;
 
     _buffer = '';
     for (final c in command.codeUnits) {
+      // Nothing has moved yet: a missing echo leaves the link as it was.
       if (!await _sendAndWaitForEcho(c, timing.echoTimeout)) return false;
     }
 
     _buffer = '';
     await transport.setBaudRate(target);
     await Future.delayed(const Duration(milliseconds: 50));
+
+    // The port is now at [target]. Every way out of here but success has to
+    // put it back, or the caller keeps a link whose two ends disagree.
+    Future<bool> giveUp() async {
+      if (revertTo != null && revertTo != target) {
+        await transport.setBaudRate(revertTo);
+      }
+      _buffer = '';
+      return false;
+    }
 
     // Confirm with EBYQ; probe 'E' until echoed at the new baud rate.
     var eEchoed = false;
@@ -767,12 +786,12 @@ class SerialProtocolEngine implements ProtocolEngine {
         break;
       }
     }
-    if (!eEchoed) return false;
+    if (!eEchoed) return giveUp();
 
     for (final c in 'BYQ'.codeUnits) {
-      if (!await _sendAndWaitForEcho(c, timing.echoTimeout)) return false;
+      if (!await _sendAndWaitForEcho(c, timing.echoTimeout)) return giveUp();
     }
-    if (!await _waitForChar(_cO, timing.confirmationTimeout)) return false;
+    if (!await _waitForChar(_cO, timing.confirmationTimeout)) return giveUp();
     _buffer = '';
     // TrME returns to sewing mode; N compatibility depends on the new baud.
     _moduleSession = false;
