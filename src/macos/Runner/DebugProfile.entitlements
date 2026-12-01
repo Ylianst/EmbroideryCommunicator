@@ -15,5 +15,13 @@
 	     the machine can never be reached, though the ports are still listed. -->
 	<key>com.apple.security.device.serial</key>
 	<true/>
+	<!-- The open and save panels. Under the sandbox they are shown for the
+	     application by Powerbox, which refuses to show one at all without
+	     this, and refuses silently: NSOpenPanel/NSSavePanel never calls its
+	     completion handler, so file_selector's future never completes and
+	     the caller waits for a panel that will never appear. Every file
+	     dialog needs it -- firmware, designs, memory dumps, debug logs. -->
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
 </dict>
 </plist>

@@ -280,8 +280,10 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
     final bankRanges = _target == SessionMode.sewingMachine
         ? '20-3F and 50-5F (48 banks)'
         : '20-27 (8 banks)';
+    // Only a transfer in progress holds the dialog shut. A file picker that
+    // never appears must not be able to take the dialog with it.
     return PopScope(
-      canPop: enabled,
+      canPop: !_running,
       child: AlertDialog(
         title: const Text('Firmware'),
         content: SizedBox(
@@ -478,7 +480,9 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
         ),
         actions: [
           TextButton(
-            onPressed: _choosing || _cancelling
+            // Live while a picker is open too, so a panel the platform
+            // declines to show leaves a way out of the dialog.
+            onPressed: _cancelling
                 ? null
                 : () {
                     if (_running) {

@@ -23,6 +23,7 @@ void main() {
   late String selectedFilename;
   late Directory downloadDirectory;
   FileSaveLocation? saveLocation;
+  Completer<FileSaveLocation?>? pendingSaveLocation;
 
   setUp(() async {
     machine = FakeMachine();
@@ -32,6 +33,7 @@ void main() {
       'firmware-download-test-',
     );
     saveLocation = null;
+    pendingSaveLocation = null;
     final image = FirmwareImage.decode(firmwareFixture());
     final padded = image.banks.single.paddedData();
     for (var i = 0; i < padded.length; i++) {
@@ -54,7 +56,8 @@ void main() {
           ),
         ),
         firmwareSaveLocationProvider.overrideWithValue(
-          (_) async => saveLocation,
+          (_) async =>
+              pendingSaveLocation?.future ?? Future.value(saveLocation),
         ),
       ],
     );
@@ -293,6 +296,32 @@ void main() {
     expect(machine.commandLog, isEmpty);
     expect(downloadDirectory.listSync(), isEmpty);
     expect(container.read(machineSessionProvider).busy, isFalse);
+  });
+
+  testWidgets('an unanswered output picker still leaves the dialog closable', (
+    tester,
+  ) async {
+    // A sandboxed macOS build with no file-access entitlement gets no panel
+    // and no callback, so the picker's future never completes. The dialog has
+    // to survive that rather than strand the user with every control dead.
+    pendingSaveLocation = Completer<FileSaveLocation?>();
+    await openDialog(tester, chooseFile: false);
+    await tester.tap(find.text('Download'));
+    await tester.pumpAndSettle();
+    machine.commandLog.clear();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Close'))
+          .onPressed,
+      isNotNull,
+    );
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Firmware'), findsNothing);
+    expect(machine.commandLog, isEmpty);
   });
 
   testWidgets('failed raw download leaves the selected output untouched', (
