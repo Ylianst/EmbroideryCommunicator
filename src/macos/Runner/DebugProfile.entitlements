@@ -8,5 +8,12 @@
 	<true/>
 	<key>com.apple.security.network.server</key>
 	<true/>
+	<!-- Outbound connections: "Connect over network" and the update check. -->
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<!-- Opening serial ports. Without it the sandbox refuses every open and
+	     the machine can never be reached, though the ports are still listed. -->
+	<key>com.apple.security.device.serial</key>
+	<true/>
 </dict>
 </plist>
