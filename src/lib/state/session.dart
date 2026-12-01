@@ -169,7 +169,14 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
           baudRate: baud,
           busy: true,
         );
-        if (!await _applyPreferredBaud()) return;
+        if (!await _applyPreferredBaud()) {
+          if (state.isConnected) {
+            final message = state.message;
+            await refresh();
+            state = state.copyWith(message: message);
+          }
+          return;
+        }
         await refresh();
         return;
       }
@@ -305,7 +312,8 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     CommandResult result;
     try {
       result = switch (engine) {
-        SerialProtocolEngine serial => await serial.changeBaudRate(baud),
+        SerialProtocolEngine serial =>
+          await serial.changeBaudRate(baud, revertTo: state.baudRate),
         RelayEngine relay => await relay.changeBaudRate(baud),
         _ => CommandResult.failure('This connection cannot change baud rate'),
       };
@@ -313,10 +321,14 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
       result = CommandResult.failure('Baud rate change failed: $error');
     }
     if (!result.success) {
-      await _teardown();
-      state = MachineSessionState(
-        status: ConnectionState.error,
-        message: result.errorMessage,
+      // The machine would not take the new rate, but the link is still up at
+      // the rate it connected at. Keep it. The preference is remembered, so
+      // tearing the connection down here would happen again on every connect
+      // and leave no way back to a working one from inside the app.
+      state = state.copyWith(
+        busy: false,
+        message: '${result.errorMessage} '
+            '(still connected at ${state.baudRate} baud)',
       );
       return false;
     }
