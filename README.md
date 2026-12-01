@@ -40,6 +40,8 @@ So far, this software has only been tested on my own machine:
 - **Bernina Artista 180 with firmware 3.01** on both sewing machine and embroidery module. Uploads tested to the memory in the embroidery module. Read-only PC cards have been tested.
 - Other machines may work as well, but have not been tested.
 
+- Now a firmware v1.47 machine has also been tested.
+    
 ## Getting Started
 
 - Get yourself a USB-to-Serial DB9 adapter, they cost 9 to 15$ US online.
