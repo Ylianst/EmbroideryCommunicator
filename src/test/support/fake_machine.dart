@@ -20,6 +20,14 @@ class FakeMachine implements Transport {
   /// BIOS version byte reported by the 'V' command (0x0C = v3, 0x0B = v2).
   int biosVersion = 0x0C;
 
+  /// The status word the function register (0xFFFED0) reads back with after
+  /// [function] was written to it. Null, or returning null, means 0x0002:
+  /// done. A firmware that does not know a function leaves 0x0001 there.
+  int? Function(int function)? functionStatus;
+
+  /// Every function written to the register, in order.
+  final List<int> functionLog = [];
+
   /// Optional cap for incomplete `N` read responses.
   int? largeReadByteLimit;
 
@@ -234,8 +242,12 @@ class FakeMachine implements Transport {
       final bytes = _readBytes(addr, 32);
       // 0xFFFED0 is the function-invocation status register: reads report 0x0002.
       if (addr == 0xFFFED0) {
-        bytes[0] = 0x00;
-        bytes[1] = 0x02;
+        final status = (functionLog.isEmpty
+                ? null
+                : functionStatus?.call(functionLog.last)) ??
+            0x0002;
+        bytes[0] = (status >> 8) & 0xFF;
+        bytes[1] = status & 0xFF;
       }
       _emit('${_hexOf(bytes)}O');
     } else if (type == 'N' && command.length == 7) {
@@ -259,6 +271,9 @@ class FakeMachine implements Transport {
       for (var i = 0; i < body.length; i += 2) {
         memory[addr + (i ~/ 2)] =
             int.parse(body.substring(i, i + 2), radix: 16);
+      }
+      if (addr == 0xFFFED0 && body.length >= 4) {
+        functionLog.add(int.parse(body.substring(0, 4), radix: 16));
       }
     } else if (command.startsWith('PS')) {
       _uploadAddr = int.parse(command.substring(2), radix: 16) << 8;

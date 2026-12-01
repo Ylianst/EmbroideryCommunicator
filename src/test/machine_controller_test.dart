@@ -213,6 +213,105 @@ void main() {
       expect(file!.fileData, data);
     });
 
+    group('module firmware 1.xx', () {
+      // What SRMV01.48 does: no storage selection and no third page (the
+      // function is left pending, 0x0001), and every table lower in memory.
+      void v1Module({int files = 3}) {
+        setSewingMode();
+        putStr(0x200100, 'SRMV01.48 ');
+        putBytes(0xFFFED9, [0x81]); // a card is in
+        machine.functionStatus = (function) =>
+            const {0x00A1, 0x0051, 0x00C1}.contains(function) ? 0x0001 : null;
+        putBytes(0x024000, [files]);
+        putBytes(0x024039, List.filled(files, 0xA4)..[0] = 0xAC);
+        for (var i = 0; i < files; i++) {
+          putStr(0x024055 + 32 * i, 'Card${i + 1}');
+          putBytes(0x0244AE + 0x22E * i, List.filled(0x22E, i + 1));
+        }
+      }
+
+      test('the layout is chosen from the version', () {
+        expect(ModuleLayout.forVersion(0x0148), same(ModuleLayout.v1));
+        expect(ModuleLayout.forVersion(0x0208), same(ModuleLayout.v2));
+        expect(ModuleLayout.forVersion(0x0301), same(ModuleLayout.v2));
+        expect(ModuleLayout.forVersion(0), same(ModuleLayout.v2));
+      });
+
+      test('lists the PC card from the 1.xx tables, with previews', () async {
+        v1Module();
+        final files = await controller.readEmbroideryFiles(
+            StorageLocation.pcCard,
+            loadPreviews: true);
+
+        expect(files, isNotNull);
+        expect(files!.map((f) => f.fileName), ['Card1', 'Card2', 'Card3']);
+        expect(files.map((f) => f.fileAttributes), [0xAC, 0xA4, 0xA4]);
+        expect(files[1].previewImageData, List.filled(0x22E, 2));
+        // Page 1, load directory, end session -- and no storage selection.
+        expect(machine.functionLog, [0x0031, 0x0021, 0x0101]);
+        // Argument 1 at its 1.xx address; nothing at the later firmware's.
+        expect(machine.memory[0x020152], 0x01);
+        expect(machine.memory.containsKey(0x0201DC), isFalse);
+        expect(machine.memory.containsKey(0x0201E1), isFalse);
+      });
+
+      test('module memory cannot be asked for, and nothing is sent for it',
+          () async {
+        v1Module();
+        final files = await controller
+            .readEmbroideryFiles(StorageLocation.embroideryModuleMemory);
+        expect(files, isEmpty);
+        expect(machine.functionLog, [0x0101]);
+      });
+
+      test('stops after the second page', () async {
+        v1Module(files: 60);
+        final files =
+            await controller.readEmbroideryFiles(StorageLocation.pcCard);
+        expect(files!.length, 54);
+        expect(machine.functionLog, [0x0031, 0x0021, 0x0061, 0x0101]);
+      });
+
+      test('downloads a design from the 1.xx transfer block', () async {
+        v1Module();
+        putBytes(0x028E70, [0, 0, 0, 4, 0, 0, 0, 0]);
+        putBytes(0x028E78, [0xAA, 0xBB, 0x80, 0x81]);
+        final file =
+            await controller.readEmbroideryFile(StorageLocation.pcCard, 1);
+        expect(file, isNotNull);
+        expect(file!.fileData, [0xAA, 0xBB, 0x80, 0x81]);
+        expect(machine.memory[0x020152], 0x02);
+        expect(machine.functionLog, [0x0061, 0x0021, 0x0401, 0x0101]);
+      });
+
+      test('reads one preview from the 1.xx address', () async {
+        v1Module();
+        final preview = await controller.readEmbroideryFilePreview(
+            StorageLocation.pcCard, 2);
+        expect(preview, List.filled(0x22E, 3));
+      });
+
+      test('uploads and deletes are refused without touching the card',
+          () async {
+        v1Module();
+        final file = EmbroideryFile(
+          fileName: 'D',
+          fileData: Uint8List.fromList([0xAA, 0xBB, 0x80, 0x81]),
+          previewImageData: Uint8List(558),
+        );
+        final written =
+            await controller.writeEmbroideryFile(file, StorageLocation.pcCard);
+        expect(written.success, isFalse);
+        expect(written.errorMessage, contains('1.xx'));
+        expect(
+            await controller.deleteEmbroideryFile(StorageLocation.pcCard, 0),
+            isFalse);
+        expect(machine.functionLog.toSet(), {0x0101});
+        expect(machine.memory.containsKey(0x028DC8), isFalse);
+        expect(machine.memory.containsKey(0x028E98), isFalse);
+      });
+    });
+
     test('readEmbroideryFile downloads main data', () async {
       setSewingMode();
       putBytes(0x024080, [1]); // file count

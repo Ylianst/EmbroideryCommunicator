@@ -12,6 +12,7 @@ import '../../domain/exp/exp_writer.dart';
 import '../../domain/models/embroidery_file.dart';
 import '../../domain/models/enums.dart';
 import '../../domain/models/firmware_info.dart';
+import '../../protocol/machine_controller.dart';
 import '../../services/update_service.dart';
 import '../../services/debug_window_bridge.dart';
 import '../../services/hosted_config.dart';
@@ -685,7 +686,11 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
         files: session.moduleFiles,
         enabled:
             session.isConnected && session.module != null && !session.busy,
-        emptyMessage: emptyFor('No files'),
+        // Module firmware 1.xx lets the PC at the card and nothing else.
+        emptyMessage: emptyFor(_moduleListsCardOnly(session)
+            ? 'This module firmware (${session.module!.version.trim()}) '
+                'gives access to the PC card only'
+            : 'No files'),
       ),
     ];
     if (showPcCard) {
@@ -1044,6 +1049,13 @@ class _MachineInfoBar extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Whether the attached module's firmware has no way to list its own memory.
+bool _moduleListsCardOnly(MachineSessionState session) {
+  final module = session.module;
+  return module != null &&
+      !ModuleLayout.forVersion(module.versionCode).hasStorageSelect;
 }
 
 class _ViewModeToggle extends StatelessWidget {
