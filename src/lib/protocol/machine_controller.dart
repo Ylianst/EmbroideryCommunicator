@@ -34,6 +34,111 @@ class ControllerTiming {
   );
 }
 
+/// Where a module firmware generation keeps what the high-level flows read
+/// and write, and which of the machine functions it has.
+///
+/// The function register (`0xFFFED0`), the identity block and the card-status
+/// byte are in the same place in every generation; everything else moved
+/// between 1.xx and 2.xx.
+class ModuleLayout {
+  /// Argument 1 -- the 1-based file number.
+  final int arg1;
+
+  /// Argument 2 -- the page number / flag. Null where the firmware takes the
+  /// page from the page functions alone and there is nothing to write.
+  final int? arg2;
+
+  final int fileCount;
+  final int attributes;
+  final int names;
+  final int previewBase;
+  final int fileLengths;
+  final int fileData;
+  final int writeMain;
+  final int writePreview;
+  final int blockSize;
+
+  /// Whether 'Select module memory' (0x00A1) and 'Select PC Card' (0x0051)
+  /// exist. Without them the functions act on the PC card and nothing else.
+  final bool hasStorageSelect;
+
+  /// Directory pages of 27 files the firmware can show: 'Move to page 3'
+  /// (0x00C1) came later than the first two.
+  final int pages;
+
+  /// Whether uploading, deleting and formatting are driven on this firmware.
+  final bool writable;
+
+  const ModuleLayout({
+    required this.arg1,
+    required this.arg2,
+    required this.fileCount,
+    required this.attributes,
+    required this.names,
+    required this.previewBase,
+    required this.fileLengths,
+    required this.fileData,
+    required this.writeMain,
+    required this.writePreview,
+    required this.blockSize,
+    required this.hasStorageSelect,
+    required this.pages,
+    required this.writable,
+  });
+
+  /// Module firmware 2.xx and later (in use on 2.08 and 3.01).
+  static const ModuleLayout v2 = ModuleLayout(
+    arg1: 0x0201DC,
+    arg2: 0x0201E1,
+    fileCount: 0x024080,
+    attributes: 0x0240B9,
+    names: 0x0240D5,
+    previewBase: 0x02452E,
+    fileLengths: 0x028F40,
+    fileData: 0x028F48,
+    writeMain: 0x028E98,
+    writePreview: 0x024480,
+    blockSize: 0x02409D,
+    hasStorageSelect: true,
+    pages: 3,
+    writable: true,
+  );
+
+  /// Module firmware 1.xx, read out of SRMV01.48 (February 1998).
+  ///
+  /// The same tables as later firmware, lower in memory: the directory block
+  /// by 0x80 and the file-transfer block by 0xD0. The function handler
+  /// (H'2058EC) knows 0x08, 0x10, 0x20, 0x30, 0x40, 0x60 and 0x80 only -- no
+  /// storage selection and no third page -- and refuses every one of them
+  /// unless a card is in, so what it lists is the PC card. It keeps the page
+  /// itself (set by 0x0031 / 0x0061), so there is no second argument.
+  ///
+  /// Reading is all that is driven here. The upload and delete functions are
+  /// there in the firmware, but their block layouts have not been checked
+  /// against it, and a wrong one would be written to the user's card.
+  static const ModuleLayout v1 = ModuleLayout(
+    arg1: 0x020152,
+    arg2: null,
+    fileCount: 0x024000,
+    attributes: 0x024039,
+    names: 0x024055,
+    previewBase: 0x0244AE,
+    fileLengths: 0x028E70,
+    fileData: 0x028E78,
+    writeMain: 0x028DC8,
+    writePreview: 0x024400,
+    blockSize: 0x02401D,
+    hasStorageSelect: false,
+    pages: 2,
+    writable: false,
+  );
+
+  /// The layout for a module whose firmware banner parsed to [versionCode]
+  /// (BCD-hex, `0` when unknown -- which is treated as current firmware).
+  static ModuleLayout forVersion(int versionCode) =>
+      (versionCode != 0 && versionCode < 0x0200) ? v1 : v2;
+}
+
 /// Pair of firmware infos returned by [MachineController.readAllFirmwareInfo].
 class FirmwareInfoPair {
   final FirmwareInfo? sewingMachine;
@@ -71,22 +176,16 @@ class MachineController {
   bool get _isLegacyV2Module =>
       moduleVersionCode != 0 && moduleVersionCode < 0x0210;
 
+  /// Addresses and functions for the attached module's firmware generation.
+  ModuleLayout get layout => ModuleLayout.forVersion(moduleVersionCode);
+
   // Well-known machine addresses.
   static const int _addrFirmware = 0x200100;
   static const int _addrPcCard = 0xFFFED9;
   static const int _addrFunction = 0xFFFED0;
-  static const int _addrArg1 = 0x0201DC; // argument 1 ΓÇö file number / index
-  static const int _addrArg2 = 0x0201E1; // argument 2 ΓÇö page number / flag
-  static const int _addrFileCount = 0x024080;
-  static const int _addrAttributes = 0x0240B9;
-  static const int _addrNames = 0x0240D5;
-  static const int _addrPreviewBase = 0x02452E;
   static const int _previewSize = 0x22E; // 558 bytes
-  static const int _addrFileLengths = 0x028F40;
-  static const int _addrFileData = 0x028F48;
-  static const int _addrWriteMain = 0x028E98;
-  static const int _addrWritePreview = 0x024480;
-  static const int _addrBlockSize = 0x02409D;
+  // Everything else the flows touch is in [layout]: it moved between
+  // firmware generations.
 
   static const int _funcSelectModule = 0x00A1; // 'Select module memory'
   static const int _funcSelectPcCard = 0x0051; // 'Select PC Card'
@@ -96,15 +195,21 @@ class MachineController {
   // Low-level building blocks (unguarded)
   // ---------------------------------------------------------------------------
 
-  /// Sets argument 1 (0x0201DC ΓÇö the file number / index) for a subsequent
-  /// function invocation. See SerialProtocol/MachineFunctions.md.
+  /// Sets argument 1 (the 1-based file number) for a subsequent function
+  /// invocation. See SerialProtocol/MachineFunctions.md.
   Future<CommandResult> setArgument1(int value) =>
-      engine.write(_addrArg1, Uint8List.fromList([value & 0xFF]));
+      engine.write(layout.arg1, Uint8List.fromList([value & 0xFF]));
 
-  /// Sets argument 2 (0x0201E1 ΓÇö the page number / flag) for a subsequent
-  /// function invocation.
-  Future<CommandResult> setArgument2(int value) =>
-      engine.write(_addrArg2, Uint8List.fromList([value & 0xFF]));
+  /// Sets argument 2 (the page number / flag) for a subsequent function
+  /// invocation. Firmware 1.xx has no such byte -- it keeps the page itself --
+  /// so there this writes nothing and succeeds.
+  Future<CommandResult> setArgument2(int value) {
+    final address = layout.arg2;
+    if (address == null) {
+      return Future.value(CommandResult.ok(response: 'No argument 2'));
+    }
+    return engine.write(address, Uint8List.fromList([value & 0xFF]));
+  }
 
   /// Invokes a machine function by writing [functionId] to 0xFFFED0 and polling
   /// 0xFFFED0 until the first two bytes read back 0x0002 or 0x0000. Function
@@ -263,6 +368,10 @@ class MachineController {
         if (!await _enterEmbroideryMode()) return null;
         sessionStarted = true;
 
+        // Firmware without storage selection lists the PC card and has no
+        // way to be asked for anything else.
+        if (!_canReach(location)) return <EmbroideryFile>[];
+
         if (location == StorageLocation.pcCard) {
           await engine.protocolReset();
           if (!await _pcCardPresent()) return null;
@@ -276,7 +385,7 @@ class MachineController {
         if (!(await invokeFunction(0x0031)).success) return null; // Move to page 1
         if (!(await invokeFunction(0x0021)).success) return null; // Load directory
 
-        final countResult = await engine.read(_addrFileCount);
+        final countResult = await engine.read(layout.fileCount);
         if (!countResult.success ||
             countResult.binaryData == null ||
             countResult.binaryData!.isEmpty) {
@@ -293,11 +402,11 @@ class MachineController {
           final filesOnPage =
               (totalFileCount - fileIndex) < 27 ? totalFileCount - fileIndex : 27;
 
-          final attrs = await engine.read(_addrAttributes);
+          final attrs = await engine.read(layout.attributes);
           if (!attrs.success || attrs.binaryData == null) return null;
 
           final names = await engine.readMemoryBlockChecked(
-              _addrNames, filesOnPage * 32);
+              layout.names, filesOnPage * 32);
           if (!names.success || names.binaryData == null) return null;
 
           // Surface the names/attributes for the whole page first, then fill in
@@ -329,6 +438,7 @@ class MachineController {
 
           if (fileIndex < totalFileCount) {
             pageIndex++;
+            if (pageIndex >= layout.pages) break; // no function for more
             if (!(await setArgument2(pageIndex)).success) return null;
             if (pageIndex == 1 && !(await invokeFunction(0x0061)).success) { // Move to page 2
               return null;
@@ -357,6 +467,7 @@ class MachineController {
         if (!await _enterEmbroideryMode()) return null;
         sessionStarted = true;
 
+        if (!_canReach(location)) return null;
         if (location == StorageLocation.pcCard && !await _pcCardPresent()) {
           return null;
         }
@@ -369,7 +480,7 @@ class MachineController {
         if (!(await invokeFunction(initFunc)).success) return null;
         if (!(await invokeFunction(0x0021)).success) return null; // Load directory
 
-        final countResult = await engine.read(_addrFileCount);
+        final countResult = await engine.read(layout.fileCount);
         if (!countResult.success ||
             countResult.binaryData == null ||
             countResult.binaryData!.isEmpty) {
@@ -380,7 +491,7 @@ class MachineController {
 
         if (!(await setArgument2(0)).success) return null;
 
-        final address = _addrPreviewBase + _previewSize * (fileId % 27);
+        final address = layout.previewBase + _previewSize * (fileId % 27);
         final preview =
             await engine.readMemoryBlockChecked(address, _previewSize);
         if (!preview.success || preview.binaryData == null) return null;
@@ -406,6 +517,7 @@ class MachineController {
         if (!await _enterEmbroideryMode()) return null;
         sessionStarted = true;
 
+        if (!_canReach(location)) return null;
         if (location == StorageLocation.pcCard && !await _pcCardPresent()) {
           return null;
         }
@@ -418,7 +530,7 @@ class MachineController {
         if (!(await invokeFunction(0x0061)).success) return null; // Move to page 2
         if (!(await invokeFunction(0x0021)).success) return null; // Load directory
 
-        final countResult = await engine.read(_addrFileCount);
+        final countResult = await engine.read(layout.fileCount);
         if (!countResult.success ||
             countResult.binaryData == null ||
             countResult.binaryData!.isEmpty) {
@@ -431,7 +543,7 @@ class MachineController {
         if (!(await setArgument2(0x01)).success) return null;
         if (!(await invokeFunction(0x0401)).success) return null; // Stage design
 
-        final lengths = await engine.read(_addrFileLengths);
+        final lengths = await engine.read(layout.fileLengths);
         if (!lengths.success ||
             lengths.binaryData == null ||
             lengths.binaryData!.length < 8) {
@@ -445,7 +557,7 @@ class MachineController {
         final totalLength = fileDataLength + fileExtraLength;
 
         final fileResult = await engine.readMemoryBlockChecked(
-            _addrFileData, totalLength,
+            layout.fileData, totalLength,
             progress: progress);
         if (!fileResult.success || fileResult.binaryData == null) return null;
 
@@ -486,6 +598,7 @@ class MachineController {
         if (!await _enterEmbroideryMode()) return false;
         sessionStarted = true;
 
+        if (!layout.writable || !_canReach(location)) return false;
         if (location == StorageLocation.pcCard && !await _pcCardPresent()) {
           return false;
         }
@@ -534,6 +647,14 @@ class MachineController {
         }
         sessionStarted = true;
 
+        if (!layout.writable) {
+          return CommandResult.failure(
+              'Writing files is not supported on module firmware 1.xx');
+        }
+        if (!_canReach(location)) {
+          return CommandResult.failure(
+              'This module firmware gives access to the PC card only');
+        }
         if (location == StorageLocation.pcCard && !await _pcCardPresent()) {
           return CommandResult.failure('No PC card present');
         }
@@ -572,29 +693,29 @@ class MachineController {
         }
 
         final writeMain =
-            await engine.writeMemoryBlock(_addrWriteMain, mainBlock, progress: progress);
+            await engine.writeMemoryBlock(layout.writeMain, mainBlock, progress: progress);
         if (!writeMain.success) {
           return CommandResult.failure(
               'Failed to write main data block: ${writeMain.errorMessage}');
         }
 
         final writePreview = await engine.writeMemoryBlock(
-            _addrWritePreview, previewBlock,
+            layout.writePreview, previewBlock,
             progress: progress);
         if (!writePreview.success) {
           return CommandResult.failure(
               'Failed to write preview data block: ${writePreview.errorMessage}');
         }
 
-        if (!(await engine.write(_addrBlockSize, Uint8List.fromList([0x01])))
+        if (!(await engine.write(layout.blockSize, Uint8List.fromList([0x01])))
             .success) {
           return CommandResult.failure('Failed to write block size');
         }
-        if (!(await engine.write(_addrAttributes, Uint8List.fromList([0xA4])))
+        if (!(await engine.write(layout.attributes, Uint8List.fromList([0xA4])))
             .success) {
           return CommandResult.failure('Failed to write attribute');
         }
-        if (!(await engine.write(_addrNames, _filenameBuffer(file.fileName)))
+        if (!(await engine.write(layout.names, _filenameBuffer(file.fileName)))
             .success) {
           return CommandResult.failure('Failed to write filename');
         }
@@ -707,8 +828,16 @@ class MachineController {
       final start = await engine.sessionStart();
       if (!start.success) return false;
     }
+    // Which firmware this is decides where everything else is: know it
+    // before anything is read from or written to the module.
+    await _ensureModuleVersion();
     return true;
   }
+
+  /// Whether the module's functions can be pointed at [location]. Firmware
+  /// 1.xx has no storage selection: its functions work on the PC card.
+  bool _canReach(StorageLocation location) =>
+      layout.hasStorageSelect || location == StorageLocation.pcCard;
 
   Future<bool> _pcCardPresent() async {
     final result = await engine.read(_addrPcCard);
@@ -721,6 +850,7 @@ class MachineController {
   }
 
   Future<bool> _selectStorage(StorageLocation location) async {
+    if (!layout.hasStorageSelect) return _canReach(location);
     final func = location == StorageLocation.embroideryModuleMemory
         ? _funcSelectModule
         : _funcSelectPcCard;
@@ -741,7 +871,7 @@ class MachineController {
 
   Future<void> _loadPreview(
       EmbroideryFile file, int pageIndex, bool useFastCacheLookup) async {
-    final address = _addrPreviewBase + _previewSize * pageIndex;
+    final address = layout.previewBase + _previewSize * pageIndex;
     final fastKey =
         '${file.fileAttributes.toRadixString(16).padLeft(2, '0')}~${file.fileName}';
 

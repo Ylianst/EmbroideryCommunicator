@@ -32,7 +32,10 @@ flowchart TD
   switch).
 - **`MachineController`** implements the high-level operations in this document
   by driving the machine's **function-call interface** (below) and reading/
-  writing fixed memory-mapped regions.
+  writing memory-mapped regions. Where those regions are depends on the
+  module's firmware generation; the controller takes them from a
+  **`ModuleLayout`** chosen by the module's version
+  ([§2](#2-firmware-versions-and-device-families)).
 - Everything runs **inside a transparent embroidery session** (`TrME`), which
   bridges the PC port through to the embroidery module's processor.
 
@@ -56,18 +59,29 @@ different transports/backends and are out of scope for EC.
 | aurora | "EC on PC" external program | — |
 
 Within the serial family, the **embroidery-module firmware generation** is read
-from the `NMMV0x.xx` banner (see [§4](#4-session-lifecycle)) and parsed to a
-BCD-hex code (`NMMV03.01` → `0x0301`). Two thresholds change behaviour:
+from the module's identity banner (see [§4](#4-session-lifecycle)) and parsed to
+a BCD-hex code (`SRMV03.01` → `0x0301`). The sewing machine and the module each
+have a banner at `0x200100` in their own address space: on the machines read so
+far the sewing machine's starts `NMMV` and the module's `SRMV`, and it is the
+module's — read while the session is open — that drives the gates. Three
+thresholds change behaviour:
 
 | Gate | Code | What changes |
 | --- | --- | --- |
+| **`ModuleLayout.v1`** | `< 0x0200` | A **1.xx** module keeps every table at a different address, has no storage selection and no third page, and gives the PC the card only. See [§10](#10-module-firmware-1xx). |
 | **`supportsV210`** | `>= 0x0210` | Below it (a **v2** module, `0x0208`) we take the *legacy subset path* — it skips the extra capability/settings probes and has no extra-data-block concept. See [§9](#9-the-v2-legacy-path). |
 | **`hasExtraDataBlock`** | `>= 0x0309` | At/above it each design carries an encrypted **extra-data trailer** (colour/settings); below it there is none. |
 
 The **command grammar is otherwise identical across v2/v3/v4** — the flows in
 this document are unchanged; only the extra-data trailer and a few internal
 probes differ. In code these gates are `FirmwareInfo.supportsV210` /
-`hasExtraDataBlock` and the controller's cached `moduleVersionCode`.
+`hasExtraDataBlock`, `ModuleLayout.forVersion` and the controller's cached
+`moduleVersionCode`. An unknown version (`0`, a failed banner read) is treated
+as current firmware.
+
+Unless a section says otherwise, the addresses and function codes below are
+those of **2.xx and later**; [§10](#10-module-firmware-1xx) gives the 1.xx
+equivalents.
 
 ---
 
@@ -82,13 +96,16 @@ In EC this is `MachineController.invokeFunction(code)`.
 - A function completes when the **status word** — `RFFFED0[0..1]`, big-endian —
   reads `0x0002` (OK) or `0x0000` (idle after end-of-session). `0x8005` means
   **memory full**; bit `0x8000` marks an error.
+- A function the firmware does not have is never completed. On 1.xx the
+  handler strips the code and leaves the invoke bit, so the status word sits
+  at `0x0001` until EC gives up — which is how selecting storage fails there.
 
 ### Argument registers (write *before* invoking)
 
-| Register | EC name | Purpose |
-| --- | --- | --- |
-| `0x0201DC` | `setArgument1` | file number / index (usually `index + 1`) |
-| `0x0201E1` | `setArgument2` | page number / flag |
+| Register (2.xx+) | 1.xx | EC name | Purpose |
+| --- | --- | --- | --- |
+| `0x0201DC` | `0x020152` | `setArgument1` | file number / index (usually `index + 1`) |
+| `0x0201E1` | — | `setArgument2` | page number / flag. 1.xx keeps the page itself, set by the page functions; EC writes nothing there |
 
 ### Function codes
 
@@ -114,6 +131,11 @@ In EC this is `MachineController.invokeFunction(code)`.
 > Always finish with `0x0101`. Skipping it leaves the sewing machine unable to
 > see the module's designs until the next session ends properly.
 
+> **1.xx has fewer.** `0x0011`, `0x0021`, `0x0031`, `0x0041`, `0x0061`,
+> `0x0081` and the `0x0201` / `0x0401` / `0x0801` / `0x0101` high-byte actions
+> are there; `0x00A1`, `0x0051` and `0x00C1` are not
+> ([§10](#10-module-firmware-1xx)).
+
 Full details and the 32-byte result-block layout:
 [MachineFunctions.md](../../SerialProtocol/MachineFunctions.md).
 
@@ -127,13 +149,23 @@ Every high-level operation follows the same envelope:
    (`TrME`), confirm (`YQ` → `O`). Verify the mode by reading `0x57FF80`
    (`B4 A5` = sewing machine is the active processor → switch needed).
 2. **Read the firmware version** from `0x200100` using three 32-byte `R` reads.
-   These yield version, language, manufacturer and date; the banner is parsed to
-   `moduleVersionCode` and drives the gates in [§2](#2-firmware-versions-and-device-families).
+   These yield version, language (sewing machine only), manufacturer and date;
+   the module's leading `SRMV0x.xx` is parsed to `moduleVersionCode` and drives
+   the gates in [§2](#2-firmware-versions-and-device-families). EC does this
+   before anything else is read from or written to the module, because the
+   version decides where everything else is.
 3. **Select the storage source**: invoke `0x00A1` (module memory) or `0x0051`
-   (PC Card). For the card, first confirm presence via `0xFFFED9` (`0x83` =
-   present, `0x82` = empty).
+   (PC Card). For the card, first confirm presence via `0xFFFED9` bit 0
+   (`0x83` = present, `0x82` = empty on 3.xx; a 1.48 module with a card in
+   reads `0x81`). On 1.xx there is nothing to select: this step is skipped, and
+   a request for module memory is answered with an empty list without
+   touching the machine.
 4. **Do the operation** (list / preview / download / upload / delete).
 5. **End the session**: invoke `0x0101`, then leave transparent mode.
+
+The sewing machine opens the bridge only while it has a working module: if it
+echoes `TrMEYQ` and no `O` follows, it does not see one. EC then shows the
+module as not attached.
 
 ---
 
@@ -142,23 +174,27 @@ Every high-level operation follows the same envelope:
 The fixed addresses every flow uses. These are memory-mapped locations on the
 module read/written with `R`/`N`/`W`/`PS`.
 
-| Address | Size | Meaning |
-| --- | --- | --- |
-| `0x57FF80` | word | active-processor marker (`B4 A5` = sewing machine) |
-| `0x200100` | block | firmware identity (`NMMV…`/`SRMV…`, language, mfr, date) |
-| `0xFFFED0` | 32 B | **function command / result register** ([§3](#3-the-machine-function-interface-fffed0)) |
-| `0xFFFED9` | byte | PC-card slot: `0x83` present / `0x82` empty |
-| `0x0201DC` | byte | argument 1 (file index) |
-| `0x0201E1` | byte | argument 2 (page / flag) |
-| `0x024080` | byte | **file count** (first byte) |
-| `0x0240B9` | N | **attribute** byte per file, `0x00`-terminated |
-| `0x0240D5` | 32×N | **file names** (32 bytes each, ASCII, NUL-padded) |
-| `0x02409D` | byte | block-size byte written on upload (`0x01`; units unclear) |
-| `0x02452E` | 0x22E | **preview** base; icon *i* at `0x02452E + 0x22E*i` |
-| `0x024480` | 174+558 | preview upload block (header + icon) |
-| `0x028F40` | 8 | staged design **lengths**: data len (BE dword) @+0, extra len @+4 |
-| `0x028F48` | N | staged design **body** (+ extra trailer) for download |
-| `0x028E98` | 176+N | main upload block (header + EXP + extra) |
+| Address (2.xx+) | 1.xx | Size | Meaning |
+| --- | --- | --- | --- |
+| `0x57FF80` | same | word | active-processor marker (`B4 A5` = sewing machine) |
+| `0x200100` | same | block | firmware identity (`NMMV…`/`SRMV…`, language, mfr, date) |
+| `0xFFFED0` | same | 32 B | **function command / result register** ([§3](#3-the-machine-function-interface-fffed0)) |
+| `0xFFFED9` | same | byte | PC-card slot: bit 0 = card present (`0x83` / `0x82` on 3.xx, `0x81` with a card on 1.48) |
+| `0x0201DC` | `0x020152` | byte | argument 1 (file index) |
+| `0x0201E1` | — | byte | argument 2 (page / flag) |
+| `0x024080` | `0x024000` | byte | **file count** (first byte) |
+| `0x0240B9` | `0x024039` | N | **attribute** byte per file, `0x00`-terminated |
+| `0x0240D5` | `0x024055` | 32×N | **file names** (32 bytes each, ASCII, NUL-padded) |
+| `0x02409D` | `0x02401D` | byte | block-size byte written on upload (`0x01`; units unclear) |
+| `0x02452E` | `0x0244AE` | 0x22E | **preview** base; icon *i* at base + `0x22E*i` |
+| `0x024480` | `0x024400` | 174+558 | preview upload block (header + icon) |
+| `0x028F40` | `0x028E70` | 8 | staged design **lengths**: data len (BE dword) @+0, extra len @+4 |
+| `0x028F48` | `0x028E78` | N | staged design **body** (+ extra trailer) for download |
+| `0x028E98` | `0x028DC8` | 176+N | main upload block (header + EXP + extra) |
+
+The 1.xx column is the same set of tables lower in memory: the directory block
+by `0x80`, the file-transfer block by `0xD0`. In code both columns are
+`ModuleLayout.v2` and `ModuleLayout.v1` in `machine_controller.dart`.
 
 > **Length-field order.** On both download (`0x028F40`) and upload (`0x028E98`
 > header) the **file-data length comes first (`+0`)** and the **extra-data length
@@ -198,6 +234,10 @@ Enter the session, select the source, then page through the directory:
 EC: `MachineController.readEmbroideryFiles`. Each 32-byte record yields a name
 (NUL-trimmed) and an attribute byte.
 
+On 1.xx step 1 is the card check alone, the tables are at their 1.xx addresses
+([§5](#5-memory-map-module-ram--registers)) and the listing stops after the
+second page: there is no function for a third.
+
 ### 6.2 Preview icon
 
 The icon is a **72 × 62, 1-bpp** bitmap, **558 bytes** (`0x22E`), 9 bytes/row,
@@ -235,6 +275,9 @@ only ever applies to the `>= 3.09` trailer and to the on-disk `.BE` format.
 
 An upload sends two blocks plus three small fields, then commits. EC:
 `writeEmbroideryFile`, `createMainDataBlock`, `createPreviewDataBlock`.
+
+> **Not driven on 1.xx.** EC refuses to upload to a 1.xx module
+> ([§10](#10-module-firmware-1xx)).
 
 **Main data block** → `0x028E98` (176-byte header):
 
@@ -282,7 +325,8 @@ Notes:
 5. Reselect (`0x00A1`) and re-read the catalogue — deleting renumbers later
    files; end with `0x0101`.
 
-EC: `deleteEmbroideryFile`.
+EC: `deleteEmbroideryFile`. Refused on a 1.xx module, like uploading
+([§10](#10-module-firmware-1xx)).
 
 ---
 
@@ -308,7 +352,59 @@ real v2 module ever reports a non-zero extra length).
 
 ---
 
-## 10. Data formats
+## 10. Module firmware 1.xx
+
+Worked out from **SRMV01.48** (February 1998), the module of a 180 whose sewing
+machine runs NMMV01.47: from its firmware and from a memory dump of the module
+taken with a card in. It is the only 1.xx firmware examined; other 1.xx
+versions are assumed to match it.
+
+**What is the same.** The function register at `0xFFFED0` and how it is
+invoked and polled, the identity block at `0x200100`, the card-status byte at
+`0xFFFED9`, the 27-entry directory page, the 32-byte name records, the
+attribute bytes, the 558-byte preview and the 176-byte transfer header.
+
+**What is different.**
+
+- **Addresses.** Every table is lower in memory
+  ([§5](#5-memory-map-module-ram--registers)).
+- **No storage selection.** The function handler (`H'2058EC`) accepts `0x08`,
+  `0x10`, `0x20`, `0x30`, `0x40`, `0x60` and `0x80` and nothing else, so
+  `0x00A1` and `0x0051` are left pending forever
+  ([§3](#3-the-machine-function-interface-fffed0)).
+- **Card only.** Each of those functions is refused unless `0xFFFED9` bit 0
+  says a card is in. What the PC lists is the card; the module's own designs
+  cannot be asked for.
+- **Two pages.** `0x0031` and `0x0061` exist; `0x00C1` does not, so at most 54
+  designs can be listed.
+- **No second argument.** The firmware keeps the current page itself and
+  corrects it from the file number when a design is staged.
+
+**What EC does.** `ModuleLayout.forVersion` returns `ModuleLayout.v1` for a
+module version below `0x0200`. With it:
+
+| Operation | On 1.xx |
+| --- | --- |
+| List the PC card, with previews | `0x0031`, `0x0021`, read the 1.xx tables, `0x0101` |
+| List module memory | empty list; nothing is sent. The tab says the firmware gives access to the card only |
+| Preview | read from `0x0244AE + 0x22E*(id % 27)` |
+| Download | the usual sequence, with lengths at `0x028E70` and the body at `0x028E78` |
+| Upload, delete | **refused** |
+
+Upload and delete are refused on purpose. The functions are in the firmware,
+but the layout of the blocks they take has not been checked against it, and a
+wrong one would be written to the user's card.
+
+**How much of this has been run on a machine.** Listing the PC card works in
+EC on a real 180 (sewing machine NMMV01.47, module SRMV01.48): the card's
+designs are shown. The directory and preview addresses also match a memory dump
+of that module, entry for entry. The rest of the function handler was read
+from the firmware, not exercised command by command. Download, and anything on
+a second page, have not been run; see [Todo.md](Todo.md).
+
+---
+
+## 11. Data formats
 
 - **EXP stitch stream** — flat sequence of signed `(dx, dy)` byte pairs with
   `0x80`-prefixed control codes (jump / colour-change / stop). Ends with the
@@ -330,11 +426,12 @@ payload length** (no secret key) — an obfuscation layer, fully reversible. See
 
 ---
 
-## 11. Where this lives in EC
+## 12. Where this lives in EC
 
 | Concern | Code |
 | --- | --- |
 | High-level flows | `lib/protocol/machine_controller.dart` |
+| Per-firmware addresses and functions | `ModuleLayout` in `lib/protocol/machine_controller.dart` |
 | Byte protocol / session | `lib/protocol/serial_protocol_engine.dart` |
 | Design cipher | `lib/protocol/design_cipher.dart` |
 | Firmware model / gates | `lib/domain/models/firmware_info.dart` |
@@ -342,11 +439,13 @@ payload length** (no secret key) — an obfuscation layer, fully reversible. See
 
 ---
 
-## 12. Related documents
+## 13. Related documents
 
 - [SerialProtocol.md](SerialProtocol.md) — the byte-level command layer.
 - [ExpFormat.md](ExpFormat.md) — the EXP stitch format as EC parses it.
 - [SerialCapture.md](SerialCapture.md) — capturing live traffic.
+- [module_firmware_versions.md](module_firmware_versions.md) — what moved
+  between module firmware V1 and V3, read out of the two images.
 - [todo.md](todo.md) — items to verify against a real machine.
 - [HighLevel-old.md](HighLevel-old.md) — the original raw capture log.
 - `SerialProtocol/` deep-dives:

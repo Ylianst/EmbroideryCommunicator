@@ -29,9 +29,13 @@ correctness of an edge case; **P3** = nice-to-have confirmation.
   machine actually returns any extra bytes, and if so whether they are plaintext.
 - [ ] **P2 — Version banner → code parsing.** `parseVersionCode` turns
   `NMMV0x.xx` into BCD-hex (`NMMV03.01` → `0x0301`). Confirm the banner text of
-  each real machine we can reach (sewing `SRMV…`, module `NMMV…`) matches, and
-  that the `0x200100` block field order (version, [language on sewing],
-  manufacturer, date) is right.
+  each real machine we can reach matches, and that the `0x200100` block field
+  order (version, [language on sewing], manufacturer, date) is right.
+  *Seen on a real 180 with 1.xx firmware:* the **sewing machine** reads
+  `NMMV01.47`, `English`, `Bernina Electronic AG`, `Februar 98`, and the
+  **module** `SRMV01.48`, `Bernina Electronic AG`, `Feb 98` — so it is the
+  sewing machine that is `NMMV` and the module that is `SRMV`, and the field
+  order holds. Still to confirm on 2.xx / 3.xx hardware.
 
 ## Boot-loader / handshake (v2 vs v3)
 
@@ -45,6 +49,29 @@ correctness of an edge case; **P3** = nice-to-have confirmation.
   over the wire; it's the cheapest one-byte way to tell the ROMs apart.
 - [ ] **P3 — Auto-baud / `J` baud switch (19200 ↔ 57600).** Confirm the speed
   upgrade still works on v2 (the boot ROM default is `BRR 0x11` = 19200).
+
+## Module firmware 1.xx (`ModuleLayout.v1`)
+
+Worked out from SRMV01.48 — see [HighLevel.md §10](HighLevel.md#10-module-firmware-1xx).
+
+- [x] **P1 — Listing the PC card on 1.xx.** `0x0031`, `0x0021`, then count at
+  `0x024000`, attributes at `0x024039`, names at `0x024055`. Confirmed in EC on
+  a real 180 with NMMV01.47 / SRMV01.48: the card's designs are listed.
+- [ ] **P1 — Download on 1.xx.** Lengths are read from `0x028E70` and the body
+  from `0x028E78` after `0x0401`. The addresses come from the firmware; a
+  download has not been run. Also unknown: whether the firmware will stage a
+  read-only card design at all.
+- [ ] **P1 — Upload and delete on 1.xx.** Refused by EC. The functions exist
+  (`0x0011`/`0x0201`, `0x0041`/`0x0801`) and the blocks would go to `0x028DC8`
+  and `0x024400`, but the header layout has not been checked against 1.48.
+  Needs a writable card that can be sacrificed.
+- [ ] **P2 — Second directory page on 1.xx.** `0x0061` is there and `0x00C1` is
+  not, so EC stops at 54 designs. Not run: the card to hand had 17.
+- [ ] **P2 — Other 1.xx versions.** Every module below 2.00 gets the 1.48
+  layout. Confirm on any other 1.xx module, or narrow the gate.
+- [ ] **P2 — Is the module's own memory reachable on 1.xx?** Every function in
+  1.48 is refused without a card, and there is no storage selection, so EC
+  shows module memory as unavailable. Confirm there is no other route.
 
 ## Low-level capability probes (BEAGLink internals we deliberately skip)
 
