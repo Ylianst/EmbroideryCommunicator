@@ -9,6 +9,8 @@ import '../domain/models/firmware_info.dart';
 import '../domain/models/firmware_image.dart';
 import '../domain/models/firmware_package.dart';
 import '../domain/models/stitch.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/platform_localizations.dart';
 import '../protocol/command_result.dart';
 import '../protocol/firmware_transfer.dart';
 import '../protocol/machine_controller.dart';
@@ -115,6 +117,8 @@ final machineSessionProvider =
 
 /// Owns the transport/engine/controller lifecycle and the connection flow.
 class MachineSessionNotifier extends Notifier<MachineSessionState> {
+  AppLocalizations get _l10n => resolveAppLocalizations(ref);
+
   MachineController? _controller;
   Future<void> Function()? _cleanup;
   bool _firmwareActive = false;
@@ -133,7 +137,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     if (state.status == ConnectionState.connecting || state.isConnected) return;
     state = state.copyWith(
       status: ConnectionState.connecting,
-      message: 'Connecting…',
+      message: _l10n.connecting,
     );
 
     ref.read(trafficLogProvider)
@@ -165,7 +169,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
         );
         state = state.copyWith(
           status: ConnectionState.connected,
-          message: 'Connected at $baud baud',
+          message: _l10n.connectedAtBaud(baud),
           baudRate: baud,
           busy: true,
         );
@@ -184,9 +188,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
       await transport.close();
     }
 
-    state = const MachineSessionState(
+    state = MachineSessionState(
       status: ConnectionState.error,
-      message: 'No machine found on that port',
+      message: _l10n.noMachineFound,
     );
   }
 
@@ -212,7 +216,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     if (state.status == ConnectionState.connecting || state.isConnected) return;
     state = state.copyWith(
       status: ConnectionState.connecting,
-      message: 'Connecting to $label…',
+      message: _l10n.connectingTo(label),
     );
 
     ref.read(trafficLogProvider)
@@ -227,7 +231,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     } catch (e) {
       state = MachineSessionState(
         status: ConnectionState.error,
-        message: 'Could not reach relay: $e',
+        message: _l10n.relayUnreachable('$e'),
       );
       return;
     }
@@ -238,9 +242,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     if (!reset.success) {
       await engine.detach();
       await connection.close();
-      state = const MachineSessionState(
+      state = MachineSessionState(
         status: ConnectionState.error,
-        message: 'Relay did not respond',
+        message: _l10n.relayNoResponse,
       );
       return;
     }
@@ -255,7 +259,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     );
     state = state.copyWith(
       status: ConnectionState.connected,
-      message: 'Connected to $label',
+      message: _l10n.connectedTo(label),
       busy: true,
     );
     final rate = await engine.readBaudRate();
@@ -277,20 +281,18 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   Future<CommandResult> selectBaudRate(int baud) async {
     if (state.busy || state.isConnecting || _firmwareActive) {
-      return CommandResult.failure(
-        'Wait for the current operation before changing baud rate',
-      );
+      return CommandResult.failure(_l10n.waitBeforeBaudChange);
     }
     try {
       await ref.read(preferredBaudRateProvider.notifier).select(baud);
     } catch (error) {
-      state = state.copyWith(message: 'Could not save baud rate: $error');
+      state = state.copyWith(message: _l10n.saveBaudError('$error'));
       return CommandResult.failure(state.message!);
     }
     if (!state.isConnected || baud == 0 || baud == state.baudRate) {
       return CommandResult.ok();
     }
-    state = state.copyWith(busy: true, message: 'Changing baud rate…');
+    state = state.copyWith(busy: true, message: _l10n.changingBaud);
     if (!await _applyPreferredBaud()) {
       return CommandResult.failure(state.message!);
     }
@@ -303,22 +305,21 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     if (baud == 0 || baud == state.baudRate) return true;
     final engine = _controller!.engine;
     if (engine is RelayEngine && !engine.supportsBaudChange) {
-      state = state.copyWith(
-        busy: false,
-        message: 'Update the relay/server to enable remote baud changes',
-      );
+      state = state.copyWith(busy: false, message: _l10n.updateRelayForBaud);
       return false;
     }
     CommandResult result;
     try {
       result = switch (engine) {
-        SerialProtocolEngine serial =>
-          await serial.changeBaudRate(baud, revertTo: state.baudRate),
+        SerialProtocolEngine serial => await serial.changeBaudRate(
+          baud,
+          revertTo: state.baudRate,
+        ),
         RelayEngine relay => await relay.changeBaudRate(baud),
-        _ => CommandResult.failure('This connection cannot change baud rate'),
+        _ => CommandResult.failure(_l10n.cannotChangeBaud),
       };
     } catch (error) {
-      result = CommandResult.failure('Baud rate change failed: $error');
+      result = CommandResult.failure(_l10n.baudChangeError('$error'));
     }
     if (!result.success) {
       // The machine would not take the new rate, but the link is still up at
@@ -327,8 +328,10 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
       // and leave no way back to a working one from inside the app.
       state = state.copyWith(
         busy: false,
-        message: '${result.errorMessage} '
-            '(still connected at ${state.baudRate} baud)',
+        message: _l10n.stillConnected(
+          '${result.errorMessage}',
+          '${state.baudRate}',
+        ),
       );
       return false;
     }
@@ -343,7 +346,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     if (controller == null) return;
     state = state.copyWith(
       busy: true,
-      message: 'Reading machine…',
+      message: _l10n.readingMachine,
       moduleFiles: const [],
       pcCardFiles: const [],
     );
@@ -384,7 +387,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
       moduleFiles: List.of(moduleFiles),
       pcCardFiles: List.of(pcFiles),
       busy: false,
-      message: 'Ready',
+      message: _l10n.ready,
     );
   }
 
@@ -409,10 +412,10 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     if (controller == null) return null;
     state = state.copyWith(
       busy: true,
-      message: 'Downloading ${file.fileName}…',
+      message: _l10n.downloadingFile(file.fileName),
     );
     final result = await controller.readEmbroideryFile(location, file.fileId);
-    state = state.copyWith(busy: false, message: 'Ready');
+    state = state.copyWith(busy: false, message: _l10n.ready);
     return result;
   }
 
@@ -434,17 +437,19 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     Uint8List expBytes,
   ) async {
     if (_firmwareActive) {
-      return CommandResult.failure('A firmware operation is in progress');
+      return CommandResult.failure(_l10n.firmwareBusy);
     }
     final controller = _controller;
-    if (controller == null) return CommandResult.failure('Not connected');
+    if (controller == null) {
+      return CommandResult.failure(_l10n.notConnected);
+    }
 
     final file = EmbroideryFile(
       fileName: name,
       fileData: expBytes,
       previewImageData: ExpFileParser.generatePreviewImage(expBytes),
     );
-    state = state.copyWith(busy: true, message: 'Uploading $name…');
+    state = state.copyWith(busy: true, message: _l10n.uploadingFile(name));
     final result = await controller.writeEmbroideryFile(file, location);
     if (result.success) {
       await refresh();
@@ -459,12 +464,15 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     if (_firmwareActive) return false;
     final controller = _controller;
     if (controller == null) return false;
-    state = state.copyWith(busy: true, message: 'Deleting ${file.fileName}…');
+    state = state.copyWith(
+      busy: true,
+      message: _l10n.deletingFile(file.fileName),
+    );
     final ok = await controller.deleteEmbroideryFile(location, file.fileId);
     if (ok) {
       await refresh();
     } else {
-      state = state.copyWith(busy: false, message: 'Delete failed');
+      state = state.copyWith(busy: false, message: _l10n.deleteFailed);
     }
     return ok;
   }
@@ -472,9 +480,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// Reads 32 (or 256 with [large]) bytes at [address] for the memory viewer.
   Future<CommandResult?> readMemory(int address, {bool large = false}) {
     if (_firmwareActive) {
-      return Future.value(
-        CommandResult.failure('A firmware operation is in progress'),
-      );
+      return Future.value(CommandResult.failure(_l10n.firmwareBusy));
     }
     final controller = _controller;
     if (controller == null) return Future.value(null);
@@ -530,7 +536,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     final engine = controller?.engine;
     if (controller == null || engine == null || end <= start) return null;
     _dumpCancelled = false;
-    state = state.copyWith(busy: true, message: 'Dumping memory…');
+    state = state.copyWith(busy: true, message: _l10n.dumpingMemory);
 
     // Suppress per-block traffic logging so a large dump doesn't flood the
     // debug views with data or slow the transfer down. Counters still update.
@@ -549,11 +555,11 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
         if (mode == SessionMode.sewingMachine) {
           final started = await engine.sessionStart();
           if (!started.success) {
-            state = state.copyWith(message: 'Embroidery module not available');
+            state = state.copyWith(message: _l10n.moduleUnavailable);
             return null;
           }
         } else if (mode == null) {
-          state = state.copyWith(message: 'Embroidery module not available');
+          state = state.copyWith(message: _l10n.moduleUnavailable);
           return null;
         }
         moduleSession = true;
@@ -576,9 +582,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
           if (attempt == maxRetries) break;
           final addrHex = addr.toRadixString(16).toUpperCase().padLeft(6, '0');
           state = state.copyWith(
-            message:
-                'Read error at 0x$addrHex, retrying '
-                '${attempt + 1}/$maxRetries…',
+            message: _l10n.retryingRead(addrHex, attempt + 1, maxRetries),
           );
           await Future.delayed(retryDelay);
         }
@@ -591,7 +595,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
         addr += chunk;
         progress?.call(addr - start, total);
       }
-      state = state.copyWith(message: 'Ready');
+      state = state.copyWith(message: _l10n.ready);
       return builder.toBytes();
     } finally {
       if (moduleSession) await engine.sessionEnd();
@@ -611,10 +615,10 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   }) async {
     final engine = _controller?.engine;
     if (engine == null || !state.isConnected) {
-      return CommandResult.failure('Connect to a machine first');
+      return CommandResult.failure(_l10n.connectFirst);
     }
     if (state.busy || _firmwareActive) {
-      return CommandResult.failure('Another machine operation is in progress');
+      return CommandResult.failure(_l10n.machineBusy);
     }
     final matching =
         operation == FirmwareOperation.verify && candidates != null;
@@ -622,31 +626,27 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
         (!matching ||
             candidates.isEmpty ||
             candidates.any((candidate) => candidate.image.target != target))) {
-      return CommandResult.failure(
-        'Select firmware candidates for the selected target',
-      );
+      return CommandResult.failure(_l10n.selectFirmwareCandidates);
     }
     if (operation != FirmwareOperation.download && !matching && image == null) {
-      return CommandResult.failure('Select a firmware image first');
+      return CommandResult.failure(_l10n.selectFirmwareFirst);
     }
     if (operation != FirmwareOperation.download &&
         !matching &&
         image?.target != target) {
-      return CommandResult.failure(
-        'Firmware image does not match the selected target',
-      );
+      return CommandResult.failure(_l10n.firmwareTargetMismatch);
     }
     _firmwareActive = true;
     _firmwareCancelled = false;
     state = state.copyWith(
       busy: true,
-      message: 'Firmware ${operation.name} in progress',
+      message: _l10n.firmwareOperationProgress(operation.name),
     );
-    final transfer = FirmwareTransfer(engine);
+    final transfer = FirmwareTransfer(engine, localizations: _l10n);
     final log = ref.read(trafficLogProvider);
     final wasRecording = log.recordEvents;
     log.recordEvents = false;
-    var result = CommandResult.failure('Firmware operation did not complete');
+    var result = CommandResult.failure(_l10n.firmwareIncomplete);
     try {
       result = await transfer.run(
         image: image,
@@ -658,19 +658,22 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
         cancelled: () => _firmwareCancelled,
       );
     } catch (error) {
-      result = CommandResult.failure('Firmware operation failed: $error');
+      result = CommandResult.failure(_l10n.firmwareOperationError('$error'));
     } finally {
       if (transfer.requiresPowerCycle) {
         try {
           await _teardown(propagateErrors: true);
         } catch (error) {
           result = CommandResult.failure(
-            '${result.errorMessage ?? result.response}. Could not close connection: $error',
+            _l10n.closeConnectionError(
+              '${result.errorMessage ?? result.response}',
+              '$error',
+            ),
           );
         }
-        final message =
-            '${result.errorMessage ?? "Firmware uploaded"}. '
-            'Power-cycle the sewing machine and reconnect before further operations.';
+        final message = _l10n.powerCycleRequired(
+          result.errorMessage ?? _l10n.firmwareUploaded,
+        );
         result = result.success
             ? CommandResult.ok(response: message)
             : CommandResult.failure(message);
@@ -690,13 +693,11 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// Disconnects and releases resources.
   Future<void> disconnect() async {
     if (_firmwareActive) {
-      state = state.copyWith(
-        message: 'Cancel the firmware operation before disconnecting',
-      );
+      state = state.copyWith(message: _l10n.cancelFirmwareBeforeDisconnect);
       return;
     }
     await _teardown();
-    state = const MachineSessionState(message: 'Disconnected');
+    state = MachineSessionState(message: _l10n.disconnected);
   }
 
   Future<void> _teardown({bool propagateErrors = false}) async {

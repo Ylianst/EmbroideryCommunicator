@@ -1,0 +1,613 @@
+{
+  "@@locale": "fr",
+  "settingsMenu": "Paramètres…",
+  "settingsTitle": "Paramètres",
+  "systemLanguage": "Langue du système",
+  "saveLanguageError": "Impossible d’enregistrer la langue : {error}",
+  "displayReadError": "Impossible de lire la mémoire de l’écran",
+  "cancel": "Annuler",
+  "connect": "Connecter",
+  "connecting": "Connexion…",
+  "disconnect": "Déconnecter",
+  "disconnected": "Déconnecté",
+  "connected": "Connecté",
+  "notConnected": "Non connecté",
+  "loading": "Chargement…",
+  "ready": "Prêt",
+  "close": "Fermer",
+  "upload": "Envoyer",
+  "delete": "Supprimer",
+  "refresh": "Actualiser",
+  "unknown": "Inconnu",
+  "sewingMachine": "Machine à coudre",
+  "embroideryModule": "Module de broderie",
+  "pcCard": "Carte PC",
+  "display": "Écran",
+  "debug": "Débogage",
+  "baudRate": "Débit en bauds",
+  "fileMenu": "Fichier",
+  "openExpFile": "Ouvrir un fichier .EXP…",
+  "connectNetwork": "Connexion réseau…",
+  "exit": "Quitter",
+  "viewMenu": "Affichage",
+  "toolsMenu": "Outils",
+  "dontChange": "Ne pas modifier",
+  "firmwareMenu": "Micrologiciel…",
+  "memoryDumpMenu": "Copie de la mémoire…",
+  "liveDebugMenu": "Débogage en direct…",
+  "memoryViewerMenu": "Visualiseur de mémoire…",
+  "memoryTraceMenu": "Suivi de la mémoire…",
+  "helpMenu": "Aide",
+  "checkUpdatesMenu": "Rechercher des mises à jour…",
+  "aboutMenu": "À propos…",
+  "connectRelay": "Connexion au relais",
+  "host": "Hôte",
+  "port": "Port",
+  "connectMachine": "Connexion à la machine",
+  "serialPort": "Port série",
+  "selectPort": "Sélectionner un port",
+  "addSerialDevice": "Ajouter un périphérique série…",
+  "listingPortsError": "Erreur lors de la recherche des ports : {error}",
+  "general": "Général",
+  "embroidery": "Broderie",
+  "noFiles": "Aucun fichier",
+  "noPcCardFiles": "Aucun fichier sur la carte PC",
+  "cardOnlyModule": "Ce micrologiciel du module ({version}) ne donne accès qu’à la carte PC",
+  "firmwareVersion": "Version du micrologiciel",
+  "language": "Langue",
+  "manufacturer": "Fabricant",
+  "firmwareDate": "Date du micrologiciel",
+  "notAttached": "Non raccordé",
+  "connectedWithPcCard": "Connecté avec carte PC",
+  "inserted": "Insérée",
+  "notInserted": "Non insérée",
+  "communication": "Communication",
+  "bytesIn": "Octets reçus",
+  "bytesOut": "Octets envoyés",
+  "framesIn": "Trames reçues",
+  "framesOut": "Trames envoyées",
+  "notApplicable": "S.O.",
+  "copy": "Copier",
+  "copyAll": "Tout copier",
+  "connectHint": "Utilisez Connecter pour relier une machine",
+  "listView": "Vue liste",
+  "tileView": "Vue mosaïque",
+  "readFileError": "Impossible de lire {name}",
+  "downloadFailed": "Échec du téléchargement",
+  "deletedFile": "{name} supprimé",
+  "deleteFailed": "Échec de la suppression",
+  "uploadedFile": "{name} envoyé",
+  "uploadFailed": "Échec de l’envoi",
+  "deleteFileTitle": "Supprimer le fichier ?",
+  "deleteFileQuestion": "Supprimer définitivement « {name} » de la machine ?",
+  "fileName": "Nom du fichier",
+  "nameOnMachine": "Nom sur la machine",
+  "savedFile": "{name} enregistré",
+  "saveFileError": "Impossible d’enregistrer {name} : {error}",
+  "pattern": "Motif",
+  "savePattern": "Enregistrer le motif",
+  "hideJumps": "Masquer les sauts",
+  "showJumps": "Afficher les sauts",
+  "hidePoints": "Masquer les points",
+  "showPoints": "Afficher les points",
+  "stitchCount": "Points : {count}",
+  "jumpCount": "Sauts : {count}",
+  "colorCount": "Couleurs : {count}",
+  "patternSize": "Dimensions : {width} × {height} mm",
+  "connectedAtBaud": "Connecté à {baud} bauds",
+  "noMachineFound": "Aucune machine détectée sur ce port",
+  "connectingTo": "Connexion à {host}…",
+  "relayUnreachable": "Impossible de joindre le relais : {error}",
+  "relayNoResponse": "Le relais ne répond pas",
+  "connectedTo": "Connecté à {host}",
+  "waitBeforeBaudChange": "Attendez la fin de l’opération avant de modifier le débit",
+  "saveBaudError": "Impossible d’enregistrer le débit : {error}",
+  "changingBaud": "Modification du débit…",
+  "updateRelayForBaud": "Mettez à jour le relais ou le serveur pour modifier le débit à distance",
+  "cannotChangeBaud": "Cette connexion ne permet pas de modifier le débit",
+  "baudChangeError": "Échec de la modification du débit : {error}",
+  "readingMachine": "Lecture de la machine…",
+  "downloadingFile": "Téléchargement de {name}…",
+  "uploadingFile": "Envoi de {name}…",
+  "deletingFile": "Suppression de {name}…",
+  "firmwareBusy": "Une opération de micrologiciel est en cours",
+  "dumpingMemory": "Copie de la mémoire…",
+  "moduleUnavailable": "Module de broderie indisponible",
+  "connectFirst": "Connectez-vous d’abord à une machine",
+  "machineBusy": "Une autre opération est en cours sur la machine",
+  "selectFirmwareFirst": "Sélectionnez d’abord un fichier de micrologiciel",
+  "firmwareIncomplete": "L’opération de micrologiciel n’a pas abouti",
+  "firmwareOperationError": "Échec de l’opération de micrologiciel : {error}",
+  "cancelFirmwareBeforeDisconnect": "Annulez l’opération de micrologiciel avant de vous déconnecter",
+  "stillConnected": "{error} (toujours connecté à {baud} bauds)",
+  "retryingRead": "Erreur de lecture à 0x{address}, nouvelle tentative {attempt}/{maximum}…",
+  "selectFirmwareCandidates": "Sélectionnez des micrologiciels pour la cible choisie",
+  "firmwareTargetMismatch": "Le micrologiciel ne correspond pas à la cible choisie",
+  "firmwareOperationProgress": "{operation, select, download{Téléchargement du micrologiciel en cours} upload{Envoi du micrologiciel en cours} verify{Vérification du micrologiciel en cours} other{Opération de micrologiciel en cours}}",
+  "closeConnectionError": "{message}. Impossible de fermer la connexion : {error}",
+  "firmwareUploaded": "Micrologiciel envoyé",
+  "powerCycleRequired": "{message}. Éteignez puis rallumez la machine à coudre et reconnectez-vous avant toute autre opération.",
+  "toolsMemoryDump": "Extraction de la mémoire",
+  "toolsMemoryViewer": "Consultation de la mémoire",
+  "toolsMemoryTrace": "Suivi de la mémoire",
+  "toolsInvalidRange": "Plage invalide",
+  "toolsRangeAlreadySaved": "Le fichier sélectionné couvre déjà la plage demandée",
+  "toolsDumpFailed": "Extraction annulée ou échouée ; aucune nouvelle donnée lue",
+  "toolsDumpIncomplete": "{count, plural, one{Extraction incomplète ; {count} octet enregistré. Relancez et sélectionnez ce fichier pour reprendre.} other{Extraction incomplète ; {count} octets enregistrés. Relancez et sélectionnez ce fichier pour reprendre.}}",
+  "@toolsDumpIncomplete": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsSavedBytes": "{count, plural, one{{count} octet enregistré} other{{count} octets enregistrés}}",
+  "@toolsSavedBytes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsSource": "Source",
+  "toolsSewingMachine": "Machine à coudre",
+  "toolsEmbroideryModule": "Module de broderie",
+  "toolsRange": "Plage",
+  "toolsEntireMemory": "Toute la mémoire",
+  "toolsCustomRange": "Plage personnalisée",
+  "toolsStartHex": "Début (hex)",
+  "toolsEndHex": "Fin (hex, exclue)",
+  "toolsDumpProgress": "{percent} %  ({done} / {total} octets)",
+  "@toolsDumpProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      },
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsStartDump": "Lancer l’extraction",
+  "toolsCancel": "Annuler",
+  "toolsDumpHelp": "La lecture par liaison série est lente ; les grandes plages peuvent prendre beaucoup de temps. L’espace d’adressage complet va de 0x000000 à 0xFFFFFF. Les lectures en erreur sont automatiquement réessayées. Pour reprendre un téléchargement échoué, relancez et choisissez le même fichier : la lecture reprend là où elle s’est arrêtée, à condition que le fichier commence à l’adresse de début.",
+  "toolsInvalidHexAddress": "Adresse hexadécimale invalide",
+  "toolsReadFailed": "Échec de la lecture",
+  "toolsAddressHex": "Adresse (hex)",
+  "toolsBytes": "{count, plural, one{{count} octet} other{{count} octets}}",
+  "@toolsBytes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsRead": "Lire",
+  "toolsNoData": "Aucune donnée",
+  "toolsInvalidWindowAddress": "Adresse invalide pour une fenêtre de {count} octets",
+  "@toolsInvalidWindowAddress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsConnectFirst": "Connectez-vous d’abord à une machine",
+  "toolsStop": "Arrêter",
+  "toolsStart": "Démarrer",
+  "toolsView": "Vue : ",
+  "toolsHex": "HEX",
+  "toolsByteGraph": "Graphique par octet",
+  "toolsWordLGraph": "Graphique WordL",
+  "toolsWordHGraph": "Graphique WordH",
+  "toolsPollInterval": "Intervalle : {milliseconds} ms",
+  "@toolsPollInterval": {
+    "placeholders": {
+      "milliseconds": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsMilliseconds": "{milliseconds} ms",
+  "@toolsMilliseconds": {
+    "placeholders": {
+      "milliseconds": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsWaitingForReading": "En attente de la première lecture…",
+  "toolsStartToTrace": "Appuyez sur Démarrer pour lancer le suivi",
+  "toolsAddressShort": "adr.",
+  "toolsTextFile": "Texte",
+  "toolsDebugLogSaved": "Journal de débogage enregistré",
+  "toolsLiveDebug": "Débogage en direct",
+  "toolsAutoScrollOn": "Défilement automatique activé",
+  "toolsAutoScrollOff": "Défilement automatique désactivé",
+  "toolsSaveAs": "Enregistrer sous...",
+  "toolsClear": "Effacer",
+  "toolsNoTraffic": "Aucun échange pour le moment",
+  "toolsRawData": "Données brutes",
+  "toolsCommands": "Commandes",
+  "toolsNoCommands": "Aucune commande pour le moment",
+  "toolsTime": "Heure",
+  "toolsCommand": "Commande",
+  "toolsArguments": "Arguments",
+  "dialogsAppVersion": "Version {version} (compilation {build})",
+  "@dialogsAppVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsAboutDescription": "Outil multiplateforme permettant d'envoyer, de télécharger et de gérer des motifs de broderie sur les machines Bernina Artista par liaison série ou réseau.",
+  "dialogsAboutApp": "À propos de {appName}",
+  "@dialogsAboutApp": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsHide": "Masquer",
+  "dialogsHideOthers": "Masquer les autres",
+  "dialogsShowAll": "Tout afficher",
+  "dialogsQuitApp": "Quitter {appName}",
+  "@dialogsQuitApp": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsView": "Afficher",
+  "dialogsDownloadEllipsis": "Télécharger…",
+  "dialogsDelete": "Supprimer",
+  "dialogsReadOnly": "Lecture seule",
+  "dialogsMemory": "Mémoire",
+  "dialogsFileId": "Fichier {id}",
+  "@dialogsFileId": {
+    "placeholders": {
+      "id": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsDisplayError": "Erreur d'affichage : {error}",
+  "@dialogsDisplayError": {
+    "description": "Les détails du diagnostic brut sont conservés.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsLiveDisplay": "Affichage en direct",
+  "dialogsInvert": "Inverser",
+  "dialogsRefresh": "Actualiser",
+  "dialogsReading": "Lecture…",
+  "dialogsDisplayFrame": "Image {count} · {time}",
+  "@dialogsDisplayFrame": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsReadingDisplay": "Lecture de l'écran…",
+  "dialogsEnableLiveDisplay": "Activez « Affichage en direct » pour reproduire l'écran de la machine",
+  "dialogsCheckingUpdates": "Recherche de mises à jour…",
+  "dialogsUpdateAvailable": "La version {version} est disponible.",
+  "@dialogsUpdateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsUpdateManual": "La version {version} est disponible. Veuillez la télécharger manuellement depuis la page des versions.",
+  "@dialogsUpdateManual": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsUpdateBlocked": "La version {version} est disponible, mais ne peut pas être installée automatiquement sur ce système.",
+  "@dialogsUpdateBlocked": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsUpToDate": "Vous utilisez la dernière version.",
+  "dialogsUpdateCheckFailed": "Échec de la recherche de mises à jour : {error}",
+  "@dialogsUpdateCheckFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsDownloadingUpdate": "Téléchargement de la mise à jour…",
+  "dialogsUpdateDownloaded": "Mise à jour téléchargée. Prête à être installée.",
+  "dialogsDownloadFailed": "Échec du téléchargement : {error}",
+  "@dialogsDownloadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsInstallFailed": "Échec de l'installation : {error}",
+  "@dialogsInstallFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsCheckUpdates": "Rechercher des mises à jour",
+  "dialogsDiagnosticsLog": "Journal de diagnostic : {path}",
+  "@dialogsDiagnosticsLog": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsDownload": "Télécharger",
+  "dialogsInstallRestart": "Installer et redémarrer",
+  "dialogsCheckAgain": "Vérifier à nouveau",
+  "dialogsClose": "Fermer",
+  "dialogsFirmwareLoadFailed": "Impossible de charger le micrologiciel : {error}",
+  "@dialogsFirmwareLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsOutputFileFailed": "Impossible de sélectionner le fichier de sortie : {error}",
+  "@dialogsOutputFileFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsUploadFirmwareTitle": "Envoyer le micrologiciel ?",
+  "dialogsUploadFirmwareConfirm": "Envoyer {image} vers la cible « {target} » ?\n\nConfirmez qu'il s'agit de la bonne image pour votre modèle et votre langue. La compatibilité du modèle ne peut pas être vérifiée automatiquement.",
+  "@dialogsUploadFirmwareConfirm": {
+    "placeholders": {
+      "image": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsSnapshotUploadWarning": "AVERTISSEMENT : Il s'agit d'un instantané complet des banques candidates, et non d'une mise à jour d'origine du fabricant. Il comprend des banques effacées et l'état modifiable/de session capturé, qui seront également programmés. La sélection des banques et la compatibilité ne sont pas garanties. À utiliser uniquement sur la même machine source, après des vérifications supplémentaires.",
+  "dialogsFirmwarePowerWarning": "Une mise à jour interrompue ou incorrecte peut empêcher la cible de démarrer. N'éteignez pas et ne débranchez pas la machine pendant la programmation. Ensuite, éteignez puis rallumez la machine à coudre et reconnectez-vous.",
+  "dialogsCancel": "Annuler",
+  "dialogsUpload": "Envoyer",
+  "dialogsSelectingTarget": "Sélection de la cible",
+  "dialogsIncompleteFirmwareDownload": "Le téléchargement du micrologiciel n'a pas renvoyé d'image complète",
+  "dialogsSavingSnapshot": "Enregistrement de l'instantané .BE",
+  "dialogsSavedSnapshot": "Instantané du micrologiciel enregistré ({bytes, plural, one{{bytes} octet} other{{bytes} octets}}) dans {path}",
+  "@dialogsSavedSnapshot": {
+    "placeholders": {
+      "bytes": {
+        "type": "int"
+      },
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsFirmwareError": "Échec de l'opération sur le micrologiciel : {error}",
+  "@dialogsFirmwareError": {
+    "description": "Les détails des erreurs brutes du protocole ne doivent pas être traduits ni modifiés.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsSewingBankRanges": "20-3F et 50-5F (48 banques)",
+  "dialogsModuleBankRanges": "20-27 (8 banques)",
+  "dialogsFirmware": "Micrologiciel",
+  "dialogsTarget": "Cible",
+  "dialogsSewingMachine": "Machine à coudre",
+  "dialogsEmbroideryModule": "Module de broderie",
+  "dialogsOperation": "Opération",
+  "dialogsVerify": "Vérifier",
+  "dialogsConnectFirmware": "Connectez-vous à une machine pour envoyer un micrologiciel.",
+  "dialogsLoading": "Chargement…",
+  "dialogsSelectFirmwareFile": "Sélectionner un fichier .BE ou .zip",
+  "dialogsVerifyCandidates": "La vérification comparera automatiquement {count, plural, one{l'image du micrologiciel} other{les {count} images du micrologiciel}} pour cette cible.",
+  "@dialogsVerifyCandidates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsSelectCandidate": "Sélectionnez le micrologiciel à envoyer ({count, plural, one{{count} image disponible} other{{count} images disponibles}}).",
+  "@dialogsSelectCandidate": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsLanguageIndependent": "Indépendant de la langue",
+  "dialogsModelNotSpecified": "Modèle non précisé",
+  "dialogsFirmwareModuleModel": "Module de broderie",
+  "dialogsFirmwareImageStats": "{banks, plural, one{{banks} banque} other{{banks} banques}}, {imageBytes, plural, one{{imageBytes} octet d'image} other{{imageBytes} octets d'image}}, {transferBytes, plural, one{{transferBytes} octet de programmation} other{{transferBytes} octets de programmation}}",
+  "@dialogsFirmwareImageStats": {
+    "placeholders": {
+      "banks": {
+        "type": "int"
+      },
+      "imageBytes": {
+        "type": "int"
+      },
+      "transferBytes": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsSnapshotWarning": "AVERTISSEMENT : Instantané complet des banques candidates, et non mise à jour d'origine du fabricant. Contient des banques effacées et l'état modifiable/de session capturé. La compatibilité du modèle et le comportement de restauration ne sont pas vérifiés.",
+  "dialogsNoTargetFirmware": "Le ZIP ne contient aucun micrologiciel pour cette cible.",
+  "dialogsWrongFirmwareTarget": "L'image est destinée à l'autre cible. Sélectionnez la cible ou le fichier correspondant.",
+  "dialogsFirmwareDownloadDescription": "Télécharge les banques candidates {bankRanges} sous forme d'enregistrements complets de 64 KiB. Comprend les banques effacées et l'état modifiable/de session capturé, sans réduction. Il ne s'agit ni d'une mise à jour d'origine du fabricant, ni d'une sauvegarde complète de la mémoire. Des lectures N brutes sont nécessaires ; un téléchargement échoué ou annulé n'enregistre aucune image .BE.",
+  "@dialogsFirmwareDownloadDescription": {
+    "placeholders": {
+      "bankRanges": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsFirmwareVerifyDescription": "La vérification utilise les sommes d'octets d'origine sur des préfixes croissants, avec un suffixe FF jusqu'à la fin de chaque banque partielle. Il ne s'agit pas d'une vérification cryptographique. L'envoi vérifie l'état de la mémoire flash cible à chaque page, sans ajouter la passe distincte de somme de contrôle côté hôte.",
+  "dialogsFirmwareProgress": "{percent} % ({done} / {total} {unit})",
+  "@dialogsFirmwareProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      },
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsBytesDownloaded": "octets téléchargés",
+  "dialogsBytesProgrammed": "octets programmés",
+  "dialogsChecksumBytesProcessed": "octets traités pour la somme de contrôle",
+  "dialogsCancelling": "Annulation…",
+  "dialogsOk": "OK",
+  "dialogsTransferEta": "Environ {remaining} restantes · fin vers {finish}",
+  "@dialogsTransferEta": {
+    "placeholders": {
+      "remaining": {
+        "type": "String"
+      },
+      "finish": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsEtaHoursMinutes": "{hours} h {minutes} min",
+  "@dialogsEtaHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsEtaMinutesSeconds": "{minutes} min {seconds} s",
+  "@dialogsEtaMinutesSeconds": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsEtaSeconds": "{seconds} s",
+  "@dialogsEtaSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsProgrammingFlash": "Programmation de la mémoire flash",
+  "dialogsDownloadingBanks": "Téléchargement des banques candidates du micrologiciel",
+  "dialogsComparingChecksums": "Comparaison des sommes de contrôle du micrologiciel",
+  "dialogsMatchingFirmware": "Recherche du micrologiciel correspondant dans le ZIP",
+  "dialogsFirmwareVerified": "Vérification du micrologiciel réussie",
+  "dialogsFirmwareUploaded": "Micrologiciel envoyé. Éteignez puis rallumez la machine à coudre.",
+  "dialogsProgrammingBank": "Programmation de la banque {bank}",
+  "@dialogsProgrammingBank": {
+    "placeholders": {
+      "bank": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsDownloadingBank": "Téléchargement de la banque {bank}",
+  "@dialogsDownloadingBank": {
+    "placeholders": {
+      "bank": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsVerifyingBank": "Vérification de la banque {bank}",
+  "@dialogsVerifyingBank": {
+    "placeholders": {
+      "bank": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsFirmwareMatch": "Vérification du micrologiciel réussie. Trouvé : {image}",
+  "@dialogsFirmwareMatch": {
+    "placeholders": {
+      "image": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsFirmwareMatches": "Vérification du micrologiciel réussie. Plusieurs sommes de contrôle correspondent :\n{images}",
+  "@dialogsFirmwareMatches": {
+    "placeholders": {
+      "images": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsMatchingBank": "Comparaison de la banque {bank} ({count, plural, one{{count} candidat} other{{count} candidats}})",
+  "@dialogsMatchingBank": {
+    "placeholders": {
+      "bank": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsSnapshotDownloaded": "Instantané du micrologiciel téléchargé : {count, plural, one{{count} banque complète} other{{count} banques complètes}}",
+  "@dialogsSnapshotDownloaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}

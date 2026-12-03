@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/exp/exp_writer.dart';
+import '../l10n/app_localizations.dart';
 
 final expSaveLocationProvider =
     Provider<Future<FileSaveLocation?> Function(String suggestedName)>(
@@ -26,14 +27,20 @@ Future<void> saveExpFile(
       name: filename,
     ).saveTo(location.path);
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Saved $filename')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).savedFile(filename)),
+        ),
+      );
     }
   } catch (error) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save $filename: $error')),
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).saveFileError(filename, '$error'),
+          ),
+        ),
       );
     }
   }

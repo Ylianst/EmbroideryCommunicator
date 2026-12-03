@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:embroidery_communicator/domain/exp/exp_parser.dart';
+import 'package:embroidery_communicator/l10n/app_localizations.dart';
 import 'package:embroidery_communicator/ui/save_exp_file.dart';
 import 'package:embroidery_communicator/ui/screens/viewer_screen.dart';
 import 'package:file_selector/file_selector.dart';
@@ -19,6 +20,8 @@ Future<void> _showViewer(
   ProviderScope(
     overrides: [expSaveLocationProvider.overrideWithValue(picker)],
     child: MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: ViewerScreen(pattern: ExpFileParser.parseFromBytes(data, filename)),
     ),
   ),

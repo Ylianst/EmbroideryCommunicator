@@ -1,10 +1,41 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../l10n/app_localizations.dart';
 
 /// Shared [SharedPreferences] instance, overridden at startup in `main`.
 /// Null when not provided (e.g. tests), so consumers fall back to defaults
 /// and simply skip persistence.
 final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) => null);
+
+/// Null follows the system language list.
+final preferredLocaleProvider = NotifierProvider<PreferredLocale, Locale?>(
+  PreferredLocale.new,
+);
+
+class PreferredLocale extends Notifier<Locale?> {
+  @override
+  Locale? build() {
+    final language = ref.read(sharedPreferencesProvider)?.getString('language');
+    for (final locale in AppLocalizations.supportedLocales) {
+      if (locale.languageCode == language) return locale;
+    }
+    return null;
+  }
+
+  Future<void> select(Locale? locale) async {
+    if (locale != null && !AppLocalizations.supportedLocales.contains(locale)) {
+      throw ArgumentError.value(locale, 'locale', 'Unsupported language');
+    }
+    final prefs = ref.read(sharedPreferencesProvider);
+    final saved = locale == null
+        ? await prefs?.remove('language')
+        : await prefs?.setString('language', locale.languageCode);
+    if (saved == false) throw StateError('Could not save language preference');
+    state = locale;
+  }
+}
 
 /// Defaults to 115200 baud. Zero leaves the detected machine rate unchanged.
 final preferredBaudRateProvider = NotifierProvider<PreferredBaudRate, int>(

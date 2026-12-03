@@ -6,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../services/hex_format.dart';
 import '../../services/traffic_log.dart';
 import '../../state/session.dart';
@@ -69,8 +70,11 @@ class _DebugScreenState extends ConsumerState<DebugScreen> {
     final text = _buildLogText(events);
     final location = await getSaveLocation(
       suggestedName: 'embroidery-debug-log.txt',
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Text', extensions: ['txt']),
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: AppLocalizations.of(context).toolsTextFile,
+          extensions: const ['txt'],
+        ),
       ],
     );
     if (location == null) return;
@@ -81,39 +85,44 @@ class _DebugScreenState extends ConsumerState<DebugScreen> {
       mimeType: 'text/plain',
     ).saveTo(location.path);
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Debug log saved')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).toolsDebugLogSaved),
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final log = ref.read(trafficLogProvider);
     final events = log.events;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Live debug'),
+        title: Text(l10n.toolsLiveDebug),
         actions: [
           IconButton(
-            tooltip: _autoScroll ? 'Auto-scroll on' : 'Auto-scroll off',
+            tooltip: _autoScroll
+                ? l10n.toolsAutoScrollOn
+                : l10n.toolsAutoScrollOff,
             icon: Icon(_autoScroll ? Icons.vertical_align_bottom : Icons.pause),
             onPressed: () => setState(() => _autoScroll = !_autoScroll),
           ),
           IconButton(
-            tooltip: 'Save As...',
+            tooltip: l10n.toolsSaveAs,
             icon: const Icon(Icons.save_alt),
             onPressed: events.isEmpty ? null : () => _saveLog(events),
           ),
           IconButton(
-            tooltip: 'Clear',
+            tooltip: l10n.toolsClear,
             icon: const Icon(Icons.delete_sweep),
             onPressed: () => setState(log.clear),
           ),
         ],
       ),
       body: events.isEmpty
-          ? const Center(child: Text('No traffic yet'))
+          ? Center(child: Text(l10n.toolsNoTraffic))
           : Scrollbar(
               controller: _scroll,
               thumbVisibility: true,

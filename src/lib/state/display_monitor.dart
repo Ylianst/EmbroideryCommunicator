@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../domain/display/display_frame.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/platform_localizations.dart';
 import 'session.dart';
 
 /// Immutable snapshot of the live-display monitor for the UI.
@@ -34,6 +36,8 @@ final displayMonitorProvider =
 /// Pulls the machine's LCD framebuffer and keeps it live by cheaply polling a
 /// per-block checksum and only re-reading the parts of the display that change.
 class DisplayMonitor extends Notifier<DisplayMonitorState> {
+  AppLocalizations get _l10n => resolveAppLocalizations(ref);
+
   /// Number of checksum blocks the framebuffer is divided into for change
   /// detection. 8 evenly divides the 19,200-byte frame into 2,400-byte blocks.
   static const int blockCount = 8;
@@ -63,7 +67,7 @@ class DisplayMonitor extends Notifier<DisplayMonitorState> {
     // Stop and clear automatically when the machine disconnects.
     ref.listen<MachineSessionState>(machineSessionProvider, (previous, next) {
       if (!next.isConnected && (state.enabled || state.image != null)) {
-        _stop(clearImage: true, error: 'Disconnected');
+        _stop(clearImage: true, error: _l10n.disconnected);
       }
     });
     return const DisplayMonitorState();
@@ -78,7 +82,7 @@ class DisplayMonitor extends Notifier<DisplayMonitorState> {
     if (!session.isConnected) {
       state = DisplayMonitorState(
         invert: state.invert,
-        error: 'Connect to a machine first',
+        error: _l10n.connectFirst,
       );
       return;
     }
@@ -156,7 +160,7 @@ class DisplayMonitor extends Notifier<DisplayMonitorState> {
       );
       if (!_isCurrent(gen)) return;
       if (bytes == null || bytes.length < DisplayFrame.frameBytes) {
-        _setError('Failed to read display memory');
+        _setError(_l10n.displayReadError);
         return;
       }
       _fb.setRange(0, DisplayFrame.frameBytes, bytes);

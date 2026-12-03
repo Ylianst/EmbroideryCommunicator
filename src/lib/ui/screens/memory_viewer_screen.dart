@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../services/hex_format.dart';
 import '../../state/session.dart';
 
@@ -28,20 +29,25 @@ class _MemoryViewerScreenState extends ConsumerState<MemoryViewerScreen> {
   Future<void> _read() async {
     final address = int.tryParse(_address.text.trim(), radix: 16);
     if (address == null) {
-      setState(() => _error = 'Invalid hex address');
+      setState(
+        () => _error = AppLocalizations.of(context).toolsInvalidHexAddress,
+      );
       return;
     }
     setState(() {
       _reading = true;
       _error = null;
     });
-    final result =
-        await ref.read(machineSessionProvider.notifier).readMemory(address, large: _large);
+    final result = await ref
+        .read(machineSessionProvider.notifier)
+        .readMemory(address, large: _large);
     if (!mounted) return;
     setState(() {
       _reading = false;
       if (result == null || !result.success || result.binaryData == null) {
-        _error = result?.errorMessage ?? 'Read failed';
+        _error =
+            result?.errorMessage ??
+            AppLocalizations.of(context).toolsReadFailed;
         _output = '';
       } else {
         _output = HexFormat.dump(result.binaryData!, baseAddress: address);
@@ -51,8 +57,9 @@ class _MemoryViewerScreenState extends ConsumerState<MemoryViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Memory viewer')),
+      appBar: AppBar(title: Text(l10n.toolsMemoryViewer)),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -63,17 +70,17 @@ class _MemoryViewerScreenState extends ConsumerState<MemoryViewerScreen> {
                 Expanded(
                   child: TextField(
                     controller: _address,
-                    decoration: const InputDecoration(
-                      labelText: 'Address (hex)',
+                    decoration: InputDecoration(
+                      labelText: l10n.toolsAddressHex,
                       prefixText: '0x',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                     onSubmitted: (_) => _read(),
                   ),
                 ),
                 const SizedBox(width: 12),
                 FilterChip(
-                  label: const Text('256 bytes'),
+                  label: Text(l10n.toolsBytes(256)),
                   selected: _large,
                   onSelected: (v) => setState(() => _large = v),
                 ),
@@ -83,17 +90,20 @@ class _MemoryViewerScreenState extends ConsumerState<MemoryViewerScreen> {
                       ? const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2))
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                       : const Icon(Icons.search),
-                  label: const Text('Read'),
+                  label: Text(l10n.toolsRead),
                   onPressed: _reading ? null : _read,
                 ),
               ],
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             ],
             const SizedBox(height: 16),
             Expanded(
@@ -106,8 +116,11 @@ class _MemoryViewerScreenState extends ConsumerState<MemoryViewerScreen> {
                 ),
                 child: SingleChildScrollView(
                   child: SelectableText(
-                    _output.isEmpty ? 'No data' : _output,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                    _output.isEmpty ? l10n.toolsNoData : _output,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ),

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:embroidery_communicator/domain/models/enums.dart';
 import 'package:embroidery_communicator/domain/models/firmware_image.dart';
 import 'package:embroidery_communicator/domain/models/firmware_package.dart';
+import 'package:embroidery_communicator/l10n/app_localizations_fr.dart';
 import 'package:embroidery_communicator/protocol/firmware_transfer.dart';
 import 'package:embroidery_communicator/protocol/protocol_timing.dart';
 import 'package:embroidery_communicator/protocol/relay/relay_engine.dart';
@@ -42,6 +43,36 @@ void main() {
   List<FirmwareCandidate> packageCandidates() => FirmwarePackage.decode(
     firmwarePackageFixture(),
   ).where((candidate) => candidate.image.target == image.target).toList();
+
+  test(
+    'French firmware verification emits translated progress and result',
+    () async {
+      final details = <String>[];
+      final localized = FirmwareTransfer(
+        engine,
+        localizations: AppLocalizationsFr(),
+      );
+      final result = await localized.run(
+        image: image,
+        target: image.target,
+        operation: FirmwareOperation.verify,
+        progress: (_, _, detail) => details.add(detail),
+      );
+      expect(result.success, isTrue, reason: result.errorMessage);
+      expect(result.response, 'Vérification du micrologiciel réussie');
+      expect(
+        details,
+        contains('Comparaison des sommes de contrôle du micrologiciel'),
+      );
+      expect(
+        details.any(
+          (detail) => detail.startsWith('Vérification de la banque '),
+        ),
+        isTrue,
+      );
+      expect(machine.commandLog, isNot(contains('H')));
+    },
+  );
 
   test(
     'ZIP verification finds the matching model and reuses prefix requests',

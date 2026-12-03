@@ -6,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../services/hex_format.dart';
 import '../../services/protocol_decoder.dart';
 import '../../services/traffic_log.dart';
@@ -100,8 +101,11 @@ class _DebugTabState extends ConsumerState<DebugTab> {
     final name = 'embroidery-debug-log-${_fileTimestamp()}.txt';
     final location = await getSaveLocation(
       suggestedName: name,
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Text', extensions: ['txt']),
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: AppLocalizations.of(context).toolsTextFile,
+          extensions: const ['txt'],
+        ),
       ],
     );
     if (location == null) return;
@@ -112,9 +116,11 @@ class _DebugTabState extends ConsumerState<DebugTab> {
       mimeType: 'text/plain',
     ).saveTo(location.path);
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Debug log saved')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).toolsDebugLogSaved),
+        ),
+      );
     }
   }
 
@@ -125,6 +131,7 @@ class _DebugTabState extends ConsumerState<DebugTab> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final events = ref.read(trafficLogProvider).events;
     return DefaultTabController(
       length: 2,
@@ -135,27 +142,32 @@ class _DebugTabState extends ConsumerState<DebugTab> {
             color: Theme.of(context).colorScheme.surface,
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: TabBar(
                     isScrollable: true,
                     tabAlignment: TabAlignment.start,
-                    tabs: [Tab(text: 'Raw data'), Tab(text: 'Commands')],
+                    tabs: [
+                      Tab(text: l10n.toolsRawData),
+                      Tab(text: l10n.toolsCommands),
+                    ],
                   ),
                 ),
                 IconButton(
-                  tooltip: _autoScroll ? 'Auto-scroll on' : 'Auto-scroll off',
+                  tooltip: _autoScroll
+                      ? l10n.toolsAutoScrollOn
+                      : l10n.toolsAutoScrollOff,
                   icon: Icon(
                     _autoScroll ? Icons.vertical_align_bottom : Icons.pause,
                   ),
                   onPressed: () => setState(() => _autoScroll = !_autoScroll),
                 ),
                 IconButton(
-                  tooltip: 'Save As...',
+                  tooltip: l10n.toolsSaveAs,
                   icon: const Icon(Icons.save_alt),
                   onPressed: events.isEmpty ? null : () => _saveLog(events),
                 ),
                 IconButton(
-                  tooltip: 'Clear',
+                  tooltip: l10n.toolsClear,
                   icon: const Icon(Icons.delete_sweep),
                   onPressed: _clear,
                 ),
@@ -175,7 +187,7 @@ class _DebugTabState extends ConsumerState<DebugTab> {
 
   Widget _buildRawTab(List<TrafficEvent> events) {
     if (events.isEmpty) {
-      return const Center(child: Text('No traffic yet'));
+      return Center(child: Text(AppLocalizations.of(context).toolsNoTraffic));
     }
     return Scrollbar(
       controller: _rawScroll,
@@ -197,15 +209,15 @@ class _DebugTabState extends ConsumerState<DebugTab> {
   Widget _buildCommandsTab() {
     final commands = _decoder.commands;
     if (commands.isEmpty) {
-      return const Center(child: Text('No commands yet'));
+      return Center(child: Text(AppLocalizations.of(context).toolsNoCommands));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _CommandRow(
-          time: 'Time',
-          command: 'Command',
-          arguments: 'Arguments',
+        _CommandRow(
+          time: AppLocalizations.of(context).toolsTime,
+          command: AppLocalizations.of(context).toolsCommand,
+          arguments: AppLocalizations.of(context).toolsArguments,
           isHeader: true,
         ),
         const Divider(height: 1),

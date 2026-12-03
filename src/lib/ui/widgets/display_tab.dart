@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/display/display_frame.dart';
+import '../../l10n/app_localizations.dart';
 import '../../state/display_monitor.dart';
 import '../../state/session.dart';
 
@@ -37,7 +38,7 @@ class DisplayTab extends ConsumerWidget {
             color: Theme.of(context).colorScheme.errorContainer,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: Text(
-              display.error!,
+              AppLocalizations.of(context).dialogsDisplayError(display.error!),
               style: TextStyle(
                 color: Theme.of(context).colorScheme.onErrorContainer,
               ),
@@ -66,6 +67,7 @@ class _Controls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Wrap(
@@ -81,7 +83,7 @@ class _Controls extends StatelessWidget {
                 onChanged: canEnable ? onToggle : null,
               ),
               const SizedBox(width: 4),
-              const Text('Live display'),
+              Text(l10n.dialogsLiveDisplay),
             ],
           ),
           Row(
@@ -91,30 +93,30 @@ class _Controls extends StatelessWidget {
                 value: display.invert,
                 onChanged: (v) => onInvert(v ?? true),
               ),
-              const Text('Invert'),
+              Text(l10n.dialogsInvert),
             ],
           ),
           OutlinedButton.icon(
             icon: const Icon(Icons.refresh),
-            label: const Text('Refresh'),
+            label: Text(l10n.dialogsRefresh),
             onPressed: display.enabled && !display.refreshing ? onRefresh : null,
           ),
           if (display.refreshing)
-            const Row(
+            Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
+                const SizedBox(
                   width: 14,
                   height: 14,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-                SizedBox(width: 8),
-                Text('Reading…'),
+                const SizedBox(width: 8),
+                Text(l10n.dialogsReading),
               ],
             )
           else if (display.lastUpdate != null)
             Text(
-              'Frame ${display.frameCount} · ${_time(display.lastUpdate!)}',
+              l10n.dialogsDisplayFrame(display.frameCount, _time(display.lastUpdate!)),
               style: Theme.of(context).textTheme.bodySmall,
             ),
         ],
@@ -161,6 +163,7 @@ class _DisplayView extends StatelessWidget {
   }
 
   Widget _placeholder(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -169,8 +172,8 @@ class _DisplayView extends StatelessWidget {
         const SizedBox(height: 12),
         Text(
           display.enabled
-              ? 'Reading the display…'
-              : 'Turn on "Live display" to mirror the machine screen',
+              ? l10n.dialogsReadingDisplay
+              : l10n.dialogsEnableLiveDisplay,
           style: const TextStyle(color: Colors.white54),
           textAlign: TextAlign.center,
         ),

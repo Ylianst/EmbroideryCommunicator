@@ -2,8 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 
 import '../../domain/models/stitch.dart';
+import '../../l10n/app_localizations.dart';
 import '../save_exp_file.dart';
 import '../widgets/stitch_painter.dart';
 
@@ -50,23 +52,24 @@ class _ViewerScreenState extends ConsumerState<ViewerScreen> {
     final pattern = widget.pattern;
     final total = pattern.stitches.length;
     final data = pattern.sourceData;
+    final l10n = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(pattern.fileName.isEmpty ? 'Pattern' : pattern.fileName),
+        title: Text(pattern.fileName.isEmpty ? l10n.pattern : pattern.fileName),
         actions: [
           IconButton(
-            tooltip: 'Save pattern',
+            tooltip: l10n.savePattern,
             icon: const Icon(Icons.save_alt),
             onPressed: data == null || _saving ? null : () => _save(data),
           ),
           IconButton(
-            tooltip: _showJumps ? 'Hide jumps' : 'Show jumps',
+            tooltip: _showJumps ? l10n.hideJumps : l10n.showJumps,
             icon: Icon(_showJumps ? Icons.timeline : Icons.show_chart),
             onPressed: () => setState(() => _showJumps = !_showJumps),
           ),
           IconButton(
-            tooltip: _showPoints ? 'Hide points' : 'Show points',
+            tooltip: _showPoints ? l10n.hidePoints : l10n.showPoints,
             icon: Icon(
               _showPoints ? Icons.blur_on : Icons.blur_circular_outlined,
             ),
@@ -130,17 +133,19 @@ class _StatsBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bounds = pattern.getBounds();
-    final widthMm = (bounds.width / 10).toStringAsFixed(1);
-    final heightMm = (bounds.height / 10).toStringAsFixed(1);
+    final l10n = AppLocalizations.of(context);
+    final number = NumberFormat('0.0', l10n.localeName);
+    final widthMm = number.format(bounds.width / 10);
+    final heightMm = number.format(bounds.height / 10);
     return Padding(
       padding: const EdgeInsets.all(8),
       child: Wrap(
         spacing: 16,
         children: [
-          Text('Stitches: ${pattern.totalStitches}'),
-          Text('Jumps: ${pattern.jumpCount}'),
-          Text('Colors: ${pattern.colorChangeCount + 1}'),
-          Text('Size: $widthMm × $heightMm mm'),
+          Text(l10n.stitchCount(pattern.totalStitches)),
+          Text(l10n.jumpCount(pattern.jumpCount)),
+          Text(l10n.colorCount(pattern.colorChangeCount + 1)),
+          Text(l10n.patternSize(widthMm, heightMm)),
         ],
       ),
     );

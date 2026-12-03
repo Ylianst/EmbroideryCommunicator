@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:embroidery_communicator/domain/models/enums.dart';
 import 'package:embroidery_communicator/domain/models/firmware_image.dart';
+import 'package:embroidery_communicator/l10n/app_localizations.dart';
 import 'package:embroidery_communicator/protocol/machine_controller.dart';
 import 'package:embroidery_communicator/protocol/protocol_timing.dart';
 import 'package:embroidery_communicator/state/session.dart';
@@ -74,6 +75,8 @@ void main() {
       UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(

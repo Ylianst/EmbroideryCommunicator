@@ -19,6 +19,12 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
 
 ## Features
 
+- English and French interface, selected automatically from the operating
+  system's preferred languages (or browser languages on the web). Regional
+  French variants are supported; English is the fallback for other languages.
+  Use **File > Settings…** to choose English or French explicitly, or keep
+  **System default**. The language changes immediately and is remembered
+  across restarts.
 - Auto-detect new serial ports when USB-to-Serial adapters are connected.
 - Detect machines at 19200, 57600, 115200 or 4800 baud. Use **Tools > Baud Rate**
   to select **Don't change**, **19200**, **57600** or **115200** (default).
@@ -76,5 +82,19 @@ For advanced users, you can help contribute and access your embroidery machine o
 - [Embroidery Relay](https://github.com/Ylianst/EmbroideryCommunicator/tree/main/relay) - For advanced users, this allows you to talk to your older Bernina machine over the network.
 
 ## More Information
+
+### Translations
+
+UI messages live in `src/lib/l10n/app_en.arb` and `app_fr.arb`. English is the
+template; add matching keys and translate their placeholders rather than
+embedding display text in widgets. Run `flutter gen-l10n` from `src` after
+editing translations (`flutter pub get` also generates them). Generated
+`app_localizations*.dart` files are not checked in. To add another language, add
+an `app_<language>.arb` file; Flutter generates the supported locale list.
+Also add the language to `CFBundleLocalizations` in the macOS runner's
+`Info.plist`.
+
+Machine-reported firmware strings, pattern filenames and raw protocol
+diagnostics are preserved rather than translated.
 
 If you have any technical information on this machine, have test results or any question, [please open an issue in GitHub](https://github.com/Ylianst/EmbroideryCommunicator/issues). The binary files in the zip file are code-signed. This tool is based on [protocol work done here](https://github.com/Ylianst/EMB-Serial).

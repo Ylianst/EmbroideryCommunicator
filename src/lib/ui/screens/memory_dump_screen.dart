@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/models/enums.dart';
+import '../../l10n/app_localizations.dart';
 import '../../services/transfer_eta.dart';
 import '../../state/session.dart';
 
@@ -50,7 +51,7 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
       final s = int.tryParse(_start.text.trim(), radix: 16);
       final e = int.tryParse(_end.text.trim(), radix: 16);
       if (s == null || e == null || e <= s) {
-        setState(() => _error = 'Invalid range');
+        setState(() => _error = AppLocalizations.of(context).toolsInvalidRange);
         return;
       }
       start = s;
@@ -62,11 +63,13 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
     final info = _target == SessionMode.embroideryModule
         ? session.module
         : session.sewing;
-    final targetTag =
-        _target == SessionMode.embroideryModule ? 'embroidery' : 'sewing';
+    final targetTag = _target == SessionMode.embroideryModule
+        ? 'embroidery'
+        : 'sewing';
     final version = info?.version;
-    final versionTag =
-        (version != null && version.isNotEmpty) ? '-${_sanitize(version)}' : '';
+    final versionTag = (version != null && version.isNotEmpty)
+        ? '-${_sanitize(version)}'
+        : '';
     final suggested = 'memory-$targetTag$versionTag-${_timestamp()}.bin';
     final location = await getSaveLocation(suggestedName: suggested);
     if (location == null || !mounted) return;
@@ -87,7 +90,9 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
     final effectiveStart = start + resumeOffset;
     if (!mounted) return;
     if (effectiveStart >= end) {
-      setState(() => _error = 'Selected file already covers the requested range');
+      setState(
+        () => _error = AppLocalizations.of(context).toolsRangeAlreadySaved,
+      );
       return;
     }
 
@@ -113,7 +118,8 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
         _done = resumeOffset + done;
         final now = DateTime.now();
         final last = _lastUiUpdate;
-        if (last == null || now.difference(last) >= const Duration(seconds: 3)) {
+        if (last == null ||
+            now.difference(last) >= const Duration(seconds: 3)) {
           _lastUiUpdate = now;
           setState(() {});
         }
@@ -123,7 +129,7 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
     if (!mounted) return;
     setState(() => _running = false);
     if (newData == null || newData.isEmpty) {
-      setState(() => _error = 'Dump cancelled or failed; no new data read');
+      setState(() => _error = AppLocalizations.of(context).toolsDumpFailed);
       return;
     }
 
@@ -137,9 +143,11 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
     if (!mounted) return;
     final expectedNew = end - effectiveStart;
     if (newData.length < expectedNew) {
-      setState(() => _error =
-          'Dump incomplete; saved ${data.length} bytes. Re-run and select '
-          'this file to resume.');
+      setState(
+        () => _error = AppLocalizations.of(
+          context,
+        ).toolsDumpIncomplete(data.length),
+      );
     }
   }
 
@@ -147,7 +155,11 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
     await XFile.fromData(data).saveTo(path);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Saved ${data.length} bytes')),
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).toolsSavedBytes(data.length),
+          ),
+        ),
       );
     }
   }
@@ -160,6 +172,7 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
       done: _done,
       total: _total,
       startDone: _startDone,
+      localizations: AppLocalizations.of(context),
     );
   }
 
@@ -176,28 +189,28 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final progress = _total == 0 ? 0.0 : _done / _total;
-    final moduleAvailable =
-        ref.watch(machineSessionProvider).module != null;
+    final moduleAvailable = ref.watch(machineSessionProvider).module != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Memory dump')),
+      appBar: AppBar(title: Text(l10n.toolsMemoryDump)),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Source'),
+            Text(l10n.toolsSource),
             const SizedBox(height: 8),
             SegmentedButton<SessionMode>(
               segments: [
-                const ButtonSegment(
+                ButtonSegment(
                   value: SessionMode.sewingMachine,
-                  label: Text('Sewing Machine'),
-                  icon: Icon(Icons.precision_manufacturing),
+                  label: Text(l10n.toolsSewingMachine),
+                  icon: const Icon(Icons.precision_manufacturing),
                 ),
                 ButtonSegment(
                   value: SessionMode.embroideryModule,
-                  label: const Text('Embroidery Module'),
+                  label: Text(l10n.toolsEmbroideryModule),
                   icon: const Icon(Icons.memory),
                   enabled: moduleAvailable,
                 ),
@@ -208,12 +221,12 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
                   : (s) => setState(() => _target = s.first),
             ),
             const SizedBox(height: 16),
-            const Text('Range'),
+            Text(l10n.toolsRange),
             const SizedBox(height: 8),
             SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Entire Memory')),
-                ButtonSegment(value: false, label: Text('Custom Range')),
+              segments: [
+                ButtonSegment(value: true, label: Text(l10n.toolsEntireMemory)),
+                ButtonSegment(value: false, label: Text(l10n.toolsCustomRange)),
               ],
               selected: {_entireMemory},
               onSelectionChanged: _running
@@ -228,10 +241,10 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
                     child: TextField(
                       controller: _start,
                       enabled: !_running,
-                      decoration: const InputDecoration(
-                        labelText: 'Start (hex)',
+                      decoration: InputDecoration(
+                        labelText: l10n.toolsStartHex,
                         prefixText: '0x',
-                        border: OutlineInputBorder(),
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                   ),
@@ -240,10 +253,10 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
                     child: TextField(
                       controller: _end,
                       enabled: !_running,
-                      decoration: const InputDecoration(
-                        labelText: 'End (hex, exclusive)',
+                      decoration: InputDecoration(
+                        labelText: l10n.toolsEndHex,
                         prefixText: '0x',
-                        border: OutlineInputBorder(),
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                   ),
@@ -254,45 +267,47 @@ class _MemoryDumpScreenState extends ConsumerState<MemoryDumpScreen> {
             if (_running) ...[
               LinearProgressIndicator(value: progress),
               const SizedBox(height: 8),
-              Text('${(progress * 100).toStringAsFixed(1)}%  '
-                  '($_done / $_total bytes)'),
+              Text(
+                l10n.toolsDumpProgress(
+                  (progress * 100).toStringAsFixed(1),
+                  _done,
+                  _total,
+                ),
+              ),
               if (_etaText() case final eta?) ...[
                 const SizedBox(height: 4),
-                Text(
-                  eta,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                Text(eta, style: Theme.of(context).textTheme.bodySmall),
               ],
             ],
             if (_error != null)
-              Text(_error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             const SizedBox(height: 16),
             Row(
               children: [
                 FilledButton.icon(
                   icon: const Icon(Icons.download),
-                  label: const Text('Start dump'),
+                  label: Text(l10n.toolsStartDump),
                   onPressed: _running ? null : _run,
                 ),
                 const SizedBox(width: 12),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.stop),
-                  label: const Text('Cancel'),
+                  label: Text(l10n.toolsCancel),
                   onPressed: _running
-                      ? () => ref.read(machineSessionProvider.notifier).cancelDump()
+                      ? () => ref
+                            .read(machineSessionProvider.notifier)
+                            .cancelDump()
                       : null,
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            const Text(
-              'Reading over serial is slow; large ranges can take a long time. '
-              'The full address space is 0x000000–0xFFFFFF. Read errors are '
-              'retried automatically. To resume a failed download, run again '
-              'and pick the same file — it continues from where it left off, '
-              'assuming the file begins at the Start address.',
-              style: TextStyle(color: Colors.grey),
+            Text(
+              l10n.toolsDumpHelp,
+              style: const TextStyle(color: Colors.grey),
             ),
           ],
         ),

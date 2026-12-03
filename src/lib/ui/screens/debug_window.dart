@@ -5,19 +5,25 @@ import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../services/debug_window_channel.dart';
 import '../../services/hex_format.dart';
 import '../../services/protocol_decoder.dart';
+import '../../state/preferences.dart';
 
 /// Root widget for the detached "Live debug" OS window.
-class DebugWindowApp extends StatelessWidget {
+class DebugWindowApp extends ConsumerWidget {
   const DebugWindowApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return MaterialApp(
-      title: 'Live debug',
+      onGenerateTitle: (context) => AppLocalizations.of(context).toolsLiveDebug,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: ref.watch(preferredLocaleProvider),
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
@@ -93,9 +99,7 @@ class _DebugWindowViewState extends State<_DebugWindowView> {
     if (!mounted) return;
     setState(() {
       _events.add(entry);
-      _decoder.setMode(
-        entry.relay ? ProtocolMode.relay : ProtocolMode.serial,
-      );
+      _decoder.setMode(entry.relay ? ProtocolMode.relay : ProtocolMode.serial);
       _decoder.addEntry(entry.sent, entry.data, entry.time);
     });
     _scrollToEndLater();
@@ -150,8 +154,11 @@ class _DebugWindowViewState extends State<_DebugWindowView> {
     final name = 'embroidery-debug-log-${_fileTimestamp()}.txt';
     final location = await getSaveLocation(
       suggestedName: name,
-      acceptedTypeGroups: const [
-        XTypeGroup(label: 'Text', extensions: ['txt']),
+      acceptedTypeGroups: [
+        XTypeGroup(
+          label: AppLocalizations.of(context).toolsTextFile,
+          extensions: const ['txt'],
+        ),
       ],
     );
     if (location == null) return;
@@ -162,55 +169,58 @@ class _DebugWindowViewState extends State<_DebugWindowView> {
       mimeType: 'text/plain',
     ).saveTo(location.path);
     if (mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Debug log saved')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context).toolsDebugLogSaved),
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Live debug'),
-          bottom: const TabBar(
+          title: Text(l10n.toolsLiveDebug),
+          bottom: TabBar(
             tabs: [
-              Tab(text: 'Raw data'),
-              Tab(text: 'Commands'),
+              Tab(text: l10n.toolsRawData),
+              Tab(text: l10n.toolsCommands),
             ],
           ),
           actions: [
             IconButton(
-              tooltip: _autoScroll ? 'Auto-scroll on' : 'Auto-scroll off',
+              tooltip: _autoScroll
+                  ? l10n.toolsAutoScrollOn
+                  : l10n.toolsAutoScrollOff,
               icon: Icon(
                 _autoScroll ? Icons.vertical_align_bottom : Icons.pause,
               ),
               onPressed: () => setState(() => _autoScroll = !_autoScroll),
             ),
             IconButton(
-              tooltip: 'Save As...',
+              tooltip: l10n.toolsSaveAs,
               icon: const Icon(Icons.save_alt),
               onPressed: _events.isEmpty ? null : _saveLog,
             ),
             IconButton(
-              tooltip: 'Clear',
+              tooltip: l10n.toolsClear,
               icon: const Icon(Icons.delete_sweep),
               onPressed: _clear,
             ),
           ],
         ),
-        body: TabBarView(
-          children: [_buildRawTab(), _buildCommandsTab()],
-        ),
+        body: TabBarView(children: [_buildRawTab(), _buildCommandsTab()]),
       ),
     );
   }
 
   Widget _buildRawTab() {
     if (_events.isEmpty) {
-      return const Center(child: Text('No traffic yet'));
+      return Center(child: Text(AppLocalizations.of(context).toolsNoTraffic));
     }
     return Scrollbar(
       controller: _rawScroll,
@@ -232,15 +242,15 @@ class _DebugWindowViewState extends State<_DebugWindowView> {
   Widget _buildCommandsTab() {
     final commands = _decoder.commands;
     if (commands.isEmpty) {
-      return const Center(child: Text('No commands yet'));
+      return Center(child: Text(AppLocalizations.of(context).toolsNoCommands));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _CommandRow(
-          time: 'Time',
-          command: 'Command',
-          arguments: 'Arguments',
+        _CommandRow(
+          time: AppLocalizations.of(context).toolsTime,
+          command: AppLocalizations.of(context).toolsCommand,
+          arguments: AppLocalizations.of(context).toolsArguments,
           isHeader: true,
         ),
         const Divider(height: 1),

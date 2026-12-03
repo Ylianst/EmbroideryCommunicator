@@ -1,4 +1,4 @@
-﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,7 +21,13 @@ Future<void> main(List<String> args) async {
   // Sub-windows (e.g. the detached "Live debug" view) re-enter this same
   // entrypoint in their own engine with the `multi_window` argument list.
   if (args.isNotEmpty && args.first == 'multi_window') {
-    runApp(const DebugWindowApp());
+    final prefs = await SharedPreferences.getInstance();
+    runApp(
+      ProviderScope(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+        child: const DebugWindowApp(),
+      ),
+    );
     return;
   }
 
@@ -50,4 +56,3 @@ Future<void> main(List<String> args) async {
     ),
   );
 }
-

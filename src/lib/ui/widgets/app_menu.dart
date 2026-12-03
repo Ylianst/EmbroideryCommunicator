@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../l10n/app_localizations.dart';
+
 /// Whether the app is running on macOS (where native menus are used).
 final bool isMacOSPlatform =
     !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
@@ -80,7 +82,10 @@ class AppMenuBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isMacOSPlatform) {
-      return PlatformMenuBar(menus: _buildPlatformMenus(), child: child);
+      return PlatformMenuBar(
+        menus: _buildPlatformMenus(AppLocalizations.of(context)),
+        child: child,
+      );
     }
     return Column(
       children: [
@@ -101,7 +106,7 @@ class AppMenuBar extends StatelessWidget {
   // Native macOS platform menus
   // ==========================================================================
 
-  List<PlatformMenuItem> _buildPlatformMenus() {
+  List<PlatformMenuItem> _buildPlatformMenus(AppLocalizations l10n) {
     return [
       // Standard macOS application menu.
       PlatformMenu(
@@ -109,30 +114,36 @@ class AppMenuBar extends StatelessWidget {
         menus: [
           PlatformMenuItemGroup(
             members: [
-              PlatformMenuItem(label: 'About $appName', onSelected: onAbout),
-            ],
-          ),
-          const PlatformMenuItemGroup(
-            members: [
               PlatformMenuItem(
-                label: 'Hide',
-                shortcut: SingleActivator(LogicalKeyboardKey.keyH, meta: true),
+                label: l10n.dialogsAboutApp(appName),
+                onSelected: onAbout,
               ),
-              PlatformMenuItem(
-                label: 'Hide Others',
-                shortcut: SingleActivator(
-                  LogicalKeyboardKey.keyH,
-                  meta: true,
-                  alt: true,
-                ),
-              ),
-              PlatformMenuItem(label: 'Show All'),
             ],
           ),
           PlatformMenuItemGroup(
             members: [
               PlatformMenuItem(
-                label: 'Quit $appName',
+                label: l10n.dialogsHide,
+                shortcut: const SingleActivator(
+                  LogicalKeyboardKey.keyH,
+                  meta: true,
+                ),
+              ),
+              PlatformMenuItem(
+                label: l10n.dialogsHideOthers,
+                shortcut: const SingleActivator(
+                  LogicalKeyboardKey.keyH,
+                  meta: true,
+                  alt: true,
+                ),
+              ),
+              PlatformMenuItem(label: l10n.dialogsShowAll),
+            ],
+          ),
+          PlatformMenuItemGroup(
+            members: [
+              PlatformMenuItem(
+                label: l10n.dialogsQuitApp(appName),
                 shortcut: const SingleActivator(
                   LogicalKeyboardKey.keyQ,
                   meta: true,

@@ -18,18 +18,19 @@ import 'support/fake_relay.dart';
 import 'support/firmware_fixture.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('baud preference persists across app sessions', () async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final first = ProviderContainer(overrides: [
-      sharedPreferencesProvider.overrideWithValue(prefs),
-    ]);
+    final first = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
     expect(first.read(preferredBaudRateProvider), 115200);
     await first.read(preferredBaudRateProvider.notifier).select(0);
     first.dispose();
-    final second = ProviderContainer(overrides: [
-      sharedPreferencesProvider.overrideWithValue(prefs),
-    ]);
+    final second = ProviderContainer(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    );
     addTearDown(second.dispose);
     expect(second.read(preferredBaudRateProvider), 0);
   });
@@ -39,12 +40,15 @@ void main() {
     fake.memory[0x57FF81] = 0xA5;
     fake.memory[0x024080] = 0; // zero files
 
-    final container = ProviderContainer(overrides: [
-      transportFactoryProvider
-          .overrideWithValue((port, {int baudRate = 19200}) => fake),
-      protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
-      controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
-    ]);
+    final container = ProviderContainer(
+      overrides: [
+        transportFactoryProvider.overrideWithValue(
+          (port, {int baudRate = 19200}) => fake,
+        ),
+        protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+        controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+      ],
+    );
     addTearDown(container.dispose);
 
     await container.read(machineSessionProvider.notifier).connect('COM-TEST');
@@ -65,9 +69,9 @@ void main() {
     for (final baud in [0, 19200, 57600, 115200]) {
       SharedPreferences.setMockInitialValues({'baud_rate': baud});
       final prefs = await SharedPreferences.getInstance();
-      final container = ProviderContainer(overrides: [
-        sharedPreferencesProvider.overrideWithValue(prefs),
-      ]);
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
       expect(container.read(preferredBaudRateProvider), baud);
       container.dispose();
     }
@@ -137,50 +141,61 @@ void main() {
       expect(refused.baudRate, 19200);
       expect(fake.isOpen, isTrue);
       expect(fake.baudRate, 19200);
-  });
+    },
+  );
 
-  test('a saved rate the machine refuses still leaves a usable connection',
-      () async {
-    final fake = FakeMachine()..baudChangeConfirmed = false;
-    fake.memory[0x57FF80] = 0xB4;
-    fake.memory[0x57FF81] = 0xA5;
-    fake.memory[0x024080] = 0;
-    SharedPreferences.setMockInitialValues({'flutter.baud_rate': 115200});
-    final prefs = await SharedPreferences.getInstance();
+  test(
+    'a saved rate the machine refuses still leaves a usable connection',
+    () async {
+      final fake = FakeMachine()..baudChangeConfirmed = false;
+      fake.memory[0x57FF80] = 0xB4;
+      fake.memory[0x57FF81] = 0xA5;
+      fake.memory[0x024080] = 0;
+      SharedPreferences.setMockInitialValues({'flutter.baud_rate': 115200});
+      final prefs = await SharedPreferences.getInstance();
 
-    final container = ProviderContainer(overrides: [
-      transportFactoryProvider
-          .overrideWithValue((port, {int baudRate = 19200}) => fake),
-      protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
-      controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
-      sharedPreferencesProvider.overrideWithValue(prefs),
-    ]);
-    addTearDown(container.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          transportFactoryProvider.overrideWithValue(
+            (port, {int baudRate = 19200}) => fake,
+          ),
+          protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+          controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+        ],
+      );
+      addTearDown(container.dispose);
 
-    await container.read(machineSessionProvider.notifier).connect('COM-TEST');
+      await container.read(machineSessionProvider.notifier).connect('COM-TEST');
 
-    final state = container.read(machineSessionProvider);
-    expect(state.isConnected, isTrue, reason: state.message);
-    expect(state.baudRate, 19200);
-    expect(state.busy, isFalse);
-    expect(fake.isOpen, isTrue);
-    // The link still carries commands after the refused change.
-    final jAt = fake.commandLog.indexWhere((c) => c.startsWith('J'));
-    expect(jAt, greaterThanOrEqualTo(0));
-    expect(fake.commandLog.skip(jAt + 1).where((c) => c.startsWith('R')),
-        isNotEmpty);
-  });
+      final state = container.read(machineSessionProvider);
+      expect(state.isConnected, isTrue, reason: state.message);
+      expect(state.baudRate, 19200);
+      expect(state.busy, isFalse);
+      expect(fake.isOpen, isTrue);
+      // The link still carries commands after the refused change.
+      final jAt = fake.commandLog.indexWhere((c) => c.startsWith('J'));
+      expect(jAt, greaterThanOrEqualTo(0));
+      expect(
+        fake.commandLog.skip(jAt + 1).where((c) => c.startsWith('R')),
+        isNotEmpty,
+      );
+    },
+  );
 
   test('connect fails cleanly when no machine answers', () async {
     // A fake that never echoes, so protocol reset fails fast.
     final silent = _SilentTransport();
 
-    final container = ProviderContainer(overrides: [
-      transportFactoryProvider
-          .overrideWithValue((port, {int baudRate = 19200}) => silent),
-      protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
-      controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
-    ]);
+    final container = ProviderContainer(
+      overrides: [
+        transportFactoryProvider.overrideWithValue(
+          (port, {int baudRate = 19200}) => silent,
+        ),
+        protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+        controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+      ],
+    );
     addTearDown(container.dispose);
 
     await container.read(machineSessionProvider.notifier).connect('COM-TEST');
@@ -190,138 +205,163 @@ void main() {
     expect(state.isError, isTrue);
   });
 
-  test('firmware download cancellation releases busy state without disconnecting', () async {
-    final fake = FakeMachine();
-    final image = FirmwareImage.decode(firmwareFixture());
-    for (var i = 0; i < image.banks.single.payload.length; i++) {
-      fake.memory[0x200000 + i] = image.banks.single.payload[i];
-    }
-    fake.memory[0x57FF80] = 0xB4;
-    fake.memory[0x57FF81] = 0xA5;
-    final container = ProviderContainer(overrides: [
-      transportFactoryProvider.overrideWithValue((port, {int baudRate = 19200}) => fake),
-      protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
-      controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
-    ]);
-    addTearDown(container.dispose);
-    final notifier = container.read(machineSessionProvider.notifier);
-    await notifier.connect('COM-TEST');
-    container.read(trafficLogProvider).recordEvents = true;
-    final result = await notifier.runFirmware(
-      target: SessionMode.sewingMachine,
-      operation: FirmwareOperation.download,
-      progress: (done, _, _) {
-        expect(container.read(machineSessionProvider).busy, isTrue);
-        expect(container.read(trafficLogProvider).recordEvents, isFalse);
-        if (done >= 256) notifier.cancelFirmware();
-      },
-    );
-    expect(result.success, isFalse);
-    expect(result.binaryData, isNull);
-    expect(result.errorMessage, contains('cancelled'));
-    expect(container.read(machineSessionProvider).busy, isFalse);
-    expect(container.read(machineSessionProvider).isConnected, isTrue);
-    expect(container.read(trafficLogProvider).recordEvents, isTrue);
-    expect(fake.isOpen, isTrue);
-    expect(fake.commandLog, isNot(contains('H')));
-  });
-  for (final pageStatus in ['OE', 'VE']) {
-    test('firmware upload $pageStatus releases halted connection and requires restart', () async {
+  test(
+    'firmware download cancellation releases busy state without disconnecting',
+    () async {
       final fake = FakeMachine();
       final image = FirmwareImage.decode(firmwareFixture());
-      final padded = image.banks.single.paddedData();
-      for (var i = 0; i < padded.length; i++) {
-        fake.memory[0x200000 + i] = padded[i];
+      for (var i = 0; i < image.banks.single.payload.length; i++) {
+        fake.memory[0x200000 + i] = image.banks.single.payload[i];
       }
       fake.memory[0x57FF80] = 0xB4;
       fake.memory[0x57FF81] = 0xA5;
-      final container = ProviderContainer(overrides: [
-        transportFactoryProvider.overrideWithValue((port, {int baudRate = 19200}) => fake),
-        protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
-        controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
-      ]);
+      final container = ProviderContainer(
+        overrides: [
+          transportFactoryProvider.overrideWithValue(
+            (port, {int baudRate = 19200}) => fake,
+          ),
+          protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+          controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+        ],
+      );
       addTearDown(container.dispose);
       final notifier = container.read(machineSessionProvider.notifier);
       await notifier.connect('COM-TEST');
-      fake.bankPageStatus = pageStatus;
       container.read(trafficLogProvider).recordEvents = true;
       final result = await notifier.runFirmware(
-        image: image, target: image.target, operation: FirmwareOperation.upload,
-        progress: (_, _, _) {
+        target: SessionMode.sewingMachine,
+        operation: FirmwareOperation.download,
+        progress: (done, _, _) {
           expect(container.read(machineSessionProvider).busy, isTrue);
           expect(container.read(trafficLogProvider).recordEvents, isFalse);
+          if (done >= 256) notifier.cancelFirmware();
         },
       );
-      expect(result.success, pageStatus == 'OE');
-      expect(result.errorMessage ?? result.response, contains('Power-cycle'));
-      expect(container.read(machineSessionProvider).isConnected, isFalse);
+      expect(result.success, isFalse);
+      expect(result.binaryData, isNull);
+      expect(result.errorMessage, contains('cancelled'));
       expect(container.read(machineSessionProvider).busy, isFalse);
-      expect(fake.isOpen, isFalse);
+      expect(container.read(machineSessionProvider).isConnected, isTrue);
       expect(container.read(trafficLogProvider).recordEvents, isTrue);
-    });
+      expect(fake.isOpen, isTrue);
+      expect(fake.commandLog, isNot(contains('H')));
+    },
+  );
+  for (final pageStatus in ['OE', 'VE']) {
+    test(
+      'firmware upload $pageStatus releases halted connection and requires restart',
+      () async {
+        final fake = FakeMachine();
+        final image = FirmwareImage.decode(firmwareFixture());
+        final padded = image.banks.single.paddedData();
+        for (var i = 0; i < padded.length; i++) {
+          fake.memory[0x200000 + i] = padded[i];
+        }
+        fake.memory[0x57FF80] = 0xB4;
+        fake.memory[0x57FF81] = 0xA5;
+        final container = ProviderContainer(
+          overrides: [
+            transportFactoryProvider.overrideWithValue(
+              (port, {int baudRate = 19200}) => fake,
+            ),
+            protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+            controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+          ],
+        );
+        addTearDown(container.dispose);
+        final notifier = container.read(machineSessionProvider.notifier);
+        await notifier.connect('COM-TEST');
+        fake.bankPageStatus = pageStatus;
+        container.read(trafficLogProvider).recordEvents = true;
+        final result = await notifier.runFirmware(
+          image: image,
+          target: image.target,
+          operation: FirmwareOperation.upload,
+          progress: (_, _, _) {
+            expect(container.read(machineSessionProvider).busy, isTrue);
+            expect(container.read(trafficLogProvider).recordEvents, isFalse);
+          },
+        );
+        expect(result.success, pageStatus == 'OE');
+        expect(result.errorMessage ?? result.response, contains('Power-cycle'));
+        expect(container.read(machineSessionProvider).isConnected, isFalse);
+        expect(container.read(machineSessionProvider).busy, isFalse);
+        expect(fake.isOpen, isFalse);
+        expect(container.read(trafficLogProvider).recordEvents, isTrue);
+      },
+    );
   }
   for (final error in [null, 'PB expected O, got V']) {
-    test('remote firmware upload ${error ?? "success"} disconnects and requires restart', () async {
-      final relay = FakeRelay();
-      await relay.connect();
-      final image = FirmwareImage.decode(firmwareFixture());
-      final padded = image.banks.single.paddedData();
-      for (var i = 0; i < padded.length; i++) {
-        relay.memory[0x200000 + i] = padded[i];
-      }
-      relay.memory[0x57FF80] = 0xB4;
-      relay.memory[0x57FF81] = 0xA5;
-      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-      final sockets = <Socket>[];
-      final subscriptions = <StreamSubscription<Uint8List>>[];
-      final closed = Completer<void>();
-      final listener = server.listen((socket) {
-        sockets.add(socket);
-        subscriptions.add(relay.incoming.listen(socket.add));
-        subscriptions.add(socket.listen(
-          (data) => unawaited(relay.send(data)),
-          onDone: () {
-            unawaited(relay.close());
-            if (!closed.isCompleted) closed.complete();
-          },
-        ));
-      });
-      addTearDown(() async {
-        for (final subscription in subscriptions) {
-          await subscription.cancel();
+    test(
+      'remote firmware upload ${error ?? "success"} disconnects and requires restart',
+      () async {
+        final relay = FakeRelay();
+        await relay.connect();
+        final image = FirmwareImage.decode(firmwareFixture());
+        final padded = image.banks.single.paddedData();
+        for (var i = 0; i < padded.length; i++) {
+          relay.memory[0x200000 + i] = padded[i];
         }
-        for (final socket in sockets) {
-          socket.destroy();
-        }
-        await listener.cancel();
-        await server.close();
-        await relay.close();
-      });
-      final container = ProviderContainer(overrides: [
-        controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
-      ]);
-      addTearDown(container.dispose);
-      final notifier = container.read(machineSessionProvider.notifier);
-      await notifier.connectNetwork('127.0.0.1', server.port);
-      expect(container.read(machineSessionProvider).isConnected, isTrue);
+        relay.memory[0x57FF80] = 0xB4;
+        relay.memory[0x57FF81] = 0xA5;
+        final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        final sockets = <Socket>[];
+        final subscriptions = <StreamSubscription<Uint8List>>[];
+        final closed = Completer<void>();
+        final listener = server.listen((socket) {
+          sockets.add(socket);
+          subscriptions.add(relay.incoming.listen(socket.add));
+          subscriptions.add(
+            socket.listen(
+              (data) => unawaited(relay.send(data)),
+              onDone: () {
+                unawaited(relay.close());
+                if (!closed.isCompleted) closed.complete();
+              },
+            ),
+          );
+        });
+        addTearDown(() async {
+          for (final subscription in subscriptions) {
+            await subscription.cancel();
+          }
+          for (final socket in sockets) {
+            socket.destroy();
+          }
+          await listener.cancel();
+          await server.close();
+          await relay.close();
+        });
+        final container = ProviderContainer(
+          overrides: [
+            controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+          ],
+        );
+        addTearDown(container.dispose);
+        final notifier = container.read(machineSessionProvider.notifier);
+        await notifier.connectNetwork('127.0.0.1', server.port);
+        expect(container.read(machineSessionProvider).isConnected, isTrue);
         expect(container.read(machineSessionProvider).baudRate, 115200);
         expect(relay.requestLog, containsAllInOrder(['GCFG', 'BAUD']));
         expect((await notifier.selectBaudRate(115200)).success, isTrue);
         expect(container.read(machineSessionProvider).baudRate, 115200);
         expect(relay.baudRate, 115200);
-      relay.bankError = error;
-      final result = await notifier.runFirmware(
-        image: image, target: image.target, operation: FirmwareOperation.upload,
-      );
-      expect(result.success, error == null, reason: result.errorMessage);
-      expect(result.errorMessage ?? result.response, contains('Power-cycle'));
-      expect(container.read(machineSessionProvider).isConnected, isFalse);
-      expect(container.read(machineSessionProvider).busy, isFalse);
-      await closed.future.timeout(const Duration(seconds: 2));
-      expect(relay.isConnected, isFalse);
-      expect(relay.requestLog, containsAllInOrder(['GCFG', 'FWRD', 'PBAN']));
-      expect(relay.requestLog.last, 'PBAN');
-    });
+        relay.bankError = error;
+        final result = await notifier.runFirmware(
+          image: image,
+          target: image.target,
+          operation: FirmwareOperation.upload,
+        );
+        expect(result.success, error == null, reason: result.errorMessage);
+        expect(result.errorMessage ?? result.response, contains('Power-cycle'));
+        expect(container.read(machineSessionProvider).isConnected, isFalse);
+        expect(container.read(machineSessionProvider).busy, isFalse);
+        await closed.future.timeout(const Duration(seconds: 2));
+        expect(relay.isConnected, isFalse);
+        expect(relay.requestLog, containsAllInOrder(['GCFG', 'FWRD', 'PBAN']));
+        expect(relay.requestLog.last, 'PBAN');
+      },
+    );
   }
 }
 

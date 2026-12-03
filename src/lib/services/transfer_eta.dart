@@ -1,9 +1,13 @@
+import '../l10n/app_localizations.dart';
+import '../l10n/app_localizations_en.dart';
+
 String? transferEtaText({
   required DateTime? startedAt,
   required int done,
   required int total,
   int startDone = 0,
   DateTime? now,
+  AppLocalizations? localizations,
 }) {
   if (startedAt == null) return null;
   final progressed = done - startDone;
@@ -19,11 +23,12 @@ String? transferEtaText({
   final h = duration.inHours;
   final m = duration.inMinutes % 60;
   final s = duration.inSeconds % 60;
+  final l10n = localizations ?? AppLocalizationsEn();
   final remainingText = h > 0
-      ? '${h}h ${m}m'
+      ? l10n.dialogsEtaHoursMinutes(h, m)
       : m > 0
-      ? '${m}m ${s}s'
-      : '${s}s';
+      ? l10n.dialogsEtaMinutesSeconds(m, s)
+      : l10n.dialogsEtaSeconds(s);
   String two(int n) => n.toString().padLeft(2, '0');
   final clock =
       '${two(finish.hour)}:${two(finish.minute)}:${two(finish.second)}';
@@ -34,5 +39,5 @@ String? transferEtaText({
   final finishText = sameDay
       ? clock
       : '${finish.year}-${two(finish.month)}-${two(finish.day)} $clock';
-  return 'About $remainingText remaining \u00b7 done around $finishText';
+  return l10n.dialogsTransferEta(remainingText, finishText);
 }

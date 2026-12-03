@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../domain/models/enums.dart';
 import '../domain/models/firmware_image.dart';
 import '../domain/models/firmware_package.dart';
+import '../l10n/app_localizations.dart';
 import '../protocol/firmware_transfer.dart';
 import '../services/transfer_eta.dart';
 import '../state/session.dart';
@@ -29,6 +30,22 @@ final firmwareSaveLocationProvider =
       (ref) =>
           (suggestedName) => getSaveLocation(suggestedName: suggestedName),
     );
+
+String _localizedModelLabel(
+  FirmwareCandidate candidate,
+  AppLocalizations l10n,
+) => candidate.image.target == SessionMode.embroideryModule
+    ? l10n.dialogsEmbroideryModule
+    : candidate.models.isEmpty
+    ? l10n.dialogsModelNotSpecified
+    : candidate.modelLabel;
+
+String _localizedCandidateLabel(
+  FirmwareCandidate candidate,
+  AppLocalizations l10n,
+) =>
+    '${_localizedModelLabel(candidate, l10n)} - ${candidate.image.version}'
+    '${candidate.language == null ? "" : " - ${candidate.language}"} (${candidate.filename})';
 
 Future<void> showFirmwareDialog(BuildContext context) => showDialog<void>(
   context: context,
@@ -69,6 +86,7 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
   }
 
   Future<void> _chooseFile() async {
+    final l10n = AppLocalizations.of(context);
     setState(() => _choosing = true);
     try {
       final file = await ref.read(firmwareFilePickerProvider)();
@@ -98,7 +116,7 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
           _selectedCandidate = null;
           _result = null;
           _total = 0;
-          _error = 'Could not load firmware: $error';
+          _error = l10n.dialogsFirmwareLoadFailed(error.toString());
         });
       }
     } finally {
@@ -107,6 +125,7 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
   }
 
   Future<void> _run() async {
+    final l10n = AppLocalizations.of(context);
     final download = _operation == FirmwareOperation.download;
     final image = _image;
     final candidates = _operation == FirmwareOperation.verify
@@ -140,7 +159,9 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
         if (location == null || !mounted) return;
       } catch (error) {
         if (mounted) {
-          setState(() => _error = 'Could not select output file: $error');
+          setState(
+            () => _error = l10n.dialogsOutputFileFailed(error.toString()),
+          );
         }
         return;
       } finally {
@@ -153,28 +174,20 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
         context: context,
         barrierDismissible: false,
         builder: (context) => AlertDialog(
-          title: const Text('Upload firmware?'),
+          title: Text(l10n.dialogsUploadFirmwareTitle),
           content: Text(
-            'Upload ${_selectedCandidate?.label ?? "$_filename (${uploadImage.version}${uploadImage.language == null ? "" : ", ${uploadImage.language}"})"} '
-            'to the ${_target == SessionMode.sewingMachine ? "sewing machine" : "embroidery module"}?\n\n'
-            'Confirm that this is the correct image for your model and language. '
-            'Model compatibility cannot be checked automatically.\n\n'
-            '${uploadImage.isSnapshot ? "WARNING: This is a full candidate-bank snapshot, not an original vendor update. "
-                      "It includes erased banks and captured writable/session state, which will also be programmed. "
-                      "Its bank selection and compatibility are not proven. Use only for the same source machine "
-                      "after further validation.\n\n" : ""}'
-            'An interrupted or incorrect update can leave the target unable to start. '
-            'Do not turn off or unplug the machine during programming. '
-            'Afterward, power-cycle the sewing machine and reconnect.',
+            '${l10n.dialogsUploadFirmwareConfirm(_selectedCandidate == null ? "$_filename (${uploadImage.version}${uploadImage.language == null ? "" : ", ${uploadImage.language}"})" : _localizedCandidateLabel(_selectedCandidate!, l10n), _target == SessionMode.sewingMachine ? l10n.dialogsSewingMachine : l10n.dialogsEmbroideryModule)}\n\n'
+            '${uploadImage.isSnapshot ? "${l10n.dialogsSnapshotUploadWarning}\n\n" : ""}'
+            '${l10n.dialogsFirmwarePowerWarning}',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(l10n.dialogsCancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Upload'),
+              child: Text(l10n.dialogsUpload),
             ),
           ],
         ),
@@ -188,7 +201,7 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
       _result = null;
       _done = 0;
       _total = 0;
-      _detail = 'Selecting target';
+      _detail = l10n.dialogsSelectingTarget;
       _startedAt = null;
       _lastUpdate = null;
     });
@@ -206,6 +219,7 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
             progress: (done, total, detail) {
               _done = done;
               _total = total;
+              if (!mounted) return;
               _detail = detail;
               final now = DateTime.now();
               _startedAt ??= now;
@@ -223,21 +237,24 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
       if (result.success && download) {
         final data = result.binaryData;
         if (data == null || data.isEmpty || location == null) {
-          throw StateError('Firmware download returned no complete image');
+          throw StateError(l10n.dialogsIncompleteFirmwareDownload);
         }
-        _detail = 'Saving .BE snapshot';
+        _detail = l10n.dialogsSavingSnapshot;
         setState(() {});
         await XFile.fromData(data).saveTo(location.path);
         if (!mounted) return;
-        saved =
-            'Saved firmware snapshot (${data.length} bytes) to ${location.path}';
+        saved = l10n.dialogsSavedSnapshot(data.length, location.path);
       }
       setState(() {
-        _error = result.errorMessage;
+        _error = result.errorMessage == null
+            ? null
+            : l10n.dialogsFirmwareError(result.errorMessage!);
         _result = result.success ? saved ?? result.response : null;
       });
     } catch (error) {
-      if (mounted) setState(() => _error = 'Firmware operation failed: $error');
+      if (mounted) {
+        setState(() => _error = l10n.dialogsFirmwareError(error.toString()));
+      }
     } finally {
       _timer?.cancel();
       if (mounted) {
@@ -251,6 +268,7 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final session = ref.watch(machineSessionProvider);
     final enabled = !_running && !_choosing;
     final download = _operation == FirmwareOperation.download;
@@ -275,17 +293,22 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
         (_operation != FirmwareOperation.upload || uploadAvailable);
     final progress = _total == 0 ? null : _done / _total;
     final eta = _running
-        ? transferEtaText(startedAt: _startedAt, done: _done, total: _total)
+        ? transferEtaText(
+            startedAt: _startedAt,
+            done: _done,
+            total: _total,
+            localizations: l10n,
+          )
         : null;
     final bankRanges = _target == SessionMode.sewingMachine
-        ? '20-3F and 50-5F (48 banks)'
-        : '20-27 (8 banks)';
+        ? l10n.dialogsSewingBankRanges
+        : l10n.dialogsModuleBankRanges;
     // Only a transfer in progress holds the dialog shut. A file picker that
     // never appears must not be able to take the dialog with it.
     return PopScope(
       canPop: !_running,
       child: AlertDialog(
-        title: const Text('Firmware'),
+        title: Text(l10n.dialogsFirmware),
         content: SizedBox(
           width: 560,
           child: SingleChildScrollView(
@@ -293,17 +316,17 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('Target'),
+                Text(l10n.dialogsTarget),
                 const SizedBox(height: 8),
                 SegmentedButton<SessionMode>(
                   segments: [
-                    const ButtonSegment(
+                    ButtonSegment(
                       value: SessionMode.sewingMachine,
-                      label: Text('Sewing Machine'),
+                      label: Text(l10n.dialogsSewingMachine),
                     ),
                     ButtonSegment(
                       value: SessionMode.embroideryModule,
-                      label: const Text('Embroidery Module'),
+                      label: Text(l10n.dialogsEmbroideryModule),
                       enabled: session.module != null,
                     ),
                   ],
@@ -322,22 +345,22 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
                       : null,
                 ),
                 const SizedBox(height: 16),
-                const Text('Operation'),
+                Text(l10n.dialogsOperation),
                 const SizedBox(height: 8),
                 SegmentedButton<FirmwareOperation>(
                   segments: [
-                    const ButtonSegment(
+                    ButtonSegment(
                       value: FirmwareOperation.verify,
-                      label: Text('Verify'),
+                      label: Text(l10n.dialogsVerify),
                     ),
                     ButtonSegment(
                       value: FirmwareOperation.upload,
-                      label: const Text('Upload'),
+                      label: Text(l10n.dialogsUpload),
                       enabled: uploadAvailable,
                     ),
-                    const ButtonSegment(
+                    ButtonSegment(
                       value: FirmwareOperation.download,
-                      label: Text('Download'),
+                      label: Text(l10n.dialogsDownload),
                     ),
                   ],
                   selected: {_operation},
@@ -351,9 +374,9 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
                       : null,
                 ),
                 if (!uploadAvailable)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text('Connect to a machine to upload firmware.'),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(l10n.dialogsConnectFirmware),
                   ),
                 const SizedBox(height: 16),
                 if (!download)
@@ -361,7 +384,9 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
                     onPressed: enabled ? _chooseFile : null,
                     icon: const Icon(Icons.folder_open),
                     label: Text(
-                      _choosing ? 'Loading...' : 'Select .BE or .zip file',
+                      _choosing
+                          ? l10n.dialogsLoading
+                          : l10n.dialogsSelectFirmwareFile,
                     ),
                   ),
                 if (!download && _filename != null) Text(_filename!),
@@ -369,8 +394,8 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
                   const SizedBox(height: 8),
                   Text(
                     matching
-                        ? 'Verify will automatically match all ${candidates.length} firmware images for this target.'
-                        : 'Select the firmware to upload (${candidates.length} available).',
+                        ? l10n.dialogsVerifyCandidates(candidates.length)
+                        : l10n.dialogsSelectCandidate(candidates.length),
                   ),
                   const SizedBox(height: 8),
                   SizedBox(
@@ -386,9 +411,9 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
                             leading: Icon(
                               selected ? Icons.check_circle : Icons.memory,
                             ),
-                            title: Text(candidate.modelLabel),
+                            title: Text(_localizedModelLabel(candidate, l10n)),
                             subtitle: Text(
-                              '${candidate.image.version} - ${candidate.language ?? "Language independent"}\n'
+                              '${candidate.image.version} - ${candidate.language ?? l10n.dialogsLanguageIndependent}\n'
                               '${candidate.filename.split("/").last}',
                             ),
                             onTap:
@@ -411,23 +436,18 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
                 if (!download && !matching && image != null)
                   Text(
                     '${image.version}${image.language == null ? "" : " / ${image.language}"}\n'
-                    '${image.banks.length} banks, ${image.payloadBytes} image bytes, '
-                    '${image.transferBytes} programming bytes',
+                    '${l10n.dialogsFirmwareImageStats(image.banks.length, image.payloadBytes, image.transferBytes)}',
                   ),
                 if (!download && image?.isSnapshot == true)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 8),
-                    child: Text(
-                      'WARNING: Full candidate-bank snapshot, not an original vendor update. '
-                      'Contains erased banks and captured writable/session state. '
-                      'Model compatibility and restoration behavior are unverified.',
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(l10n.dialogsSnapshotWarning),
                   ),
                 if (!matches)
                   Text(
                     candidates != null && candidates.isEmpty
-                        ? 'The ZIP contains no firmware for this target.'
-                        : 'The image is for the other target. Select the matching target or file.',
+                        ? l10n.dialogsNoTargetFirmware
+                        : l10n.dialogsWrongFirmwareTarget,
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -435,14 +455,8 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
                 const SizedBox(height: 12),
                 Text(
                   download
-                      ? 'Downloads candidate banks $bankRanges as full 64 KiB records. '
-                            'Includes erased banks and captured writable/session state; no trimming. '
-                            'This is not an original vendor update or a complete memory backup. '
-                            'Raw N reads are required; a failed or cancelled download saves no .BE image.'
-                      : 'Verify uses the original growing-prefix byte sums, including an FF suffix '
-                            'to the end of every partial bank. It is not a cryptographic check. '
-                            'Upload checks the target flash status on every page; it does not add '
-                            'the separate host checksum pass.',
+                      ? l10n.dialogsFirmwareDownloadDescription(bankRanges)
+                      : l10n.dialogsFirmwareVerifyDescription,
                 ),
                 if (_running || _total > 0) ...[
                   const SizedBox(height: 16),
@@ -451,12 +465,16 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
                   if (_detail != null) Text(_detail!),
                   if (progress != null)
                     Text(
-                      '${(progress * 100).toStringAsFixed(1)}% ($_done / $_total '
-                      '${download
-                          ? "bytes downloaded"
-                          : _operation == FirmwareOperation.upload
-                          ? "bytes programmed"
-                          : "checksum bytes processed"})',
+                      l10n.dialogsFirmwareProgress(
+                        (progress * 100).toStringAsFixed(1),
+                        _done,
+                        _total,
+                        download
+                            ? l10n.dialogsBytesDownloaded
+                            : _operation == FirmwareOperation.upload
+                            ? l10n.dialogsBytesProgrammed
+                            : l10n.dialogsChecksumBytesProcessed,
+                      ),
                     ),
                   if (eta != null)
                     Text(eta, style: Theme.of(context).textTheme.bodySmall),
@@ -496,15 +514,15 @@ class _FirmwareDialogState extends ConsumerState<FirmwareDialog> {
                   },
             child: Text(
               _cancelling
-                  ? 'Cancelling...'
+                  ? l10n.dialogsCancelling
                   : _running
-                  ? 'Cancel'
-                  : 'Close',
+                  ? l10n.dialogsCancel
+                  : l10n.dialogsClose,
             ),
           ),
           FilledButton(
             onPressed: canRun ? _run : null,
-            child: const Text('OK'),
+            child: Text(l10n.dialogsOk),
           ),
         ],
       ),

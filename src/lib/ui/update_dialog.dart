@@ -1,6 +1,7 @@
 import 'package:desktop_updater/desktop_updater.dart';
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../services/update_service.dart';
 
 /// Shows the check-for-updates dialog. Safe to call on any platform; it is a
@@ -49,9 +50,10 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
   Future<void> _checkForUpdates() async {
     if (_controller == null || _checking) return;
+    final l10n = AppLocalizations.of(context);
     setState(() {
       _checking = true;
-      _status = 'Checking for updates\u2026';
+      _status = l10n.dialogsCheckingUpdates;
     });
     try {
       final result = await _controller.checkForUpdates();
@@ -60,24 +62,22 @@ class _UpdateDialogState extends State<UpdateDialog> {
         _checkedOnce = true;
         _status = switch (result) {
           ManualUpdateCheckAvailable(:final descriptor) =>
-            'Version ${descriptor.version} is available.',
+            l10n.dialogsUpdateAvailable(descriptor.version.toString()),
           ManualUpdateCheckFreshInstallRequired(:final descriptor) =>
-            'Version ${descriptor.version} is available. Please download it '
-                'manually from the releases page.',
+            l10n.dialogsUpdateManual(descriptor.version.toString()),
           ManualUpdateCheckBlockedBySupportPolicy(:final descriptor) =>
-            'Version ${descriptor.version} is available but cannot be '
-                'installed automatically on this system.',
+            l10n.dialogsUpdateBlocked(descriptor.version.toString()),
           ManualUpdateCheckUpToDate() =>
-            'You are running the latest version.',
+            l10n.dialogsUpToDate,
           ManualUpdateCheckFailed(:final error) =>
-            'Update check failed: $error',
+            l10n.dialogsUpdateCheckFailed(error.toString()),
         };
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _checkedOnce = true;
-        _status = 'Update check failed: $e';
+        _status = l10n.dialogsUpdateCheckFailed(e.toString());
       });
     } finally {
       if (mounted) setState(() => _checking = false);
@@ -86,14 +86,15 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
   Future<void> _downloadUpdate() async {
     if (_controller == null) return;
-    setState(() => _status = 'Downloading update\u2026');
+    final l10n = AppLocalizations.of(context);
+    setState(() => _status = l10n.dialogsDownloadingUpdate);
     try {
       await _controller.downloadUpdate();
       if (!mounted) return;
-      setState(() => _status = 'Update downloaded. Ready to install.');
+      setState(() => _status = l10n.dialogsUpdateDownloaded);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _status = 'Download failed: $e');
+      setState(() => _status = l10n.dialogsDownloadFailed(e.toString()));
     }
   }
 
@@ -103,12 +104,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
       await _controller.restartApp();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _status = 'Install failed: $e');
+      setState(() => _status = AppLocalizations.of(context).dialogsInstallFailed(e.toString()));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final state = _controller?.state;
     final isDownloading = state is UpdateDownloading;
     final isReadyToInstall = state is UpdateReadyToInstall;
@@ -123,7 +125,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
     final logPath = UpdateService.instance.logPath;
 
     return AlertDialog(
-      title: const Text('Check for Updates'),
+      title: Text(l10n.dialogsCheckUpdates),
       content: SizedBox(
         width: 400,
         child: Column(
@@ -143,7 +145,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                 logPath != null) ...[
               const SizedBox(height: 12),
               SelectableText(
-                'Diagnostics log: $logPath',
+                l10n.dialogsDiagnosticsLog(logPath),
                 style: const TextStyle(fontSize: 11),
               ),
             ],
@@ -154,21 +156,21 @@ class _UpdateDialogState extends State<UpdateDialog> {
         if (canDownload && !isDownloading)
           TextButton(
             onPressed: _downloadUpdate,
-            child: const Text('Download'),
+            child: Text(l10n.dialogsDownload),
           ),
         if (isReadyToInstall)
           TextButton(
             onPressed: _installUpdate,
-            child: const Text('Install & Restart'),
+            child: Text(l10n.dialogsInstallRestart),
           ),
         if (!_checking && _checkedOnce && !canDownload && !isReadyToInstall)
           TextButton(
             onPressed: _checkForUpdates,
-            child: const Text('Check Again'),
+            child: Text(l10n.dialogsCheckAgain),
           ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+          child: Text(l10n.dialogsClose),
         ),
       ],
     );

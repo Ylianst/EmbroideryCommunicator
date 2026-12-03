@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/models/embroidery_file.dart';
+import '../../l10n/app_localizations.dart';
 import 'preview_thumbnail.dart';
 
 enum FileAction { view, download, delete }
 
 /// Menu entries shared by the list-row menu button and the right-click menu.
-List<PopupMenuEntry<FileAction>> fileMenuItems(EmbroideryFile file) => [
-  const PopupMenuItem(value: FileAction.view, child: Text('View')),
-  const PopupMenuItem(value: FileAction.download, child: Text('Download…')),
+List<PopupMenuEntry<FileAction>> fileMenuItems(
+  EmbroideryFile file,
+  AppLocalizations l10n,
+) => [
+  PopupMenuItem(value: FileAction.view, child: Text(l10n.dialogsView)),
+  PopupMenuItem(value: FileAction.download, child: Text(l10n.dialogsDownloadEllipsis)),
   PopupMenuItem(
     value: FileAction.delete,
     enabled: !file.isReadOnly,
-    child: const Text('Delete'),
+    child: Text(l10n.dialogsDelete),
   ),
 ];
 
@@ -31,7 +35,7 @@ Future<void> showFileContextMenu({
       Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 0, 0),
       Offset.zero & overlay.size,
     ),
-    items: fileMenuItems(file),
+    items: fileMenuItems(file, AppLocalizations.of(context)),
   );
   if (action != null) onAction(action);
 }
@@ -50,9 +54,10 @@ class EmbroideryFileTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final tags = <String>[
-      if (file.isReadOnly) 'Read-only',
-      if (file.isMemory) 'Memory',
+      if (file.isReadOnly) l10n.dialogsReadOnly,
+      if (file.isMemory) l10n.dialogsMemory,
     ];
     return GestureDetector(
       onSecondaryTapDown: (details) => showFileContextMenu(
@@ -66,12 +71,12 @@ class EmbroideryFileTile extends StatelessWidget {
         title: Text(file.fileName, overflow: TextOverflow.ellipsis),
         subtitle: Text(
           tags.isEmpty
-              ? 'File ${file.fileId}'
+              ? l10n.dialogsFileId(file.fileId)
               : '#${file.fileId} · ${tags.join(' · ')}',
         ),
         trailing: PopupMenuButton<FileAction>(
           onSelected: onAction,
-          itemBuilder: (context) => fileMenuItems(file),
+          itemBuilder: (context) => fileMenuItems(file, AppLocalizations.of(context)),
         ),
       ),
     );

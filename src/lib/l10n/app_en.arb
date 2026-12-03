@@ -1,0 +1,827 @@
+{
+  "@@locale": "en",
+  "settingsMenu": "Settings…",
+  "settingsTitle": "Settings",
+  "systemLanguage": "System default",
+  "saveLanguageError": "Could not save language preference: {error}",
+  "@saveLanguageError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "displayReadError": "Failed to read display memory",
+  "cancel": "Cancel",
+  "connect": "Connect",
+  "connecting": "Connecting…",
+  "disconnect": "Disconnect",
+  "disconnected": "Disconnected",
+  "connected": "Connected",
+  "notConnected": "Not connected",
+  "loading": "Loading…",
+  "ready": "Ready",
+  "close": "Close",
+  "upload": "Upload",
+  "delete": "Delete",
+  "refresh": "Refresh",
+  "unknown": "Unknown",
+  "sewingMachine": "Sewing Machine",
+  "embroideryModule": "Embroidery Module",
+  "pcCard": "PC Card",
+  "display": "Display",
+  "debug": "Debug",
+  "baudRate": "Baud Rate",
+  "fileMenu": "File",
+  "openExpFile": "Open .EXP File…",
+  "connectNetwork": "Connect over Network…",
+  "exit": "Exit",
+  "viewMenu": "View",
+  "toolsMenu": "Tools",
+  "dontChange": "Don't change",
+  "firmwareMenu": "Firmware…",
+  "memoryDumpMenu": "Memory Dump…",
+  "liveDebugMenu": "Live Debug…",
+  "memoryViewerMenu": "Memory Viewer…",
+  "memoryTraceMenu": "Memory Trace…",
+  "helpMenu": "Help",
+  "checkUpdatesMenu": "Check for Updates…",
+  "aboutMenu": "About…",
+  "connectRelay": "Connect to relay",
+  "host": "Host",
+  "port": "Port",
+  "connectMachine": "Connect to machine",
+  "serialPort": "Serial port",
+  "selectPort": "Select a port",
+  "addSerialDevice": "Add serial device…",
+  "listingPortsError": "Error listing ports: {error}",
+  "@listingPortsError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "general": "General",
+  "embroidery": "Embroidery",
+  "noFiles": "No files",
+  "noPcCardFiles": "No files on the PC card",
+  "cardOnlyModule": "This module firmware ({version}) gives access to the PC card only",
+  "@cardOnlyModule": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "firmwareVersion": "Firmware Version",
+  "language": "Language",
+  "manufacturer": "Manufacturer",
+  "firmwareDate": "Firmware Date",
+  "notAttached": "Not Attached",
+  "connectedWithPcCard": "Connected + PC Card",
+  "inserted": "Inserted",
+  "notInserted": "Not Inserted",
+  "communication": "Communication",
+  "bytesIn": "Bytes In",
+  "bytesOut": "Bytes Out",
+  "framesIn": "Frames In",
+  "framesOut": "Frames Out",
+  "notApplicable": "N/A",
+  "copy": "Copy",
+  "copyAll": "Copy All",
+  "connectHint": "Use Connect to link a machine",
+  "listView": "List view",
+  "tileView": "Tile view",
+  "readFileError": "Could not read {name}",
+  "@readFileError": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadFailed": "Download failed",
+  "deletedFile": "Deleted {name}",
+  "@deletedFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deleteFailed": "Delete failed",
+  "uploadedFile": "Uploaded {name}",
+  "@uploadedFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "uploadFailed": "Upload failed",
+  "deleteFileTitle": "Delete file?",
+  "deleteFileQuestion": "Permanently delete \"{name}\" from the machine?",
+  "@deleteFileQuestion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fileName": "File name",
+  "nameOnMachine": "Name on machine",
+  "savedFile": "Saved {name}",
+  "@savedFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "saveFileError": "Could not save {name}: {error}",
+  "@saveFileError": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "pattern": "Pattern",
+  "savePattern": "Save pattern",
+  "hideJumps": "Hide jumps",
+  "showJumps": "Show jumps",
+  "hidePoints": "Hide points",
+  "showPoints": "Show points",
+  "stitchCount": "Stitches: {count}",
+  "@stitchCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "jumpCount": "Jumps: {count}",
+  "@jumpCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "colorCount": "Colors: {count}",
+  "@colorCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "patternSize": "Size: {width} × {height} mm",
+  "@patternSize": {
+    "placeholders": {
+      "width": {
+        "type": "String"
+      },
+      "height": {
+        "type": "String"
+      }
+    }
+  },
+  "connectedAtBaud": "Connected at {baud} baud",
+  "@connectedAtBaud": {
+    "placeholders": {
+      "baud": {
+        "type": "int"
+      }
+    }
+  },
+  "noMachineFound": "No machine found on that port",
+  "connectingTo": "Connecting to {host}…",
+  "@connectingTo": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "relayUnreachable": "Could not reach relay: {error}",
+  "@relayUnreachable": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "relayNoResponse": "Relay did not respond",
+  "connectedTo": "Connected to {host}",
+  "@connectedTo": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "waitBeforeBaudChange": "Wait for the current operation before changing baud rate",
+  "saveBaudError": "Could not save baud rate: {error}",
+  "@saveBaudError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "changingBaud": "Changing baud rate…",
+  "updateRelayForBaud": "Update the relay/server to enable remote baud changes",
+  "cannotChangeBaud": "This connection cannot change baud rate",
+  "baudChangeError": "Baud rate change failed: {error}",
+  "@baudChangeError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "readingMachine": "Reading machine…",
+  "downloadingFile": "Downloading {name}…",
+  "@downloadingFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "uploadingFile": "Uploading {name}…",
+  "@uploadingFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deletingFile": "Deleting {name}…",
+  "@deletingFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "firmwareBusy": "A firmware operation is in progress",
+  "dumpingMemory": "Dumping memory…",
+  "moduleUnavailable": "Embroidery module not available",
+  "connectFirst": "Connect to a machine first",
+  "machineBusy": "Another machine operation is in progress",
+  "selectFirmwareFirst": "Select a firmware image first",
+  "firmwareIncomplete": "Firmware operation did not complete",
+  "firmwareOperationError": "Firmware operation failed: {error}",
+  "@firmwareOperationError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "cancelFirmwareBeforeDisconnect": "Cancel the firmware operation before disconnecting",
+  "stillConnected": "{error} (still connected at {baud} baud)",
+  "@stillConnected": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      },
+      "baud": {
+        "type": "String"
+      }
+    }
+  },
+  "retryingRead": "Read error at 0x{address}, retrying {attempt}/{maximum}…",
+  "@retryingRead": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      },
+      "attempt": {
+        "type": "int"
+      },
+      "maximum": {
+        "type": "int"
+      }
+    }
+  },
+  "selectFirmwareCandidates": "Select firmware candidates for the selected target",
+  "firmwareTargetMismatch": "Firmware image does not match the selected target",
+  "firmwareOperationProgress": "{operation, select, download{Firmware download in progress} upload{Firmware upload in progress} verify{Firmware verify in progress} other{Firmware operation in progress}}",
+  "@firmwareOperationProgress": {
+    "placeholders": {
+      "operation": {
+        "type": "String"
+      }
+    }
+  },
+  "closeConnectionError": "{message}. Could not close connection: {error}",
+  "@closeConnectionError": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "firmwareUploaded": "Firmware uploaded",
+  "powerCycleRequired": "{message}. Power-cycle the sewing machine and reconnect before further operations.",
+  "@powerCycleRequired": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "toolsMemoryDump": "Memory dump",
+  "toolsMemoryViewer": "Memory viewer",
+  "toolsMemoryTrace": "Memory trace",
+  "toolsInvalidRange": "Invalid range",
+  "toolsRangeAlreadySaved": "Selected file already covers the requested range",
+  "toolsDumpFailed": "Dump cancelled or failed; no new data read",
+  "toolsDumpIncomplete": "{count, plural, one{Dump incomplete; saved 1 byte. Re-run and select this file to resume.} other{Dump incomplete; saved {count} bytes. Re-run and select this file to resume.}}",
+  "@toolsDumpIncomplete": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsSavedBytes": "{count, plural, one{Saved 1 byte} other{Saved {count} bytes}}",
+  "@toolsSavedBytes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsSource": "Source",
+  "toolsSewingMachine": "Sewing Machine",
+  "toolsEmbroideryModule": "Embroidery Module",
+  "toolsRange": "Range",
+  "toolsEntireMemory": "Entire Memory",
+  "toolsCustomRange": "Custom Range",
+  "toolsStartHex": "Start (hex)",
+  "toolsEndHex": "End (hex, exclusive)",
+  "toolsDumpProgress": "{percent}%  ({done} / {total} bytes)",
+  "@toolsDumpProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      },
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsStartDump": "Start dump",
+  "toolsCancel": "Cancel",
+  "toolsDumpHelp": "Reading over serial is slow; large ranges can take a long time. The full address space is 0x000000–0xFFFFFF. Read errors are retried automatically. To resume a failed download, run again and pick the same file — it continues from where it left off, assuming the file begins at the Start address.",
+  "toolsInvalidHexAddress": "Invalid hex address",
+  "toolsReadFailed": "Read failed",
+  "toolsAddressHex": "Address (hex)",
+  "toolsBytes": "{count, plural, one{1 byte} other{{count} bytes}}",
+  "@toolsBytes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsRead": "Read",
+  "toolsNoData": "No data",
+  "toolsInvalidWindowAddress": "Invalid address for a {count}-byte window",
+  "@toolsInvalidWindowAddress": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsConnectFirst": "Connect to a machine first",
+  "toolsStop": "Stop",
+  "toolsStart": "Start",
+  "toolsView": "View: ",
+  "toolsHex": "HEX",
+  "toolsByteGraph": "Byte Graph",
+  "toolsWordLGraph": "WordL Graph",
+  "toolsWordHGraph": "WordH Graph",
+  "toolsPollInterval": "Poll: {milliseconds} ms",
+  "@toolsPollInterval": {
+    "placeholders": {
+      "milliseconds": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsMilliseconds": "{milliseconds} ms",
+  "@toolsMilliseconds": {
+    "placeholders": {
+      "milliseconds": {
+        "type": "int"
+      }
+    }
+  },
+  "toolsWaitingForReading": "Waiting for first reading…",
+  "toolsStartToTrace": "Press Start to trace",
+  "toolsAddressShort": "addr",
+  "toolsTextFile": "Text",
+  "toolsDebugLogSaved": "Debug log saved",
+  "toolsLiveDebug": "Live debug",
+  "toolsAutoScrollOn": "Auto-scroll on",
+  "toolsAutoScrollOff": "Auto-scroll off",
+  "toolsSaveAs": "Save As...",
+  "toolsClear": "Clear",
+  "toolsNoTraffic": "No traffic yet",
+  "toolsRawData": "Raw data",
+  "toolsCommands": "Commands",
+  "toolsNoCommands": "No commands yet",
+  "toolsTime": "Time",
+  "toolsCommand": "Command",
+  "toolsArguments": "Arguments",
+  "dialogsAppVersion": "Version {version} (build {build})",
+  "@dialogsAppVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsAboutDescription": "Cross-platform tool to upload, download and manage embroidery patterns on Bernina Artista machines over serial or network.",
+  "dialogsAboutApp": "About {appName}",
+  "@dialogsAboutApp": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsHide": "Hide",
+  "dialogsHideOthers": "Hide Others",
+  "dialogsShowAll": "Show All",
+  "dialogsQuitApp": "Quit {appName}",
+  "@dialogsQuitApp": {
+    "placeholders": {
+      "appName": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsView": "View",
+  "dialogsDownloadEllipsis": "Download…",
+  "dialogsDelete": "Delete",
+  "dialogsReadOnly": "Read-only",
+  "dialogsMemory": "Memory",
+  "dialogsFileId": "File {id}",
+  "@dialogsFileId": {
+    "placeholders": {
+      "id": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsDisplayError": "Display error: {error}",
+  "@dialogsDisplayError": {
+    "description": "Raw diagnostic details are preserved.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsLiveDisplay": "Live display",
+  "dialogsInvert": "Invert",
+  "dialogsRefresh": "Refresh",
+  "dialogsReading": "Reading…",
+  "dialogsDisplayFrame": "Frame {count} · {time}",
+  "@dialogsDisplayFrame": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsReadingDisplay": "Reading the display…",
+  "dialogsEnableLiveDisplay": "Turn on \"Live display\" to mirror the machine screen",
+  "dialogsCheckingUpdates": "Checking for updates…",
+  "dialogsUpdateAvailable": "Version {version} is available.",
+  "@dialogsUpdateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsUpdateManual": "Version {version} is available. Please download it manually from the releases page.",
+  "@dialogsUpdateManual": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsUpdateBlocked": "Version {version} is available but cannot be installed automatically on this system.",
+  "@dialogsUpdateBlocked": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsUpToDate": "You are running the latest version.",
+  "dialogsUpdateCheckFailed": "Update check failed: {error}",
+  "@dialogsUpdateCheckFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsDownloadingUpdate": "Downloading update…",
+  "dialogsUpdateDownloaded": "Update downloaded. Ready to install.",
+  "dialogsDownloadFailed": "Download failed: {error}",
+  "@dialogsDownloadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsInstallFailed": "Install failed: {error}",
+  "@dialogsInstallFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsCheckUpdates": "Check for Updates",
+  "dialogsDiagnosticsLog": "Diagnostics log: {path}",
+  "@dialogsDiagnosticsLog": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsDownload": "Download",
+  "dialogsInstallRestart": "Install & Restart",
+  "dialogsCheckAgain": "Check Again",
+  "dialogsClose": "Close",
+  "dialogsFirmwareLoadFailed": "Could not load firmware: {error}",
+  "@dialogsFirmwareLoadFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsOutputFileFailed": "Could not select output file: {error}",
+  "@dialogsOutputFileFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsUploadFirmwareTitle": "Upload firmware?",
+  "dialogsUploadFirmwareConfirm": "Upload {image} to the {target}?\n\nConfirm that this is the correct image for your model and language. Model compatibility cannot be checked automatically.",
+  "@dialogsUploadFirmwareConfirm": {
+    "placeholders": {
+      "image": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsSnapshotUploadWarning": "WARNING: This is a full candidate-bank snapshot, not an original vendor update. It includes erased banks and captured writable/session state, which will also be programmed. Its bank selection and compatibility are not proven. Use only for the same source machine after further validation.",
+  "dialogsFirmwarePowerWarning": "An interrupted or incorrect update can leave the target unable to start. Do not turn off or unplug the machine during programming. Afterward, power-cycle the sewing machine and reconnect.",
+  "dialogsCancel": "Cancel",
+  "dialogsUpload": "Upload",
+  "dialogsSelectingTarget": "Selecting target",
+  "dialogsIncompleteFirmwareDownload": "Firmware download returned no complete image",
+  "dialogsSavingSnapshot": "Saving .BE snapshot",
+  "dialogsSavedSnapshot": "Saved firmware snapshot ({bytes, plural, one{1 byte} other{{bytes} bytes}}) to {path}",
+  "@dialogsSavedSnapshot": {
+    "placeholders": {
+      "bytes": {
+        "type": "int"
+      },
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsFirmwareError": "Firmware operation failed: {error}",
+  "@dialogsFirmwareError": {
+    "description": "Raw protocol error details must not be translated or modified.",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsSewingBankRanges": "20-3F and 50-5F (48 banks)",
+  "dialogsModuleBankRanges": "20-27 (8 banks)",
+  "dialogsFirmware": "Firmware",
+  "dialogsTarget": "Target",
+  "dialogsSewingMachine": "Sewing Machine",
+  "dialogsEmbroideryModule": "Embroidery Module",
+  "dialogsOperation": "Operation",
+  "dialogsVerify": "Verify",
+  "dialogsConnectFirmware": "Connect to a machine to upload firmware.",
+  "dialogsLoading": "Loading...",
+  "dialogsSelectFirmwareFile": "Select .BE or .zip file",
+  "dialogsVerifyCandidates": "Verify will automatically match {count, plural, one{the firmware image} other{all {count} firmware images}} for this target.",
+  "@dialogsVerifyCandidates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsSelectCandidate": "Select the firmware to upload ({count, plural, one{1 available image} other{{count} available images}}).",
+  "@dialogsSelectCandidate": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsLanguageIndependent": "Language independent",
+  "dialogsModelNotSpecified": "Model not specified",
+  "dialogsFirmwareModuleModel": "Embroidery module",
+  "dialogsFirmwareImageStats": "{banks, plural, one{1 bank} other{{banks} banks}}, {imageBytes, plural, one{1 image byte} other{{imageBytes} image bytes}}, {transferBytes, plural, one{1 programming byte} other{{transferBytes} programming bytes}}",
+  "@dialogsFirmwareImageStats": {
+    "placeholders": {
+      "banks": {
+        "type": "int"
+      },
+      "imageBytes": {
+        "type": "int"
+      },
+      "transferBytes": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsSnapshotWarning": "WARNING: Full candidate-bank snapshot, not an original vendor update. Contains erased banks and captured writable/session state. Model compatibility and restoration behavior are unverified.",
+  "dialogsNoTargetFirmware": "The ZIP contains no firmware for this target.",
+  "dialogsWrongFirmwareTarget": "The image is for the other target. Select the matching target or file.",
+  "dialogsFirmwareDownloadDescription": "Downloads candidate banks {bankRanges} as full 64 KiB records. Includes erased banks and captured writable/session state; no trimming. This is not an original vendor update or a complete memory backup. Raw N reads are required; a failed or cancelled download saves no .BE image.",
+  "@dialogsFirmwareDownloadDescription": {
+    "placeholders": {
+      "bankRanges": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsFirmwareVerifyDescription": "Verify uses the original growing-prefix byte sums, including an FF suffix to the end of every partial bank. It is not a cryptographic check. Upload checks the target flash status on every page; it does not add the separate host checksum pass.",
+  "dialogsFirmwareProgress": "{percent}% ({done} / {total} {unit})",
+  "@dialogsFirmwareProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      },
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsBytesDownloaded": "bytes downloaded",
+  "dialogsBytesProgrammed": "bytes programmed",
+  "dialogsChecksumBytesProcessed": "checksum bytes processed",
+  "dialogsCancelling": "Cancelling...",
+  "dialogsOk": "OK",
+  "dialogsTransferEta": "About {remaining} remaining · done around {finish}",
+  "@dialogsTransferEta": {
+    "placeholders": {
+      "remaining": {
+        "type": "String"
+      },
+      "finish": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsEtaHoursMinutes": "{hours}h {minutes}m",
+  "@dialogsEtaHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsEtaMinutesSeconds": "{minutes}m {seconds}s",
+  "@dialogsEtaMinutesSeconds": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsEtaSeconds": "{seconds}s",
+  "@dialogsEtaSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsProgrammingFlash": "Programming flash",
+  "dialogsDownloadingBanks": "Downloading candidate firmware banks",
+  "dialogsComparingChecksums": "Comparing firmware checksums",
+  "dialogsMatchingFirmware": "Matching firmware in ZIP",
+  "dialogsFirmwareVerified": "Firmware verification passed",
+  "dialogsFirmwareUploaded": "Firmware uploaded. Power-cycle the sewing machine.",
+  "dialogsProgrammingBank": "Programming bank {bank}",
+  "@dialogsProgrammingBank": {
+    "placeholders": {
+      "bank": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsDownloadingBank": "Downloading bank {bank}",
+  "@dialogsDownloadingBank": {
+    "placeholders": {
+      "bank": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsVerifyingBank": "Verifying bank {bank}",
+  "@dialogsVerifyingBank": {
+    "placeholders": {
+      "bank": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsFirmwareMatch": "Firmware verification passed. Found: {image}",
+  "@dialogsFirmwareMatch": {
+    "placeholders": {
+      "image": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsFirmwareMatches": "Firmware verification passed. Multiple checksum matches:\n{images}",
+  "@dialogsFirmwareMatches": {
+    "placeholders": {
+      "images": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogsMatchingBank": "Matching bank {bank} ({count, plural, one{1 candidate} other{{count} candidates}})",
+  "@dialogsMatchingBank": {
+    "placeholders": {
+      "bank": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dialogsSnapshotDownloaded": "Firmware snapshot downloaded: {count, plural, one{1 full bank} other{{count} full banks}}",
+  "@dialogsSnapshotDownloaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}

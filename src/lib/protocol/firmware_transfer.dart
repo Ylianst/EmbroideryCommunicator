@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import '../domain/models/enums.dart';
 import '../domain/models/firmware_image.dart';
 import '../domain/models/firmware_package.dart';
+import '../l10n/app_localizations.dart';
+import '../l10n/app_localizations_en.dart';
 import 'command_result.dart';
 import 'protocol_engine.dart';
 import 'session_mode_register.dart';
@@ -12,9 +14,11 @@ enum FirmwareOperation { verify, upload, download }
 typedef FirmwareProgress = void Function(int done, int total, String detail);
 
 class FirmwareTransfer {
-  FirmwareTransfer(this.engine);
+  FirmwareTransfer(this.engine, {AppLocalizations? localizations})
+    : localizations = localizations ?? AppLocalizationsEn();
 
   final ProtocolEngine engine;
+  final AppLocalizations localizations;
   bool requiresPowerCycle = false;
 
   Future<CommandResult> run({
@@ -115,7 +119,7 @@ class FirmwareTransfer {
         if (!halted.success) return halted;
         var done = 0;
         final total = selectedImage.transferBytes;
-        progress?.call(0, total, 'Programming flash');
+        progress?.call(0, total, localizations.dialogsProgrammingFlash);
         for (final bank in selectedImage.banks) {
           if (cancelled?.call() ?? false) return _cancelled();
           final padded = bank.paddedData();
@@ -130,14 +134,14 @@ class FirmwareTransfer {
             progress: (count, _) => progress?.call(
               done + count * 256,
               total,
-              'Programming bank ${_hex(bank.number, 2)}',
+              localizations.dialogsProgrammingBank(_hex(bank.number, 2)),
             ),
           );
           if (!written.success) return written;
           done += bank.transferLength;
         }
         return CommandResult.ok(
-          response: 'Firmware uploaded. Power-cycle the sewing machine.',
+          response: localizations.dialogsFirmwareUploaded,
         );
       })();
     } finally {
@@ -164,7 +168,7 @@ class FirmwareTransfer {
     final total = numbers.length * 0x10000;
     final payloads = <Uint8List>[];
     var done = 0;
-    progress?.call(0, total, 'Downloading candidate firmware banks');
+    progress?.call(0, total, localizations.dialogsDownloadingBanks);
     for (final bank in numbers) {
       final payload = Uint8List(0x10000);
       for (var offset = 0; offset < payload.length; offset += 256) {
@@ -181,7 +185,7 @@ class FirmwareTransfer {
         }
         payload.setRange(offset, offset + 256, bytes);
         done += 256;
-        progress?.call(done, total, 'Downloading bank ${_hex(bank, 2)}');
+        progress?.call(done, total, localizations.dialogsDownloadingBank(_hex(bank, 2)));
       }
       payloads.add(payload);
     }
@@ -189,8 +193,7 @@ class FirmwareTransfer {
     final image = FirmwareImage.snapshot(target: target, payloads: payloads);
     return CommandResult.ok(
       binaryData: image.encode(),
-      response:
-          'Firmware snapshot downloaded: ${image.banks.length} full banks',
+      response: localizations.dialogsSnapshotDownloaded(image.banks.length),
     );
   }
 
@@ -203,7 +206,7 @@ class FirmwareTransfer {
     // not by the number of checksum commands.
     final total = image.banks.length * 256 * (256 * 257 ~/ 2);
     var done = 0;
-    progress?.call(0, total, 'Comparing firmware checksums');
+    progress?.call(0, total, localizations.dialogsComparingChecksums);
     for (final bank in image.banks) {
       final padded = bank.paddedData();
       var expected = 0;
@@ -231,10 +234,10 @@ class FirmwareTransfer {
           );
         }
         done += length;
-        progress?.call(done, total, 'Verifying bank ${_hex(bank.number, 2)}');
+        progress?.call(done, total, localizations.dialogsVerifyingBank(_hex(bank.number, 2)));
       }
     }
-    return CommandResult.ok(response: 'Firmware verification passed');
+    return CommandResult.ok(response: localizations.dialogsFirmwareVerified);
   }
 
   Future<CommandResult> _verifyCandidates(
@@ -265,7 +268,7 @@ class FirmwareTransfer {
         checksums.values.expand((banks) => banks.keys).toSet().toList()..sort();
     final total = addresses.length * 256 * (256 * 257 ~/ 2);
     var done = 0;
-    progress?.call(0, total, 'Matching firmware in ZIP');
+    progress?.call(0, total, localizations.dialogsMatchingFirmware);
     for (final address in addresses) {
       for (var page = 0; page < 256; page++) {
         if (cancelled?.call() ?? false) return _cancelled();
@@ -299,16 +302,27 @@ class FirmwareTransfer {
         progress?.call(
           done,
           total,
-          'Matching bank ${_hex(address >> 16, 2)} (${remaining.length} candidates)',
+          localizations.dialogsMatchingBank(_hex(address >> 16, 2), remaining.length),
         );
       }
     }
     return CommandResult.ok(
       response: remaining.length == 1
-          ? 'Firmware verification passed. Found: ${remaining.single.label}'
-          : 'Firmware verification passed. Multiple checksum matches:\n'
-                '${remaining.map((candidate) => candidate.label).join("\n")}',
+          ? localizations.dialogsFirmwareMatch(_candidateLabel(remaining.single))
+          : localizations.dialogsFirmwareMatches(
+              remaining.map(_candidateLabel).join('\n'),
+            ),
     );
+  }
+
+  String _candidateLabel(FirmwareCandidate candidate) {
+    final model = candidate.image.target == SessionMode.embroideryModule
+        ? localizations.dialogsFirmwareModuleModel
+        : candidate.models.isEmpty
+        ? localizations.dialogsModelNotSpecified
+        : candidate.modelLabel;
+    return '$model - ${candidate.image.version}'
+        '${candidate.language == null ? "" : " - ${candidate.language}"} (${candidate.filename})';
   }
 
   static CommandResult _cancelled() =>

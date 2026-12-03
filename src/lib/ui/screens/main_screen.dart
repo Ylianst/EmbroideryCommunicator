@@ -11,6 +11,7 @@ import '../../domain/exp/exp_parser.dart';
 import '../../domain/models/embroidery_file.dart';
 import '../../domain/models/enums.dart';
 import '../../domain/models/firmware_info.dart';
+import '../../l10n/app_localizations.dart';
 import '../../protocol/machine_controller.dart';
 import '../../services/update_service.dart';
 import '../../services/debug_window_bridge.dart';
@@ -22,6 +23,7 @@ import '../about.dart';
 import '../app_exit.dart';
 import '../firmware_dialog.dart';
 import '../save_exp_file.dart';
+import '../settings_dialog.dart';
 import '../update_dialog.dart';
 import '../widgets/app_menu.dart';
 import '../widgets/debug_tab.dart';
@@ -33,7 +35,10 @@ import 'memory_trace_screen.dart';
 import 'memory_viewer_screen.dart';
 import 'viewer_screen.dart';
 
-const _expTypeGroup = XTypeGroup(label: 'Embroidery', extensions: ['exp']);
+XTypeGroup _expTypeGroup(BuildContext context) => XTypeGroup(
+  label: AppLocalizations.of(context).embroidery,
+  extensions: const ['exp'],
+);
 
 const _prefNetworkHost = 'network_host';
 const _prefNetworkPort = 'network_port';
@@ -74,8 +79,8 @@ class FileViewModeNotifier extends Notifier<FileViewModes> {
   @override
   FileViewModes build() {
     final prefs = ref.read(sharedPreferencesProvider);
-    FileViewMode read(StorageLocation location) => FileViewMode.values
-        .firstWhere(
+    FileViewMode read(StorageLocation location) =>
+        FileViewMode.values.firstWhere(
           (m) => m.name == prefs?.getString(_key(location)),
           orElse: () => FileViewMode.list,
         );
@@ -109,8 +114,9 @@ class VisibleTabs {
 
 /// Tracks which optional tabs (Display, Debug) are shown. The choice is
 /// remembered across restarts; both hidden by default.
-final visibleTabsProvider =
-    NotifierProvider<VisibleTabsNotifier, VisibleTabs>(VisibleTabsNotifier.new);
+final visibleTabsProvider = NotifierProvider<VisibleTabsNotifier, VisibleTabs>(
+  VisibleTabsNotifier.new,
+);
 
 class VisibleTabsNotifier extends Notifier<VisibleTabs> {
   @override
@@ -124,7 +130,9 @@ class VisibleTabsNotifier extends Notifier<VisibleTabs> {
 
   void toggleDisplay() {
     state = state.copyWith(display: !state.display);
-    ref.read(sharedPreferencesProvider)?.setBool(_prefShowDisplay, state.display);
+    ref
+        .read(sharedPreferencesProvider)
+        ?.setBool(_prefShowDisplay, state.display);
   }
 
   void toggleDebug() {
@@ -139,6 +147,7 @@ Future<void> showNetworkConnectDialog(
   BuildContext context,
   WidgetRef ref,
 ) async {
+  final l10n = AppLocalizations.of(context);
   final prefs = await SharedPreferences.getInstance();
   if (!context.mounted) return;
   final hostController = TextEditingController(
@@ -150,21 +159,21 @@ Future<void> showNetworkConnectDialog(
   final connect = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Connect to relay'),
+      title: Text(l10n.connectRelay),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           TextField(
             controller: hostController,
             autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Host',
+            decoration: InputDecoration(
+              labelText: l10n.host,
               hintText: 'raspberrypi.local',
             ),
           ),
           TextField(
             controller: portController,
-            decoration: const InputDecoration(labelText: 'Port'),
+            decoration: InputDecoration(labelText: l10n.port),
             keyboardType: TextInputType.number,
           ),
         ],
@@ -172,11 +181,11 @@ Future<void> showNetworkConnectDialog(
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, true),
-          child: const Text('Connect'),
+          child: Text(l10n.connect),
         ),
       ],
     ),
@@ -241,8 +250,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       }
     }
 
-    final result =
-        await UpdateService.instance.checkForUpdatesInBackground();
+    final result = await UpdateService.instance.checkForUpdatesInBackground();
     // A failed check (e.g. no network) is ignored silently and not recorded,
     // so the next launch will try again.
     if (result == BackgroundUpdateCheck.failed ||
@@ -265,11 +273,10 @@ class _MainScreenState extends ConsumerState<MainScreen> {
   @override
   Widget build(BuildContext context) {
     // File and preview arrivals must not rebuild the menus and app scaffold.
-    ref.watch(machineSessionProvider.select(
-      (s) => (s.status, s.busy),
-    ));
+    ref.watch(machineSessionProvider.select((s) => (s.status, s.busy)));
     final session = ref.read(machineSessionProvider);
     final connecting = session.isConnecting;
+    final l10n = AppLocalizations.of(context);
 
     return AppMenuBar(
       appName: 'Embroidery Communicator',
@@ -297,10 +304,12 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                         side: const BorderSide(color: Colors.white54),
                       ),
                       icon: const Icon(Icons.link_off),
-                      label: const Text('Disconnect'),
-                      onPressed: session.busy ? null : () => ref
-                          .read(machineSessionProvider.notifier)
-                          .disconnect(),
+                      label: Text(l10n.disconnect),
+                      onPressed: session.busy
+                          ? null
+                          : () => ref
+                                .read(machineSessionProvider.notifier)
+                                .disconnect(),
                     )
                   : FilledButton.icon(
                       icon: connecting
@@ -313,7 +322,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                               ),
                             )
                           : const Icon(Icons.link),
-                      label: Text(connecting ? 'Connecting\u2026' : 'Connect'),
+                      label: Text(connecting ? l10n.connecting : l10n.connect),
                       onPressed: connecting
                           ? null
                           : () => showConnectDialog(context, ref),
@@ -347,37 +356,48 @@ class _MainScreenState extends ConsumerState<MainScreen> {
     final notifier = ref.read(machineSessionProvider.notifier);
     final visible = ref.watch(visibleTabsProvider);
     final preferredBaud = ref.watch(preferredBaudRateProvider);
+    final l10n = AppLocalizations.of(context);
     return [
       AppSubmenu(
-        label: 'File',
+        label: l10n.fileMenu,
         children: [
           AppMenuAction(
-            label: 'Open .EXP File\u2026',
+            label: l10n.openExpFile,
             shortcut: cmdShortcut(LogicalKeyboardKey.keyO),
             onPressed: () => _openLocalFile(context),
           ),
           const AppMenuDivider(),
           AppMenuAction(
-            label: 'Connect over Network\u2026',
+            label: l10n.connectNetwork,
             onPressed: (session.isConnected || session.isConnecting)
                 ? null
                 : () => _showNetworkDialog(context, ref),
           ),
           AppMenuAction(
-            label: 'Disconnect',
-            onPressed: session.isConnected && !session.busy ? notifier.disconnect : null,
+            label: l10n.disconnect,
+            onPressed: session.isConnected && !session.busy
+                ? notifier.disconnect
+                : null,
           ),
           AppMenuAction(
-            label: 'Refresh',
+            label: l10n.refresh,
             shortcut: cmdShortcut(LogicalKeyboardKey.keyR),
             onPressed: (session.isConnected && !session.busy)
                 ? notifier.refresh
                 : null,
           ),
+          const AppMenuDivider(),
+          AppMenuAction(
+            label: l10n.settingsMenu,
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => const SettingsDialog(),
+            ),
+          ),
           if (isDesktopPlatform) ...[
             const AppMenuDivider(hideOnMacOS: true),
             AppMenuAction(
-              label: 'Exit',
+              label: l10n.exit,
               hideOnMacOS: true,
               onPressed: exitApp,
             ),
@@ -385,16 +405,16 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         ],
       ),
       AppSubmenu(
-        label: 'View',
+        label: l10n.viewMenu,
         children: [
           AppMenuAction(
-            label: 'Display',
+            label: l10n.display,
             checked: visible.display,
             onPressed: () =>
                 ref.read(visibleTabsProvider.notifier).toggleDisplay(),
           ),
           AppMenuAction(
-            label: 'Debug',
+            label: l10n.debug,
             checked: visible.debug,
             onPressed: () =>
                 ref.read(visibleTabsProvider.notifier).toggleDebug(),
@@ -402,15 +422,15 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         ],
       ),
       AppSubmenu(
-        label: 'Tools',
+        label: l10n.toolsMenu,
         children: [
           AppSubmenu(
-            label: 'Baud Rate',
+            label: l10n.baudRate,
             enabled: !session.busy && !session.isConnecting,
             children: [
               for (final baud in [0, 19200, 57600, 115200])
                 AppMenuAction(
-                  label: baud == 0 ? "Don't change" : '$baud',
+                  label: baud == 0 ? l10n.dontChange : '$baud',
                   checked: preferredBaud == baud,
                   onPressed: () async {
                     final result = await notifier.selectBaudRate(baud);
@@ -424,30 +444,30 @@ class _MainScreenState extends ConsumerState<MainScreen> {
             ],
           ),
           AppMenuAction(
-            label: 'Firmware\u2026',
+            label: l10n.firmwareMenu,
             onPressed: session.isConnected && !session.busy
                 ? () => showFirmwareDialog(context)
                 : null,
           ),
           AppMenuAction(
-            label: 'Memory Dump\u2026',
+            label: l10n.memoryDumpMenu,
             onPressed: session.isConnected
                 ? () => _openTool(context, 'dump')
                 : null,
           ),
           const AppMenuDivider(),
           AppMenuAction(
-            label: 'Live Debug\u2026',
+            label: l10n.liveDebugMenu,
             onPressed: () => _openTool(context, 'debug'),
           ),
           AppMenuAction(
-            label: 'Memory Viewer\u2026',
+            label: l10n.memoryViewerMenu,
             onPressed: session.isConnected
                 ? () => _openTool(context, 'memory')
                 : null,
           ),
           AppMenuAction(
-            label: 'Memory Trace\u2026',
+            label: l10n.memoryTraceMenu,
             onPressed: session.isConnected
                 ? () => _openTool(context, 'trace')
                 : null,
@@ -457,15 +477,15 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       // On macOS the "About" item lives in the application menu, so this whole
       // Help menu becomes empty there and is dropped by AppMenuBar.
       AppSubmenu(
-        label: 'Help',
+        label: l10n.helpMenu,
         children: [
           if (UpdateService.instance.isSupported)
             AppMenuAction(
-              label: 'Check for Updates\u2026',
+              label: l10n.checkUpdatesMenu,
               onPressed: () => showUpdateDialog(context),
             ),
           AppMenuAction(
-            label: 'About\u2026',
+            label: l10n.aboutMenu,
             hideOnMacOS: true,
             onPressed: () => showAppAbout(context),
           ),
@@ -478,7 +498,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       showNetworkConnectDialog(context, ref);
 
   Future<void> _openLocalFile(BuildContext context) async {
-    final file = await openFile(acceptedTypeGroups: const [_expTypeGroup]);
+    final file = await openFile(acceptedTypeGroups: [_expTypeGroup(context)]);
     if (file == null || !context.mounted) return;
     final bytes = await file.readAsBytes();
     if (!context.mounted) return;
@@ -534,9 +554,10 @@ class _ConnectDialog extends ConsumerWidget {
     final portsAsync = ref.watch(availablePortsProvider);
     final selectedPort = ref.watch(selectedPortProvider);
     final connecting = session.isConnecting;
+    final l10n = AppLocalizations.of(context);
 
     return AlertDialog(
-      title: const Text('Connect to machine'),
+      title: Text(l10n.connectMachine),
       content: SizedBox(
         width: 360,
         child: Column(
@@ -545,18 +566,18 @@ class _ConnectDialog extends ConsumerWidget {
           children: [
             portsAsync.when(
               loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Error listing ports: $e'),
+              error: (e, _) => Text(l10n.listingPortsError('$e')),
               data: (ports) {
                 final value = ports.contains(selectedPort)
                     ? selectedPort
                     : null;
                 return DropdownButtonFormField<String>(
                   initialValue: value,
-                  decoration: const InputDecoration(
-                    labelText: 'Serial port',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: l10n.serialPort,
+                    border: const OutlineInputBorder(),
                   ),
-                  hint: const Text('Select a port'),
+                  hint: Text(l10n.selectPort),
                   items: [
                     for (final port in ports)
                       DropdownMenuItem(value: port, child: Text(port)),
@@ -570,7 +591,7 @@ class _ConnectDialog extends ConsumerWidget {
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 icon: const Icon(Icons.add),
-                label: const Text('Add serial device…'),
+                label: Text(l10n.addSerialDevice),
                 onPressed: () async {
                   final granted = await ref
                       .read(portDiscoveryProvider)
@@ -588,7 +609,7 @@ class _ConnectDialog extends ConsumerWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.link),
-              label: Text(connecting ? 'Connecting…' : 'Connect'),
+              label: Text(connecting ? l10n.connecting : l10n.connect),
               onPressed: (selectedPort == null || connecting)
                   ? null
                   : () => ref
@@ -598,7 +619,7 @@ class _ConnectDialog extends ConsumerWidget {
             const SizedBox(height: 8),
             TextButton.icon(
               icon: const Icon(Icons.lan),
-              label: const Text('Connect over network…'),
+              label: Text(l10n.connectNetwork),
               onPressed: connecting
                   ? null
                   : () => showNetworkConnectDialog(context, ref),
@@ -617,7 +638,7 @@ class _ConnectDialog extends ConsumerWidget {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
+          child: Text(l10n.close),
         ),
       ],
     );
@@ -652,8 +673,11 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
     final index = desired >= 0 ? desired : 0;
     _selectedId = ids[index];
     _controller?.dispose();
-    final controller =
-        TabController(length: ids.length, vsync: this, initialIndex: index);
+    final controller = TabController(
+      length: ids.length,
+      vsync: this,
+      initialIndex: index,
+    );
     controller.addListener(() {
       if (!controller.indexIsChanging && controller.index < ids.length) {
         _selectedId = ids[controller.index];
@@ -664,59 +688,60 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
 
   @override
   Widget build(BuildContext context) {
-    ref.watch(machineSessionProvider.select(
-      (s) => (s.status, s.busy, s.message, s.sewing, s.module, s.pcCardPresent),
-    ));
+    ref.watch(
+      machineSessionProvider.select(
+        (s) =>
+            (s.status, s.busy, s.message, s.sewing, s.module, s.pcCardPresent),
+      ),
+    );
     final session = ref.read(machineSessionProvider);
     final showPcCard = session.pcCardPresent;
     final visible = ref.watch(visibleTabsProvider);
+    final l10n = AppLocalizations.of(context);
 
     // Empty-panel text reflects why there are no files, not just "No files".
     String emptyFor(String noFiles) => !session.isConnected
-        ? 'Not connected'
+        ? l10n.notConnected
         : session.busy
-        ? 'Loading\u2026'
+        ? l10n.loading
         : noFiles;
 
     final ids = <String>['general', 'embroidery'];
-    final tabs = <Tab>[
-      const Tab(text: 'General'),
-      const Tab(text: 'Embroidery'),
-    ];
+    final tabs = <Tab>[Tab(text: l10n.general), Tab(text: l10n.embroidery)];
     final views = <Widget>[
       _GeneralTab(session: session),
       _FilePanel(
-        title: 'Embroidery module',
+        title: l10n.embroideryModule,
         location: StorageLocation.embroideryModuleMemory,
-        enabled:
-            session.isConnected && session.module != null && !session.busy,
+        enabled: session.isConnected && session.module != null && !session.busy,
         // Module firmware 1.xx lets the PC at the card and nothing else.
-        emptyMessage: emptyFor(_moduleListsCardOnly(session)
-            ? 'This module firmware (${session.module!.version.trim()}) '
-                'gives access to the PC card only'
-            : 'No files'),
+        emptyMessage: emptyFor(
+          _moduleListsCardOnly(session)
+              ? l10n.cardOnlyModule(session.module!.version.trim())
+              : l10n.noFiles,
+        ),
       ),
     ];
     if (showPcCard) {
       ids.add('pccard');
-      tabs.add(const Tab(text: 'PC Card'));
+      tabs.add(Tab(text: l10n.pcCard));
       views.add(
         _FilePanel(
-          title: 'PC card',
+          title: l10n.pcCard,
           location: StorageLocation.pcCard,
           enabled: !session.busy,
-          emptyMessage: emptyFor('No files on the PC card'),
+          emptyMessage: emptyFor(l10n.noPcCardFiles),
         ),
       );
     }
     if (visible.display) {
       ids.add('display');
-      tabs.add(const Tab(text: 'Display'));
+      tabs.add(Tab(text: l10n.display));
       views.add(const DisplayTab());
     }
     if (visible.debug) {
       ids.add('debug');
-      tabs.add(const Tab(text: 'Debug'));
+      tabs.add(Tab(text: l10n.debug));
       views.add(const DebugTab());
     }
 
@@ -855,44 +880,49 @@ class _MachineInfoListState extends ConsumerState<_MachineInfoList> {
     if (!initial) setState(() {});
   }
 
-  static String _value(String? v) => (v == null || v.isEmpty) ? 'Unknown' : v;
-
   List<_InfoEntry> _buildEntries() {
     final session = widget.session;
     final sewing = session.sewing;
     final module = session.module;
+    final l10n = AppLocalizations.of(context);
+    String value(String? v) => (v == null || v.isEmpty) ? l10n.unknown : v;
 
     return [
-      const _InfoEntry.group('Sewing Machine'),
-      _InfoEntry.row('Firmware Version', _value(sewing?.version)),
-      _InfoEntry.row('Language', _value(sewing?.language)),
-      _InfoEntry.row('Manufacturer', _value(sewing?.manufacturer)),
-      _InfoEntry.row('Firmware Date', _value(sewing?.date)),
+      _InfoEntry.group(l10n.sewingMachine),
+      _InfoEntry.row(l10n.firmwareVersion, value(sewing?.version)),
+      _InfoEntry.row(l10n.language, value(sewing?.language)),
+      _InfoEntry.row(l10n.manufacturer, value(sewing?.manufacturer)),
+      _InfoEntry.row(l10n.firmwareDate, value(sewing?.date)),
       // Until connected the module state is unknown, not "not attached".
       _InfoEntry.row(
-        'Embroidery Module',
+        l10n.embroideryModule,
         !session.isConnected
-            ? 'Unknown'
+            ? l10n.unknown
             : module == null
-            ? 'Not Attached'
-            : (module.pcCardInserted ? 'Connected + PC Card' : 'Connected'),
+            ? l10n.notAttached
+            : (module.pcCardInserted
+                  ? l10n.connectedWithPcCard
+                  : l10n.connected),
       ),
       if (module != null) ...[
-        const _InfoEntry.group('Embroidery Module'),
-        _InfoEntry.row('Firmware Version', _value(module.version)),
-        _InfoEntry.row('Manufacturer', _value(module.manufacturer)),
-        _InfoEntry.row('Firmware Date', _value(module.date)),
+        _InfoEntry.group(l10n.embroideryModule),
+        _InfoEntry.row(l10n.firmwareVersion, value(module.version)),
+        _InfoEntry.row(l10n.manufacturer, value(module.manufacturer)),
+        _InfoEntry.row(l10n.firmwareDate, value(module.date)),
         _InfoEntry.row(
-          'PC Card',
-          module.pcCardInserted ? 'Inserted' : 'Not Inserted',
+          l10n.pcCard,
+          module.pcCardInserted ? l10n.inserted : l10n.notInserted,
         ),
       ],
-      const _InfoEntry.group('Communication'),
-      _InfoEntry.row('Bytes In', '$_bytesIn'),
-      _InfoEntry.row('Bytes Out', '$_bytesOut'),
-      _InfoEntry.row('Frames In', '$_framesIn'),
-      _InfoEntry.row('Frames Out', '$_framesOut'),
-      _InfoEntry.row('Baud Rate', _baud != null ? '$_baud' : 'N/A'),
+      _InfoEntry.group(l10n.communication),
+      _InfoEntry.row(l10n.bytesIn, '$_bytesIn'),
+      _InfoEntry.row(l10n.bytesOut, '$_bytesOut'),
+      _InfoEntry.row(l10n.framesIn, '$_framesIn'),
+      _InfoEntry.row(l10n.framesOut, '$_framesOut'),
+      _InfoEntry.row(
+        l10n.baudRate,
+        _baud != null ? '$_baud' : l10n.notApplicable,
+      ),
     ];
   }
 
@@ -937,17 +967,22 @@ class _InfoRow extends StatelessWidget {
   final String allText;
 
   Future<void> _showMenu(BuildContext context, Offset globalPosition) async {
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final selected = await showMenu<String>(
       context: context,
       position: RelativeRect.fromRect(
         globalPosition & const Size(1, 1),
         Offset.zero & overlay.size,
       ),
-      items: const [
-        PopupMenuItem(value: 'copy', child: Text('Copy')),
-        PopupMenuItem(value: 'copyAll', child: Text('Copy All')),
+      items: [
+        PopupMenuItem(
+          value: 'copy',
+          child: Text(AppLocalizations.of(context).copy),
+        ),
+        PopupMenuItem(
+          value: 'copyAll',
+          child: Text(AppLocalizations.of(context).copyAll),
+        ),
       ],
     );
     switch (selected) {
@@ -988,9 +1023,7 @@ Widget _infoGroup(BuildContext context, String title) {
 Widget _infoRow(BuildContext context, String name, String value) {
   return Container(
     decoration: BoxDecoration(
-      border: Border(
-        bottom: BorderSide(color: Theme.of(context).dividerColor),
-      ),
+      border: Border(bottom: BorderSide(color: Theme.of(context).dividerColor)),
     ),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     child: Row(
@@ -1017,6 +1050,7 @@ class _MachineInfoBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final FirmwareInfo? fw = session.module ?? session.sewing;
+    final l10n = AppLocalizations.of(context);
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Padding(
@@ -1031,17 +1065,15 @@ class _MachineInfoBar extends ConsumerWidget {
                 children: [
                   Text(
                     !session.isConnected
-                        ? 'Not connected'
+                        ? l10n.notConnected
                         : fw == null
-                        ? 'Connected'
+                        ? l10n.connected
                         : '${fw.manufacturer} · ${fw.version}',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   Text(
                     session.message ??
-                        (session.isConnected
-                            ? ''
-                            : 'Use Connect to link a machine'),
+                        (session.isConnected ? '' : l10n.connectHint),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -1074,14 +1106,14 @@ class _ViewModeToggle extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          tooltip: 'List view',
+          tooltip: AppLocalizations.of(context).listView,
           icon: const Icon(Icons.view_list),
           isSelected: mode == FileViewMode.list,
           color: mode == FileViewMode.list ? active : null,
           onPressed: () => onChanged(FileViewMode.list),
         ),
         IconButton(
-          tooltip: 'Tile view',
+          tooltip: AppLocalizations.of(context).tileView,
           icon: const Icon(Icons.grid_view),
           isSelected: mode == FileViewMode.tile,
           color: mode == FileViewMode.tile ? active : null,
@@ -1097,7 +1129,7 @@ class _FilePanel extends ConsumerWidget {
     required this.title,
     required this.location,
     required this.enabled,
-    this.emptyMessage = 'No files',
+    required this.emptyMessage,
   });
   final String title;
   final StorageLocation location;
@@ -1106,9 +1138,12 @@ class _FilePanel extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final files = ref.watch(machineSessionProvider.select(
-      (s) => location == StorageLocation.pcCard ? s.pcCardFiles : s.moduleFiles,
-    ));
+    final files = ref.watch(
+      machineSessionProvider.select(
+        (s) =>
+            location == StorageLocation.pcCard ? s.pcCardFiles : s.moduleFiles,
+      ),
+    );
     final viewMode = ref.watch(fileViewModeProvider).of(location);
     // While a download is running, ignore taps so patterns can't be opened
     // multiple times over the same busy connection.
@@ -1128,13 +1163,12 @@ class _FilePanel extends ConsumerWidget {
               ),
               _ViewModeToggle(
                 mode: viewMode,
-                onChanged: (m) => ref
-                    .read(fileViewModeProvider.notifier)
-                    .set(location, m),
+                onChanged: (m) =>
+                    ref.read(fileViewModeProvider.notifier).set(location, m),
               ),
               TextButton.icon(
                 icon: const Icon(Icons.upload_file, size: 18),
-                label: const Text('Upload'),
+                label: Text(AppLocalizations.of(context).upload),
                 onPressed: enabled ? () => _upload(context, ref) : null,
               ),
             ],
@@ -1151,13 +1185,12 @@ class _FilePanel extends ConsumerWidget {
               : viewMode == FileViewMode.tile
               ? GridView.builder(
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                  gridDelegate:
-                      const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 170,
-                        mainAxisExtent: 160,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                      ),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 170,
+                    mainAxisExtent: 160,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
                   itemCount: files.length,
                   itemBuilder: (context, i) => EmbroideryFileCard(
                     file: files[i],
@@ -1194,7 +1227,10 @@ class _FilePanel extends ConsumerWidget {
         final pattern = await notifier.loadPattern(location, file);
         if (!context.mounted) return;
         if (pattern == null) {
-          _snack(context, 'Could not read ${file.fileName}');
+          _snack(
+            context,
+            AppLocalizations.of(context).readFileError(file.fileName),
+          );
           return;
         }
         Navigator.of(context).push(
@@ -1205,7 +1241,7 @@ class _FilePanel extends ConsumerWidget {
         final data = downloaded?.fileData;
         if (!context.mounted) return;
         if (data == null) {
-          _snack(context, 'Download failed');
+          _snack(context, AppLocalizations.of(context).downloadFailed);
           return;
         }
         await saveExpFile(context, ref, data, '${file.fileName}.exp');
@@ -1214,13 +1250,17 @@ class _FilePanel extends ConsumerWidget {
         if (!confirmed || !context.mounted) return;
         final ok = await notifier.delete(location, file);
         if (context.mounted) {
-          _snack(context, ok ? 'Deleted ${file.fileName}' : 'Delete failed');
+          final l10n = AppLocalizations.of(context);
+          _snack(
+            context,
+            ok ? l10n.deletedFile(file.fileName) : l10n.deleteFailed,
+          );
         }
     }
   }
 
   Future<void> _upload(BuildContext context, WidgetRef ref) async {
-    final picked = await openFile(acceptedTypeGroups: const [_expTypeGroup]);
+    final picked = await openFile(acceptedTypeGroups: [_expTypeGroup(context)]);
     if (picked == null || !context.mounted) return;
     final bytes = await picked.readAsBytes();
     if (!context.mounted) return;
@@ -1235,11 +1275,12 @@ class _FilePanel extends ConsumerWidget {
         .read(machineSessionProvider.notifier)
         .upload(location, name, bytes);
     if (context.mounted) {
+      final l10n = AppLocalizations.of(context);
       _snack(
         context,
         result.success
-            ? 'Uploaded $name'
-            : (result.errorMessage ?? 'Upload failed'),
+            ? l10n.uploadedFile(name)
+            : (result.errorMessage ?? l10n.uploadFailed),
       );
     }
   }
@@ -1248,16 +1289,16 @@ class _FilePanel extends ConsumerWidget {
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete file?'),
-        content: Text('Permanently delete "$name" from the machine?'),
+        title: Text(AppLocalizations.of(context).deleteFileTitle),
+        content: Text(AppLocalizations.of(context).deleteFileQuestion(name)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context).cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Delete'),
+            child: Text(AppLocalizations.of(context).delete),
           ),
         ],
       ),
@@ -1270,20 +1311,22 @@ class _FilePanel extends ConsumerWidget {
     return showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('File name'),
+        title: Text(AppLocalizations.of(context).fileName),
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Name on machine'),
+          decoration: InputDecoration(
+            labelText: AppLocalizations.of(context).nameOnMachine,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context).cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Upload'),
+            child: Text(AppLocalizations.of(context).upload),
           ),
         ],
       ),

@@ -4,25 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/app_localizations.dart';
 import '../../state/session.dart';
 
 /// Total machine memory size; the last [_defaultLength] bytes are the default
 /// trace target (0x1000000 - 0x100 = 0xFFFF00).
 const int _memorySize = 0x1000000;
 const int _defaultLength = 64;
-final String _defaultAddress =
-    (_memorySize - 0x100).toRadixString(16).toUpperCase().padLeft(6, '0');
+final String _defaultAddress = (_memorySize - 0x100)
+    .toRadixString(16)
+    .toUpperCase()
+    .padLeft(6, '0');
 
 /// How the captured readings are visualised.
-enum _TraceMode {
-  hex('HEX'),
-  byteGraph('Byte Graph'),
-  wordLGraph('WordL Graph'),
-  wordHGraph('WordH Graph');
-
-  const _TraceMode(this.label);
-  final String label;
-}
+enum _TraceMode { hex, byteGraph, wordLGraph, wordHGraph }
 
 /// A screen that repeatedly reads a small memory window and stacks each reading
 /// as a hex row (newest on top) so changes over time are easy to spot.
@@ -37,8 +32,9 @@ class _MemoryTraceScreenState extends ConsumerState<MemoryTraceScreen> {
   static const List<int> _lengthOptions = [16, 32, 64, 128, 256];
   static const int _maxRows = 200;
 
-  final TextEditingController _address =
-      TextEditingController(text: _defaultAddress);
+  final TextEditingController _address = TextEditingController(
+    text: _defaultAddress,
+  );
   int _length = _defaultLength;
   double _pollMs = 500;
   bool _running = false;
@@ -72,12 +68,16 @@ class _MemoryTraceScreenState extends ConsumerState<MemoryTraceScreen> {
   void _start() {
     final address = int.tryParse(_address.text.trim(), radix: 16);
     if (address == null || address < 0 || address + _length > _memorySize) {
-      setState(() => _error = 'Invalid address for a $_length-byte window');
+      setState(
+        () => _error = AppLocalizations.of(
+          context,
+        ).toolsInvalidWindowAddress(_length),
+      );
       return;
     }
     final session = ref.read(machineSessionProvider);
     if (!session.isConnected) {
-      setState(() => _error = 'Connect to a machine first');
+      setState(() => _error = AppLocalizations.of(context).toolsConnectFirst);
       return;
     }
     setState(() {
@@ -96,11 +96,9 @@ class _MemoryTraceScreenState extends ConsumerState<MemoryTraceScreen> {
 
   Future<void> _pollLoop(int gen, int address, int length) async {
     while (gen == _gen) {
-      final bytes =
-          await ref.read(machineSessionProvider.notifier).readMemoryRange(
-                address,
-                length,
-              );
+      final bytes = await ref
+          .read(machineSessionProvider.notifier)
+          .readMemoryRange(address, length);
       if (gen != _gen || !mounted) return;
       if (bytes == null) {
         // Transient read failure: skip this reading and try again.
@@ -119,7 +117,9 @@ class _MemoryTraceScreenState extends ConsumerState<MemoryTraceScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Memory trace')),
+      appBar: AppBar(
+        title: Text(AppLocalizations.of(context).toolsMemoryTrace),
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -139,6 +139,7 @@ class _MemoryTraceScreenState extends ConsumerState<MemoryTraceScreen> {
   }
 
   Widget _buildControls(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -153,10 +154,10 @@ class _MemoryTraceScreenState extends ConsumerState<MemoryTraceScreen> {
                 inputFormatters: [
                   FilteringTextInputFormatter.allow(RegExp('[0-9a-fA-F]')),
                 ],
-                decoration: const InputDecoration(
-                  labelText: 'Address (hex)',
+                decoration: InputDecoration(
+                  labelText: l10n.toolsAddressHex,
                   prefixText: '0x',
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
                   isDense: true,
                 ),
               ),
@@ -169,13 +170,13 @@ class _MemoryTraceScreenState extends ConsumerState<MemoryTraceScreen> {
                   : (v) => setState(() => _length = v ?? _defaultLength),
               items: [
                 for (final n in _lengthOptions)
-                  DropdownMenuItem(value: n, child: Text('$n bytes')),
+                  DropdownMenuItem(value: n, child: Text(l10n.toolsBytes(n))),
               ],
             ),
             const SizedBox(width: 12),
             FilledButton.icon(
               icon: Icon(_running ? Icons.stop : Icons.play_arrow),
-              label: Text(_running ? 'Stop' : 'Start'),
+              label: Text(_running ? l10n.toolsStop : l10n.toolsStart),
               onPressed: _toggle,
             ),
           ],
@@ -183,27 +184,34 @@ class _MemoryTraceScreenState extends ConsumerState<MemoryTraceScreen> {
         const SizedBox(height: 8),
         Row(
           children: [
-            const Text('View: '),
+            Text(l10n.toolsView),
             DropdownButton<_TraceMode>(
               value: _mode,
-              onChanged: (v) =>
-                  setState(() => _mode = v ?? _TraceMode.hex),
+              onChanged: (v) => setState(() => _mode = v ?? _TraceMode.hex),
               items: [
                 for (final m in _TraceMode.values)
-                  DropdownMenuItem(value: m, child: Text(m.label)),
+                  DropdownMenuItem(
+                    value: m,
+                    child: Text(switch (m) {
+                      _TraceMode.hex => l10n.toolsHex,
+                      _TraceMode.byteGraph => l10n.toolsByteGraph,
+                      _TraceMode.wordLGraph => l10n.toolsWordLGraph,
+                      _TraceMode.wordHGraph => l10n.toolsWordHGraph,
+                    }),
+                  ),
               ],
             ),
             const SizedBox(width: 16),
             const Icon(Icons.speed, size: 20),
             const SizedBox(width: 8),
-            Text('Poll: ${_pollMs.round()} ms'),
+            Text(l10n.toolsPollInterval(_pollMs.round())),
             Expanded(
               child: Slider(
                 min: 100,
                 max: 2000,
                 divisions: 19,
                 value: _pollMs,
-                label: '${_pollMs.round()} ms',
+                label: l10n.toolsMilliseconds(_pollMs.round()),
                 onChanged: (v) => setState(() => _pollMs = v),
               ),
             ),
@@ -218,9 +226,12 @@ class _MemoryTraceScreenState extends ConsumerState<MemoryTraceScreen> {
     if (_rows.isEmpty) {
       return Center(
         child: Text(
-          _running ? 'Waiting for first reading…' : 'Press Start to trace',
-          style: theme.textTheme.bodyMedium
-              ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          _running
+              ? AppLocalizations.of(context).toolsWaitingForReading
+              : AppLocalizations.of(context).toolsStartToTrace,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       );
     }
@@ -308,10 +319,7 @@ class _MemoryTraceScreenState extends ConsumerState<MemoryTraceScreen> {
             children: [
               Container(width: 12, height: 12, color: _seriesColor(i, count)),
               const SizedBox(width: 4),
-              Text(
-                isWord ? 'W$i' : 'B$i',
-                style: theme.textTheme.bodySmall,
-              ),
+              Text(isWord ? 'W$i' : 'B$i', style: theme.textTheme.bodySmall),
             ],
           ),
       ],
@@ -343,7 +351,11 @@ class _HeaderRow extends StatelessWidget {
         children: [
           SizedBox(
             width: _labelWidth,
-            child: Text('addr', style: labelStyle, textAlign: TextAlign.center),
+            child: Text(
+              AppLocalizations.of(context).toolsAddressShort,
+              style: labelStyle,
+              textAlign: TextAlign.center,
+            ),
           ),
           for (var c = 0; c < length; c++)
             Container(
@@ -394,7 +406,9 @@ class _TraceRow extends StatelessWidget {
           width: _labelWidth,
           child: Text(
             '#$rowIndex',
-            style: _monoStyle.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            style: _monoStyle.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
             textAlign: TextAlign.center,
           ),
         ),
@@ -413,7 +427,9 @@ class _TraceRow extends StatelessWidget {
             child: Builder(
               builder: (_) {
                 final isChanged =
-                    previous != null && c < previous!.length && previous![c] != bytes[c];
+                    previous != null &&
+                    c < previous!.length &&
+                    previous![c] != bytes[c];
                 return Text(
                   bytes[c].toRadixString(16).toUpperCase().padLeft(2, '0'),
                   style: _monoStyle.copyWith(

@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/fake_machine.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('TrafficTap records sent and received bytes', () async {
     final machine = FakeMachine();
     await machine.open();
@@ -37,12 +38,15 @@ void main() {
       fake.memory[0x1000 + i] = (i * 2) & 0xFF;
     }
 
-    final container = ProviderContainer(overrides: [
-      transportFactoryProvider
-          .overrideWithValue((port, {int baudRate = 19200}) => fake),
-      protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
-      controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
-    ]);
+    final container = ProviderContainer(
+      overrides: [
+        transportFactoryProvider.overrideWithValue(
+          (port, {int baudRate = 19200}) => fake,
+        ),
+        protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+        controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+      ],
+    );
     addTearDown(container.dispose);
 
     final notifier = container.read(machineSessionProvider.notifier);
