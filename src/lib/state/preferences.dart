@@ -9,6 +9,27 @@ import '../l10n/app_localizations.dart';
 /// and simply skip persistence.
 final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) => null);
 
+final apiServerEnabledProvider = NotifierProvider<ApiServerEnabled, bool>(
+  ApiServerEnabled.new,
+);
+
+class ApiServerEnabled extends Notifier<bool> {
+  @override
+  bool build() =>
+      ref.read(sharedPreferencesProvider)?.getBool('api_server_enabled') ??
+      false;
+
+  Future<void> select(bool enabled) async {
+    final saved = await ref
+        .read(sharedPreferencesProvider)
+        ?.setBool('api_server_enabled', enabled);
+    if (saved == false) {
+      throw StateError('Could not save API server preference');
+    }
+    state = enabled;
+  }
+}
+
 /// Null follows the system language list.
 final preferredLocaleProvider = NotifierProvider<PreferredLocale, Locale?>(
   PreferredLocale.new,

@@ -19,10 +19,11 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
 
 ## Features
 
-- English and French interface, selected automatically from the operating
-  system's preferred languages (or browser languages on the web). Regional
-  French variants are supported; English is the fallback for other languages.
-  Use **File > Settings…** to choose English or French explicitly, or keep
+- English, French, Spanish, German, Italian, Simplified Chinese and Japanese
+  interface, selected automatically from the operating system's preferred
+  languages (or browser languages on the web). Regional variants are supported;
+  English is the fallback for other languages.
+  Use **File > Settings…** to choose a language explicitly, or keep
   **System default**. The language changes immediately and is remembered
   across restarts.
 - Auto-detect new serial ports when USB-to-Serial adapters are connected.
@@ -85,14 +86,16 @@ For advanced users, you can help contribute and access your embroidery machine o
 
 ### Translations
 
-UI messages live in `src/lib/l10n/app_en.arb` and `app_fr.arb`. English is the
-template; add matching keys and translate their placeholders rather than
+UI messages live in `src/lib/l10n/app_<language>.arb`. English (`app_en.arb`) is the
+template; add matching keys and preserve their placeholder names rather than
 embedding display text in widgets. Run `flutter gen-l10n` from `src` after
 editing translations (`flutter pub get` also generates them). Generated
 `app_localizations*.dart` files are not checked in. To add another language, add
 an `app_<language>.arb` file; Flutter generates the supported locale list.
+Keep English first using `preferred-supported-locales` in `src/l10n.yaml` so
+unsupported languages continue to fall back to English.
 Also add the language to `CFBundleLocalizations` in the macOS runner's
-`Info.plist`.
+`Info.plist` and to the language selector in `src/lib/ui/settings_dialog.dart`.
 
 Machine-reported firmware strings, pattern filenames and raw protocol
 diagnostics are preserved rather than translated.

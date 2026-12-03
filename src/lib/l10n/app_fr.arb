@@ -1,4 +1,18 @@
 {
+  "enableApiServer": "Activer le serveur API local",
+  "apiServerDescription": "Autoriser l'accès API depuis cet ordinateur lorsque la connexion est établie et inactive. Utilise le port 8090.",
+  "apiServerListening": "En écoute sur {address}",
+  "@apiServerListening": {
+    "placeholders": {
+      "address": {"type": "String"}
+    }
+  },
+  "apiServerError": "Erreur du serveur API : {error}",
+  "@apiServerError": {
+    "placeholders": {
+      "error": {"type": "String"}
+    }
+  },
   "@@locale": "fr",
   "settingsMenu": "Paramètres…",
   "settingsTitle": "Paramètres",

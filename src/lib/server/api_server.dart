@@ -11,6 +11,12 @@ import '../domain/models/firmware_info.dart';
 import '../protocol/machine_controller.dart';
 import 'machine_connection.dart';
 
+typedef MachineOperationRunner =
+    Future<T> Function<T>(
+      Future<T> Function(MachineController) operation, {
+      bool refreshFiles,
+    });
+
 /// HTTP access to a locally attached machine or an optional network relay.
 class ApiServer {
   ApiServer({
@@ -18,9 +24,21 @@ class ApiServer {
     this.token,
     this.log,
     this.controllerTiming = const ControllerTiming(),
-  });
+  }) : runWithSession = null,
+       cachedPreview = null;
 
-  final MachineConnection Function() connectToMachine;
+  /// Borrows an existing connection without opening or closing its transport.
+  ApiServer.session({
+    required this.runWithSession,
+    this.cachedPreview,
+    this.token,
+    this.log,
+  }) : connectToMachine = null,
+       controllerTiming = const ControllerTiming();
+
+  final MachineConnection Function()? connectToMachine;
+  final MachineOperationRunner? runWithSession;
+  final Uint8List? Function(StorageLocation, EmbroideryFile)? cachedPreview;
   final String? token;
   final void Function(String message)? log;
   final ControllerTiming controllerTiming;
@@ -208,7 +226,7 @@ class ApiServer {
             }
             throw _ApiError(502, 'upload_failed', message);
           }
-        });
+        }, refreshFiles: true);
         job!.state = 'saved';
         return;
       }
@@ -245,7 +263,11 @@ class ApiServer {
             return null;
           }
           final data = path == '/api/v1/preview'
-              ? await controller.readEmbroideryFilePreview(storage, file.fileId)
+              ? cachedPreview?.call(storage, file) ??
+                    await controller.readEmbroideryFilePreview(
+                      storage,
+                      file.fileId,
+                    )
               : (await controller.readEmbroideryFile(
                   storage,
                   file.fileId,
@@ -260,7 +282,7 @@ class ApiServer {
           return path == '/api/v1/preview'
               ? data
               : ExpWriter.stripTrailingStop(data);
-        });
+        }, refreshFiles: method == 'DELETE');
         if (bytes == null) {
           response.statusCode = 204;
         } else {
@@ -320,8 +342,9 @@ class ApiServer {
   }
 
   Future<T> _withMachine<T>(
-    Future<T> Function(MachineController) operation,
-  ) async {
+    Future<T> Function(MachineController) operation, {
+    bool refreshFiles = false,
+  }) async {
     if (_busy) {
       throw const _ApiError(
         409,
@@ -332,14 +355,15 @@ class ApiServer {
     _busy = true;
     _operationDone = Completer<void>();
     try {
-      final connection = connectToMachine();
+      if (runWithSession case final run?) {
+        return await run(operation, refreshFiles: refreshFiles);
+      }
+      final connection = connectToMachine!();
       try {
         final engine = await connection.open();
         return await operation(
           MachineController(engine, timing: controllerTiming),
         );
-      } on MachineConnectionException catch (error) {
-        throw _ApiError(error.status, error.code, error.message);
       } finally {
         try {
           await connection.close();
@@ -347,6 +371,8 @@ class ApiServer {
           stderr.writeln('Could not close the machine connection: $error');
         }
       }
+    } on MachineConnectionException catch (error) {
+      throw _ApiError(error.status, error.code, error.message);
     } finally {
       _busy = false;
       _operationDone!.complete();

@@ -7,6 +7,29 @@ preview, and deletion. Sewing controls stay on the machine.
 
 ## Start it
 
+### From the desktop app
+
+Open **File > Settings** and turn on **Enable local API server**. The setting is
+remembered across restarts and defaults to off. The app listens only at
+**http://127.0.0.1:8090**, without a token, using the same endpoints below.
+This option is not available in the web app.
+
+Machine requests share the app's existing serial or relay connection; they never
+open a second connection. Connect the app first. Machine requests return HTTP
+`503` (`machine_unavailable`) while disconnected and HTTP `409` (`machine_busy`)
+while the app or another API request is using the machine, including background
+memory reads. While an API operation runs, UI machine operations and disconnect
+are blocked. Status and upload-job polling remain available.
+
+Preview requests reuse matching cached thumbnails when available. Uploads and
+deletes refresh the app's file lists and thumbnails before releasing the machine.
+Disabling the server stops accepting requests; an already accepted machine
+operation finishes before the shared session becomes idle.
+If port 8090 is occupied, Settings displays the startup error; stop the other
+listener and toggle the setting off and on to retry.
+
+### From the command line
+
 From the repository root on macOS or Linux:
 
 ```sh

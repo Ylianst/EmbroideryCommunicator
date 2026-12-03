@@ -1,4 +1,18 @@
 {
+  "enableApiServer": "Enable local API server",
+  "apiServerDescription": "Allow API access from this computer while connected and idle. Uses port 8090.",
+  "apiServerListening": "Listening at {address}",
+  "@apiServerListening": {
+    "placeholders": {
+      "address": {"type": "String"}
+    }
+  },
+  "apiServerError": "API server error: {error}",
+  "@apiServerError": {
+    "placeholders": {
+      "error": {"type": "String"}
+    }
+  },
   "@@locale": "en",
   "settingsMenu": "Settings…",
   "settingsTitle": "Settings",

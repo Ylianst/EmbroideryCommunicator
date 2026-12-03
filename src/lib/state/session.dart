@@ -21,6 +21,7 @@ import '../protocol/relay/tcp_relay_connection.dart';
 import '../protocol/relay/traffic_tap_connection.dart';
 import '../protocol/serial_protocol_engine.dart';
 import '../services/traffic_log.dart';
+import '../server/machine_connection.dart';
 import '../transport/serial_transport.dart';
 import '../transport/traffic_tap.dart';
 import '../transport/transport.dart';
@@ -123,8 +124,66 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   Future<void> Function()? _cleanup;
   bool _firmwareActive = false;
   bool _firmwareCancelled = false;
+  bool _apiActive = false;
+  int _memoryOperations = 0;
 
   MachineController? get controller => _controller;
+
+  Future<T> runApiOperation<T>(
+    Future<T> Function(MachineController) operation, {
+    bool refreshFiles = false,
+  }) async {
+    final controller = _controller;
+    if (!state.isConnected || controller == null) {
+      throw MachineConnectionException(
+        'machine_unavailable',
+        _l10n.notConnected,
+        status: 503,
+      );
+    }
+    if (state.busy || _apiActive || _memoryOperations > 0) {
+      throw MachineConnectionException(
+        'machine_busy',
+        _l10n.machineBusy,
+        status: 409,
+      );
+    }
+    _apiActive = true;
+    state = state.copyWith(busy: true);
+    try {
+      return await operation(controller);
+    } finally {
+      try {
+        if (refreshFiles && ref.mounted) await _refresh();
+      } finally {
+        _apiActive = false;
+        if (ref.mounted) {
+          state = state.copyWith(busy: false, message: _l10n.ready);
+        }
+      }
+    }
+  }
+
+  Uint8List? cachedPreview(StorageLocation storage, EmbroideryFile file) {
+    final files = storage == StorageLocation.pcCard
+        ? state.pcCardFiles
+        : state.moduleFiles;
+    return files
+        .where(
+          (cached) =>
+              cached.fileId == file.fileId &&
+              cached.fileName == file.fileName &&
+              cached.fileAttributes == file.fileAttributes,
+        )
+        .firstOrNull
+        ?.previewImageData;
+  }
+
+  bool get _blockedByApi {
+    if (!_apiActive) return false;
+    state = state.copyWith(message: _l10n.machineBusy);
+    return true;
+  }
 
   @override
   MachineSessionState build() {
@@ -341,6 +400,11 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   /// Reads firmware and file listings from the machine.
   Future<void> refresh() async {
+    if (_blockedByApi) return;
+    await _refresh();
+  }
+
+  Future<void> _refresh() async {
     if (_firmwareActive) return;
     final controller = _controller;
     if (controller == null) return;
@@ -407,6 +471,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     StorageLocation location,
     EmbroideryFile file,
   ) async {
+    if (_blockedByApi) return null;
     if (_firmwareActive) return null;
     final controller = _controller;
     if (controller == null) return null;
@@ -436,6 +501,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     String name,
     Uint8List expBytes,
   ) async {
+    if (_blockedByApi) return CommandResult.failure(_l10n.machineBusy);
     if (_firmwareActive) {
       return CommandResult.failure(_l10n.firmwareBusy);
     }
@@ -461,6 +527,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   /// Deletes a file, then refreshes listings.
   Future<bool> delete(StorageLocation location, EmbroideryFile file) async {
+    if (_blockedByApi) return false;
     if (_firmwareActive) return false;
     final controller = _controller;
     if (controller == null) return false;
@@ -478,36 +545,54 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   }
 
   /// Reads 32 (or 256 with [large]) bytes at [address] for the memory viewer.
-  Future<CommandResult?> readMemory(int address, {bool large = false}) {
+  Future<CommandResult?> readMemory(int address, {bool large = false}) async {
+    if (_blockedByApi) return CommandResult.failure(_l10n.machineBusy);
     if (_firmwareActive) {
-      return Future.value(CommandResult.failure(_l10n.firmwareBusy));
+      return CommandResult.failure(_l10n.firmwareBusy);
     }
     final controller = _controller;
-    if (controller == null) return Future.value(null);
-    return large
-        ? controller.engine.largeRead(address)
-        : controller.engine.read(address);
+    if (controller == null) return null;
+    _memoryOperations++;
+    try {
+      return await (large
+          ? controller.engine.largeRead(address)
+          : controller.engine.read(address));
+    } finally {
+      _memoryOperations--;
+    }
   }
 
   /// Reads exactly [length] bytes at [address], or null on failure.
   Future<Uint8List?> readMemoryRange(int address, int length) async {
+    if (_blockedByApi) return null;
     if (_firmwareActive) return null;
     final engine = _controller?.engine;
     if (engine == null || length <= 0) return null;
-    final result = await engine.readMemoryBlock(address, length);
-    if (!result.success || result.binaryData == null) return null;
-    return result.binaryData;
+    _memoryOperations++;
+    try {
+      final result = await engine.readMemoryBlock(address, length);
+      if (!result.success || result.binaryData == null) return null;
+      return result.binaryData;
+    } finally {
+      _memoryOperations--;
+    }
   }
 
   /// Returns the machine's checksum over [length] bytes at [address], or null
   /// on failure. Used for cheap change detection without transferring data.
   Future<int?> memorySum(int address, int length) async {
+    if (_blockedByApi) return null;
     if (_firmwareActive) return null;
     final engine = _controller?.engine;
     if (engine == null || length <= 0) return null;
-    final result = await engine.sum(address, length);
-    if (!result.success || result.response == null) return null;
-    return int.tryParse(result.response!.trim(), radix: 16);
+    _memoryOperations++;
+    try {
+      final result = await engine.sum(address, length);
+      if (!result.success || result.response == null) return null;
+      return int.tryParse(result.response!.trim(), radix: 16);
+    } finally {
+      _memoryOperations--;
+    }
   }
 
   bool _dumpCancelled = false;
@@ -531,6 +616,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     int maxRetries = 10,
     Duration retryDelay = const Duration(seconds: 3),
   }) async {
+    if (_blockedByApi) return null;
     if (_firmwareActive) return null;
     final controller = _controller;
     final engine = controller?.engine;
@@ -692,6 +778,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   /// Disconnects and releases resources.
   Future<void> disconnect() async {
+    if (_blockedByApi) return;
     if (_firmwareActive) {
       state = state.copyWith(message: _l10n.cancelFirmwareBeforeDisconnect);
       return;
