@@ -190,3 +190,9 @@ warning is printed and the version is omitted. `--output` overrides the filename
 If a block ultimately fails after all retries (or you press `Ctrl+C`), the
 partial dump collected so far is still written to the output file.
 
+
+## HTTP machine API
+
+For direct serial access from design software, use the [API server](../docs/ApiServer.md).
+Run `./api-server` from the repository root on the computer with the serial cable.
+This Node server is not required for the API.

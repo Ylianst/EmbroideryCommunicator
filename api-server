@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Run the headless API from any working directory.
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+# Prefer Flutter's bundled Dart so dependencies match the desktop app.
+if command -v flutter >/dev/null 2>&1; then
+  flutter_bin=$(command -v flutter)
+  # Resolve symlinks (Homebrew commonly links bin/flutter).
+  while [[ -L $flutter_bin ]]; do
+    link=$(readlink "$flutter_bin")
+    if [[ $link == /* ]]; then flutter_bin=$link; else flutter_bin=$(dirname "$flutter_bin")/$link; fi
+  done
+  dart_bin=$(cd "$(dirname "$flutter_bin")" && pwd)/cache/dart-sdk/bin/dart
+else
+  dart_bin=$(command -v dart || true)
+fi
+if [[ ! -x $dart_bin ]]; then
+  echo 'Install Flutter, then run ./api-server again.' >&2
+  exit 1
+fi
+if [[ ! -f $root/src/.dart_tool/package_config.json ]]; then
+  if ! command -v flutter >/dev/null 2>&1; then
+    echo 'First-time setup requires Flutter: cd src && flutter pub get' >&2
+    exit 1
+  fi
+  (cd "$root/src" && flutter pub get)
+fi
+
+# Reuse the serial library shipped in a desktop build/install when available.
+# LIBSERIALPORT_PATH always takes precedence. Otherwise the OS loader may find it.
+if [[ -z ${LIBSERIALPORT_PATH:-} ]]; then
+  for candidate in \
+    "$root"/src/build/macos/Build/Products/{Release,Debug}/*.app/Contents/Frameworks/libserialport.framework/libserialport \
+    /Applications/*Embroidery*.app/Contents/Frameworks/libserialport.framework/libserialport \
+    "$root"/src/build/linux/*/{release,debug}/bundle/lib/libserialport.so \
+    /opt/homebrew/lib/libserialport.dylib /usr/local/lib/libserialport.dylib \
+    /usr/lib/*/libserialport.so.0 /usr/lib/libserialport.so.0; do
+    if [[ -f $candidate ]]; then export LIBSERIALPORT_PATH=$candidate; break; fi
+  done
+fi
+cd "$root/src"
+if [[ ${1:-} == --build ]]; then
+  if [[ $# != 1 ]]; then echo 'Usage: ./api-server --build' >&2; exit 64; fi
+  if [[ -z ${LIBSERIALPORT_PATH:-} || ! -f $LIBSERIALPORT_PATH ]]; then
+    echo 'Set LIBSERIALPORT_PATH to the serial library to include in the bundle. See docs/ApiServer.md.' >&2
+    exit 1
+  fi
+  serial_copy=$(mktemp)
+  trap 'rm -f "$serial_copy"' EXIT
+  cp "$LIBSERIALPORT_PATH" "$serial_copy"
+  "$dart_bin" --suppress-analytics build cli --target bin/api_server.dart --output "$root/build/api-server"
+  bundle="$root/build/api-server/bundle"
+  mkdir -p "$bundle/lib"
+  cp "$serial_copy" "$bundle/lib/serialport"
+  cat > "$bundle/api-server" <<'LAUNCHER'
+#!/usr/bin/env sh
+root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export LIBSERIALPORT_PATH="$root/lib/serialport"
+exec "$root/bin/api_server" "$@"
+LAUNCHER
+  chmod +x "$bundle/api-server"
+  echo "Built $bundle"
+  echo 'Copy this whole directory to a machine with the same OS and architecture. Run its api-server launcher.'
+  exit 0
+fi
+exec "$dart_bin" --packages=.dart_tool/package_config.json bin/api_server.dart "$@"

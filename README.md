@@ -57,6 +57,14 @@ So far, this software has only been tested on my own machine:
 - You should see the machine information appear and existing patterns in the embroidery module and PC card.
 - I suggest using [InkScape](https://inkscape.org/) with the [Ink/Stitch](https://inkstitch.org/) extension to create or edit embroidery patterns. Work in Ink/Stitch using the .SVG format, and when ready export to .EXP format to upload to the machine.
 
+## Local API server
+
+Run `./api-server` on the computer with the serial cable attached (Windows:
+`api-server.cmd`). It selects the USB serial adapter and serves the API at
+`http://127.0.0.1:8090`. No relay or local token setup is required.
+See [API server setup and requests](docs/ApiServer.md) for uploads, port selection,
+portable native bundles, and optional network access.
+
 ## Extras
 
 For advanced users, you can help contribute and access your embroidery machine over the network.
