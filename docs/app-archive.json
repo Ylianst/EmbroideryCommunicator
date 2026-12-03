@@ -3,28 +3,28 @@
   "appName": "Embroidery Communicator",
   "items": [
     {
-      "version": "0.0.6",
-      "buildNumber": 5,
+      "version": "0.0.7",
+      "buildNumber": 7,
       "platform": "linux",
       "channel": "stable",
       "mandatory": false,
-      "release": "https://ylianst.github.io/EmbroideryCommunicator/releases/0.0.6/linux-arm64/release.json"
+      "release": "https://ylianst.github.io/EmbroideryCommunicator/releases/0.0.7/linux-arm64/release.json"
     },
     {
-      "version": "0.0.6",
-      "buildNumber": 5,
+      "version": "0.0.7",
+      "buildNumber": 7,
       "platform": "macos",
       "channel": "stable",
       "mandatory": false,
-      "release": "https://ylianst.github.io/EmbroideryCommunicator/releases/0.0.6/macos/release.json"
+      "release": "https://ylianst.github.io/EmbroideryCommunicator/releases/0.0.7/macos/release.json"
     },
     {
-      "version": "0.0.6",
-      "buildNumber": 5,
+      "version": "0.0.7",
+      "buildNumber": 7,
       "platform": "windows",
       "channel": "stable",
       "mandatory": false,
-      "release": "https://ylianst.github.io/EmbroideryCommunicator/releases/0.0.6/windows-x64/release.json"
+      "release": "https://ylianst.github.io/EmbroideryCommunicator/releases/0.0.7/windows-x64/release.json"
     }
   ]
 }
