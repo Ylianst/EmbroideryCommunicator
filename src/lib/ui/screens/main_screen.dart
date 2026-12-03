@@ -264,7 +264,11 @@ class _MainScreenState extends ConsumerState<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final session = ref.watch(machineSessionProvider);
+    // File and preview arrivals must not rebuild the menus and app scaffold.
+    ref.watch(machineSessionProvider.select(
+      (s) => (s.status, s.busy),
+    ));
+    final session = ref.read(machineSessionProvider);
     final connecting = session.isConnecting;
 
     return AppMenuBar(
@@ -321,7 +325,7 @@ class _MainScreenState extends ConsumerState<MainScreen> {
         // content down when work starts.
         body: Stack(
           children: [
-            _ConnectedView(session: session),
+            const _ConnectedView(),
             if (session.busy)
               const Positioned(
                 top: 0,
@@ -621,9 +625,7 @@ class _ConnectDialog extends ConsumerWidget {
 }
 
 class _ConnectedView extends ConsumerStatefulWidget {
-  const _ConnectedView({required this.session});
-
-  final MachineSessionState session;
+  const _ConnectedView();
 
   @override
   ConsumerState<_ConnectedView> createState() => _ConnectedViewState();
@@ -662,7 +664,10 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
 
   @override
   Widget build(BuildContext context) {
-    final session = widget.session;
+    ref.watch(machineSessionProvider.select(
+      (s) => (s.status, s.busy, s.message, s.sewing, s.module, s.pcCardPresent),
+    ));
+    final session = ref.read(machineSessionProvider);
     final showPcCard = session.pcCardPresent;
     final visible = ref.watch(visibleTabsProvider);
 
@@ -683,7 +688,6 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
       _FilePanel(
         title: 'Embroidery module',
         location: StorageLocation.embroideryModuleMemory,
-        files: session.moduleFiles,
         enabled:
             session.isConnected && session.module != null && !session.busy,
         // Module firmware 1.xx lets the PC at the card and nothing else.
@@ -700,7 +704,6 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
         _FilePanel(
           title: 'PC card',
           location: StorageLocation.pcCard,
-          files: session.pcCardFiles,
           enabled: !session.busy,
           emptyMessage: emptyFor('No files on the PC card'),
         ),
@@ -1093,18 +1096,19 @@ class _FilePanel extends ConsumerWidget {
   const _FilePanel({
     required this.title,
     required this.location,
-    required this.files,
     required this.enabled,
     this.emptyMessage = 'No files',
   });
   final String title;
   final StorageLocation location;
-  final List<EmbroideryFile> files;
   final bool enabled;
   final String emptyMessage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final files = ref.watch(machineSessionProvider.select(
+      (s) => location == StorageLocation.pcCard ? s.pcCardFiles : s.moduleFiles,
+    ));
     final viewMode = ref.watch(fileViewModeProvider).of(location);
     // While a download is running, ignore taps so patterns can't be opened
     // multiple times over the same busy connection.

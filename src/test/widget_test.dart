@@ -1,7 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:embroidery_communicator/app.dart';
+import 'package:embroidery_communicator/domain/models/embroidery_file.dart';
+import 'package:embroidery_communicator/domain/models/enums.dart' as machine;
+import 'package:embroidery_communicator/domain/models/firmware_info.dart';
 import 'package:embroidery_communicator/state/port_providers.dart';
 import 'package:embroidery_communicator/state/preferences.dart';
+import 'package:embroidery_communicator/state/session.dart';
 import 'package:embroidery_communicator/transport/port_discovery.dart';
+import 'package:embroidery_communicator/ui/widgets/app_menu.dart';
+import 'package:embroidery_communicator/ui/widgets/preview_thumbnail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,7 +30,74 @@ class _FakePortDiscovery implements PortDiscovery {
   void dispose() {}
 }
 
+class _LoadingSession extends MachineSessionNotifier {
+  @override
+  MachineSessionState build() => MachineSessionState(
+    status: machine.ConnectionState.connected,
+    busy: true,
+    module: FirmwareInfo(mode: machine.SessionMode.embroideryModule),
+  );
+
+  void publish(MachineSessionState value) => state = value;
+}
+
 void main() {
+  testWidgets('file updates leave menus and machine-information tabs unchanged', (
+    tester,
+  ) async {
+    final notifier = _LoadingSession();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [machineSessionProvider.overrideWith(() => notifier)],
+        child: const EmbroideryCommunicatorApp(),
+      ),
+    );
+    await tester.pump();
+    final context = tester.element(find.byType(EmbroideryCommunicatorApp));
+    final container = ProviderScope.containerOf(context);
+
+    await tester.tap(find.widgetWithText(Tab, 'Embroidery'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final menu = tester.widget<AppMenuBar>(find.byType(AppMenuBar));
+    final tabs = tester.widget<TabBar>(find.byType(TabBar));
+    final file = EmbroideryFile(fileId: 1, fileName: 'Incoming pattern');
+
+    notifier.publish(
+      container.read(machineSessionProvider).copyWith(moduleFiles: [file]),
+    );
+    await tester.pump();
+    expect(find.text('Incoming pattern'), findsOneWidget);
+    expect(identical(tester.widget(find.byType(AppMenuBar)), menu), isTrue);
+    expect(identical(tester.widget(find.byType(TabBar)), tabs), isTrue);
+
+    file.previewImageData = Uint8List(558)..[0] = 0xff;
+    notifier.publish(
+      container.read(machineSessionProvider).copyWith(moduleFiles: [file]),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<PreviewThumbnail>(find.byType(PreviewThumbnail)).data,
+      same(file.previewImageData),
+    );
+    expect(identical(tester.widget(find.byType(AppMenuBar)), menu), isTrue);
+    expect(identical(tester.widget(find.byType(TabBar)), tabs), isTrue);
+
+    notifier.publish(
+      container.read(machineSessionProvider).copyWith(busy: false, message: 'Ready'),
+    );
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.text('Ready'), findsOneWidget);
+    expect(
+      tester.widget<OutlinedButton>(
+        find.widgetWithText(OutlinedButton, 'Disconnect'),
+      ).onPressed,
+      isNotNull,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('baud menu offers all rates and selects 115200', (tester) async {
     await tester.pumpWidget(
       const ProviderScope(child: EmbroideryCommunicatorApp()),

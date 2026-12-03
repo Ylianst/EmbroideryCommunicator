@@ -24,14 +24,14 @@ void main() {
     final first = ProviderContainer(overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
     ]);
-    expect(first.read(preferredBaudRateProvider), 0);
-    await first.read(preferredBaudRateProvider.notifier).select(115200);
+    expect(first.read(preferredBaudRateProvider), 115200);
+    await first.read(preferredBaudRateProvider.notifier).select(0);
     first.dispose();
     final second = ProviderContainer(overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
     ]);
     addTearDown(second.dispose);
-    expect(second.read(preferredBaudRateProvider), 115200);
+    expect(second.read(preferredBaudRateProvider), 0);
   });
   test('connect detects the machine and loads empty file lists', () async {
     final fake = FakeMachine();
@@ -53,8 +53,24 @@ void main() {
     expect(state.isConnected, isTrue);
     expect(state.moduleFiles, isEmpty);
     expect(state.pcCardPresent, isFalse);
-    expect(state.baudRate, 19200);
-    expect(fake.commandLog.where((c) => c.startsWith('J')), isEmpty);
+    expect(state.baudRate, 115200);
+    expect(fake.commandLog, contains('J02'));
+    expect(
+      fake.commandLog.indexOf('J02'),
+      lessThan(fake.commandLog.indexWhere((c) => c.startsWith('R200100'))),
+    );
+  });
+
+  test('saved baud preferences override the new default', () async {
+    for (final baud in [0, 19200, 57600, 115200]) {
+      SharedPreferences.setMockInitialValues({'baud_rate': baud});
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+      ]);
+      expect(container.read(preferredBaudRateProvider), baud);
+      container.dispose();
+    }
   });
 
   test(
@@ -288,7 +304,8 @@ void main() {
       final notifier = container.read(machineSessionProvider.notifier);
       await notifier.connectNetwork('127.0.0.1', server.port);
       expect(container.read(machineSessionProvider).isConnected, isTrue);
-        expect(container.read(machineSessionProvider).baudRate, 57600);
+        expect(container.read(machineSessionProvider).baudRate, 115200);
+        expect(relay.requestLog, containsAllInOrder(['GCFG', 'BAUD']));
         expect((await notifier.selectBaudRate(115200)).success, isTrue);
         expect(container.read(machineSessionProvider).baudRate, 115200);
         expect(relay.baudRate, 115200);

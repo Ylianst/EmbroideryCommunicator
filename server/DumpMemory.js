@@ -11,7 +11,7 @@
  * preserved if a block ultimately fails.
  *
  * Usage:
- *   node DumpMemory.js --port <serial> --module <sewing|embroidery> [--output <file>]
+ *   node DumpMemory.js --port <serial> --module <sewing|embroidery> [--baudrate <rate>] [--output <file>]
  *
  * Uses the bundled SerialStack.js for serial communication.
  */
@@ -40,8 +40,10 @@ REQUIRED:
                            embroidery (embroidery module)
 
 OPTIONS:
+  --baudrate, -b <rate>  Download baud rate: 19200, 57600 or 115200
+                         (default: try 115200, keep detected rate on failure)
   --output, -o <file>    Output file. Defaults to
-                         MemoryDump-<Module>-<YYYY-MM-DD_HH-MM-SS>.bin
+                         memory-<sewing|embroidery>-<version>-<YYYYMMDD-HHMMSS>.bin
   --start <hex>          Start address (default: 000000)
   --end <hex>            End address, exclusive (default: 1000000)
   --debug, -d [level]    Show serial debug output (level defaults to 1)
@@ -49,6 +51,7 @@ OPTIONS:
 
 EXAMPLES:
   node DumpMemory.js -p COM3 -m sewing
+  node DumpMemory.js -p COM3 -m sewing -b 115200
   node DumpMemory.js -p /dev/ttyUSB0 -m embroidery -o backup.bin
   node DumpMemory.js -p COM3 -m sewing --debug
 `);
@@ -91,6 +94,15 @@ function parseArgs(argv) {
       case '-o':
         opts.output = next();
         break;
+      case '--baudrate':
+      case '-b': {
+        const value = next();
+        if (!['19200', '57600', '115200'].includes(value)) {
+          throw new Error(`Invalid baud rate: ${value} (use 19200, 57600 or 115200)`);
+        }
+        opts.baudRate = Number(value);
+        break;
+      }
       case '--start':
         opts.start = parseHex(next(), '--start');
         break;
@@ -122,13 +134,30 @@ function resolveModule(value) {
   return null;
 }
 
-function defaultFileName(moduleLabel) {
+function defaultFileName(moduleKey, version) {
   const now = new Date();
   const p = (n) => String(n).padStart(2, '0');
   const stamp =
-    `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}` +
-    `_${p(now.getHours())}-${p(now.getMinutes())}-${p(now.getSeconds())}`;
-  return `MemoryDump-${moduleLabel}-${stamp}.bin`;
+    `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}` +
+    `-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
+  const versionTag = version ? `-${version.trim().replace(/[^A-Za-z0-9._-]+/g, '_')}` : '';
+  return `memory-${moduleKey}${versionTag}-${stamp}.bin`;
+}
+
+async function readFirmwareVersion(serialStack) {
+  // Match the app's 96-byte firmware identity read for the selected module.
+  const chunks = [];
+  for (let offset = 0; offset < 96; offset += 32) {
+    const hex = await serialStack.read(addressString(0x200100 + offset));
+    if (!/^[0-9a-f]{64}$/i.test(hex)) {
+      throw new Error('Invalid firmware identity response');
+    }
+    chunks.push(Buffer.from(hex, 'hex'));
+  }
+  const data = Buffer.concat(chunks);
+  const end = data.indexOf(0);
+  return data.subarray(0, end === -1 ? data.length : end)
+    .toString('latin1').replace(/[^\x20-\x7E]/g, '').trim();
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -230,7 +259,7 @@ async function run(opts) {
   }
   if (opts.end <= opts.start) throw new Error('End address must be greater than start');
 
-  const outputPath = opts.output || defaultFileName(module.label);
+  let outputPath = opts.output;
 
   // Lazily require so --help works without the serialport native module.
   let SerialStack;
@@ -246,11 +275,10 @@ async function run(opts) {
   out(`Serial port: ${opts.port}`);
   out(`Module:      ${module.label}`);
   out(`Range:       0x${addressString(opts.start)} .. 0x${addressString(opts.end)} (${formatBytes(total)})`);
-  out(`Output:      ${path.resolve(outputPath)}`);
   out('');
 
   const serialStack = new SerialStack(opts.port, 19200);
-  const output = fs.createWriteStream(outputPath);
+  let output;
 
   let cancelled = false;
   const onSigint = () => {
@@ -270,16 +298,31 @@ async function run(opts) {
     await serialStack.open();
     out(`Serial port open at ${serialStack.baudRate} baud`);
 
-    if (serialStack.baudRate !== 57600) {
+    const targetBaudRate = opts.baudRate === undefined ? 115200 : opts.baudRate;
+    if (serialStack.baudRate !== targetBaudRate) {
       try {
-        await serialStack.upgradeSpeed();
-        out(`Upgraded to ${serialStack.baudRate} baud`);
+        await serialStack.changeBaudRate(targetBaudRate);
+        out(`Changed to ${serialStack.baudRate} baud`);
       } catch (error) {
+        if (opts.baudRate !== undefined) {
+          throw new Error(`Could not select ${targetBaudRate} baud: ${error.message}`);
+        }
         out(`Staying at ${serialStack.baudRate} baud: ${error.message}`);
       }
     }
 
     await selectModule(serialStack, module.key);
+    let version = '';
+    try {
+      version = await readFirmwareVersion(serialStack);
+      if (!version) throw new Error('Firmware version is empty');
+      out(`Firmware:    ${version}`);
+    } catch (error) {
+      errOut(`Warning: could not detect firmware version: ${error.message}`);
+    }
+    outputPath = outputPath || defaultFileName(module.key, version);
+    out(`Output:      ${path.resolve(outputPath)}`);
+    output = fs.createWriteStream(outputPath);
     out('\nDumping memory:');
 
     let addr = opts.start;
@@ -300,7 +343,7 @@ async function run(opts) {
     complete = addr >= opts.end;
   } finally {
     process.removeListener('SIGINT', onSigint);
-    await new Promise((resolve) => output.end(resolve));
+    if (output) await new Promise((resolve) => output.end(resolve));
     try {
       if (module.key === 'embroidery' && serialStack.isOpen) {
         await serialStack.EndEmbroiderySession();
@@ -352,4 +395,8 @@ function main() {
   });
 }
 
-main();
+if (require.main === module) {
+  main();
+}
+
+module.exports = { parseArgs, run };

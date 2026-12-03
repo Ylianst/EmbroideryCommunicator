@@ -29,7 +29,8 @@ one disconnects.
 
 **Tools > Baud Rate** supports remote 19200, 57600 and 115200 baud selection.
 The server retains the auto-detected machine rate unless the client requests a
-change; **Don't change** is the default. Update the whole server bundle and
+change; the app defaults to **115200** unless a different selection is saved.
+Choose **Don't change** to keep the detected rate. Update the whole server bundle and
 the hosted web app to enable baud control and actual-rate reporting.
 
 ## Firmware updates
@@ -157,6 +158,9 @@ node DumpMemory.js --port /dev/ttyUSB0 --module sewing
 
 # Dump the embroidery module to a specific file
 node DumpMemory.js -p COM3 -m embroidery -o backup.bin
+
+# Download at 115200 baud
+node DumpMemory.js -p COM3 -m sewing --baudrate 115200
 ```
 
 Options:
@@ -165,11 +169,23 @@ Options:
 | ---------------- | ------------------------------------------------------------- |
 | `--port`, `-p`   | Serial port (e.g. `COM3` or `/dev/ttyUSB0`) — required        |
 | `--module`, `-m` | `sewing` or `embroidery` — required                           |
-| `--output`, `-o` | Output file (default `MemoryDump-<Module>-<date_time>.bin`)   |
+| `--baudrate`, `-b` | Download speed: `19200`, `57600` or `115200`                 |
+| `--output`, `-o` | Output file (default `memory-<sewing\|embroidery>-<version>-<YYYYMMDD-HHMMSS>.bin`) |
 | `--start`        | Start address in hex (default `000000`)                       |
 | `--end`          | End address in hex, exclusive (default `1000000`)             |
 | `--debug`, `-d`  | Show serial debug output (optional level, defaults to 1)      |
 | `--help`, `-h`   | Show help                                                     |
+
+The tool auto-detects the current connection speed, then switches to the selected
+download speed. Without `--baudrate`, it tries 115200 baud and keeps the detected
+rate if switching fails. An explicitly selected rate must succeed or the dump
+stops with an error.
+
+The default filename matches Embroidery Communicator's Memory Dump feature.
+The firmware version is read from the selected sewing machine or embroidery
+module, for example `memory-sewing-V3.01-20261202-211000.bin`. Characters unsafe
+for filenames are replaced with underscores. If version detection fails, a
+warning is printed and the version is omitted. `--output` overrides the filename.
 
 If a block ultimately fails after all retries (or you press `Ctrl+C`), the
 partial dump collected so far is still written to the output file.

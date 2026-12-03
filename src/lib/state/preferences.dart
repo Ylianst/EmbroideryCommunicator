@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// and simply skip persistence.
 final sharedPreferencesProvider = Provider<SharedPreferences?>((ref) => null);
 
-/// Zero means leave the detected machine baud rate unchanged.
+/// Defaults to 115200 baud. Zero leaves the detected machine rate unchanged.
 final preferredBaudRateProvider = NotifierProvider<PreferredBaudRate, int>(
   PreferredBaudRate.new,
 );
@@ -14,8 +14,9 @@ final preferredBaudRateProvider = NotifierProvider<PreferredBaudRate, int>(
 class PreferredBaudRate extends Notifier<int> {
   @override
   int build() {
-    final value = ref.read(sharedPreferencesProvider)?.getInt('baud_rate') ?? 0;
-    return [0, 19200, 57600, 115200].contains(value) ? value : 0;
+    final value =
+        ref.read(sharedPreferencesProvider)?.getInt('baud_rate') ?? 115200;
+    return [0, 19200, 57600, 115200].contains(value) ? value : 115200;
   }
 
   Future<void> select(int baud) async {
