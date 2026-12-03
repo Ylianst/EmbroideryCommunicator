@@ -1,0 +1,40 @@
+import 'dart:typed_data';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../domain/exp/exp_writer.dart';
+
+final expSaveLocationProvider =
+    Provider<Future<FileSaveLocation?> Function(String suggestedName)>(
+      (ref) =>
+          (suggestedName) => getSaveLocation(suggestedName: suggestedName),
+    );
+
+Future<void> saveExpFile(
+  BuildContext context,
+  WidgetRef ref,
+  Uint8List data,
+  String filename,
+) async {
+  try {
+    final location = await ref.read(expSaveLocationProvider)(filename);
+    if (location == null || !context.mounted) return;
+    await XFile.fromData(
+      ExpWriter.stripTrailingStop(data),
+      name: filename,
+    ).saveTo(location.path);
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Saved $filename')));
+    }
+  } catch (error) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save $filename: $error')),
+      );
+    }
+  }
+}

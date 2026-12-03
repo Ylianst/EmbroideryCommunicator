@@ -35,6 +35,8 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
   reuse while scrolling in list and tile views.
 - Upload embroidery patterns in .EXP format to the embroidery module.
 - Download embroidery patterns from the embroidery module and PC card in .EXP format.
+  Use the save icon in an opened pattern to save the already-downloaded design,
+  or right-click a pattern and choose **Download**.
 - Delete embroidery patterns from the embroidery module and PC card.
 
 ## Tested Machines

@@ -12,7 +12,10 @@ class ExpFileParser {
 
   /// Parses .EXP file data from a byte array into an [EmbroideryPattern].
   static EmbroideryPattern parseFromBytes(Uint8List fileData, String fileName) {
-    final pattern = EmbroideryPattern(fileName: fileName);
+    final pattern = EmbroideryPattern(
+      fileName: fileName,
+      sourceData: fileData,
+    );
 
     double currentX = 0;
     double currentY = 0;

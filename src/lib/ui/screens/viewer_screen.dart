@@ -1,23 +1,28 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/models/stitch.dart';
+import '../save_exp_file.dart';
 import '../widgets/stitch_painter.dart';
 
 /// Displays an embroidery pattern with pan/zoom, a stitch-stepping slider and
 /// jump/point toggles.
-class ViewerScreen extends StatefulWidget {
+class ViewerScreen extends ConsumerStatefulWidget {
   const ViewerScreen({super.key, required this.pattern});
 
   final EmbroideryPattern pattern;
 
   @override
-  State<ViewerScreen> createState() => _ViewerScreenState();
+  ConsumerState<ViewerScreen> createState() => _ViewerScreenState();
 }
 
-class _ViewerScreenState extends State<ViewerScreen> {
+class _ViewerScreenState extends ConsumerState<ViewerScreen> {
   late int _maxStitches;
   bool _showJumps = true;
   bool _showPoints = false;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -25,15 +30,36 @@ class _ViewerScreenState extends State<ViewerScreen> {
     _maxStitches = widget.pattern.stitches.length;
   }
 
+  Future<void> _save(Uint8List data) async {
+    setState(() => _saving = true);
+    try {
+      final name = widget.pattern.fileName;
+      final filename = name.isEmpty
+          ? 'pattern.exp'
+          : name.toLowerCase().endsWith('.exp')
+          ? name
+          : '$name.exp';
+      await saveExpFile(context, ref, data, filename);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pattern = widget.pattern;
     final total = pattern.stitches.length;
+    final data = pattern.sourceData;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(pattern.fileName.isEmpty ? 'Pattern' : pattern.fileName),
         actions: [
+          IconButton(
+            tooltip: 'Save pattern',
+            icon: const Icon(Icons.save_alt),
+            onPressed: data == null || _saving ? null : () => _save(data),
+          ),
           IconButton(
             tooltip: _showJumps ? 'Hide jumps' : 'Show jumps',
             icon: Icon(_showJumps ? Icons.timeline : Icons.show_chart),
@@ -41,9 +67,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
           ),
           IconButton(
             tooltip: _showPoints ? 'Hide points' : 'Show points',
-            icon: Icon(_showPoints
-                ? Icons.blur_on
-                : Icons.blur_circular_outlined),
+            icon: Icon(
+              _showPoints ? Icons.blur_on : Icons.blur_circular_outlined,
+            ),
             onPressed: () => setState(() => _showPoints = !_showPoints),
           ),
         ],
@@ -81,7 +107,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       max: total.toDouble(),
                       value: _maxStitches.toDouble().clamp(1, total.toDouble()),
                       label: '$_maxStitches',
-                      onChanged: (v) => setState(() => _maxStitches = v.round()),
+                      onChanged: (v) =>
+                          setState(() => _maxStitches = v.round()),
                     ),
                   ),
                   Text('$_maxStitches / $total'),

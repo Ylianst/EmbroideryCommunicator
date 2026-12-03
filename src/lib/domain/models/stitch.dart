@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui';
 
 /// The type of a single stitch command in an embroidery pattern.
@@ -32,7 +33,14 @@ class EmbroideryPattern {
   final List<StitchPoint> stitches;
   String fileName;
 
-  EmbroideryPattern({List<StitchPoint>? stitches, this.fileName = ''})
+  /// Original EXP bytes, retained for lossless export from the viewer.
+  final Uint8List? sourceData;
+
+  EmbroideryPattern({
+    List<StitchPoint>? stitches,
+    this.fileName = '',
+    this.sourceData,
+  })
       : stitches = stitches ?? <StitchPoint>[];
 
   int get totalStitches =>

@@ -44,6 +44,7 @@ void main() {
       expect(pattern.totalStitches, 4);
       expect(pattern.jumpCount, 1);
       expect(pattern.colorChangeCount, 1);
+      expect(pattern.sourceData, same(data));
 
       final bounds = pattern.getBounds();
       expect(bounds.left, 3);

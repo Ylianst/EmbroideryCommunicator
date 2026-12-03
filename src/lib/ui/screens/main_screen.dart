@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/exp/exp_parser.dart';
-import '../../domain/exp/exp_writer.dart';
 import '../../domain/models/embroidery_file.dart';
 import '../../domain/models/enums.dart';
 import '../../domain/models/firmware_info.dart';
@@ -22,6 +21,7 @@ import '../../state/session.dart';
 import '../about.dart';
 import '../app_exit.dart';
 import '../firmware_dialog.dart';
+import '../save_exp_file.dart';
 import '../update_dialog.dart';
 import '../widgets/app_menu.dart';
 import '../widgets/debug_tab.dart';
@@ -1208,16 +1208,7 @@ class _FilePanel extends ConsumerWidget {
           _snack(context, 'Download failed');
           return;
         }
-        final saveLocation = await getSaveLocation(
-          suggestedName: '${file.fileName}.exp',
-        );
-        if (saveLocation == null || !context.mounted) return;
-        final out = ExpWriter.stripTrailingStop(data);
-        await XFile.fromData(
-          out,
-          name: '${file.fileName}.exp',
-        ).saveTo(saveLocation.path);
-        if (context.mounted) _snack(context, 'Saved ${file.fileName}.exp');
+        await saveExpFile(context, ref, data, '${file.fileName}.exp');
       case FileAction.delete:
         final confirmed = await _confirmDelete(context, file.fileName);
         if (!confirmed || !context.mounted) return;
