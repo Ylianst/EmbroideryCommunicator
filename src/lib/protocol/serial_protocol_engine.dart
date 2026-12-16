@@ -95,6 +95,9 @@ class SerialProtocolEngine implements ProtocolEngine {
   _PendingCommand? _current;
   bool _transmissionComplete = false;
 
+  /// Someone else is using the port: see [withRawPort].
+  bool _raw = false;
+
   bool _moduleSession = false;
   // A module's compatibility is remembered across sessions on this connection.
   bool _moduleNeedsSmallReads = false;
@@ -347,6 +350,20 @@ class SerialProtocolEngine implements ProtocolEngine {
   /// Closes the embroidery-module session ("TrME", with retries).
   @override
   Future<CommandResult> sessionEnd() => _mutex.run(_sessionEndImpl);
+
+  /// Gives [body] the port for a protocol that is not this one. It starts when
+  /// the command in progress is over, and commands asked for meanwhile wait
+  /// until it has finished.
+  Future<T> withRawPort<T>(Future<T> Function(Transport port) body) =>
+      _mutex.run(() async {
+        _raw = true;
+        try {
+          return await body(transport);
+        } finally {
+          _raw = false;
+          _buffer = '';
+        }
+      });
 
   /// Switches to 19200 baud (desktop only). No-op if already there.
   Future<bool> changeTo19200Baud() =>
@@ -775,7 +792,18 @@ class SerialProtocolEngine implements ProtocolEngine {
       return false;
     }
 
-    // Confirm with EBYQ; probe 'E' until echoed at the new baud rate.
+    if (!await _confirmBaudRate() && !await _answerAnnouncement()) {
+      return giveUp();
+    }
+    _buffer = '';
+    // TrME returns to sewing mode; N compatibility depends on the new baud.
+    _moduleSession = false;
+    _moduleNeedsSmallReads = false;
+    return true;
+  }
+
+  /// Confirms a new rate with EBYQ, probing 'E' until it is echoed.
+  Future<bool> _confirmBaudRate() async {
     var eEchoed = false;
     for (var attempt = 0; attempt < timing.probeAttempts; attempt++) {
       await transport.send(_one(_cE));
@@ -786,17 +814,30 @@ class SerialProtocolEngine implements ProtocolEngine {
         break;
       }
     }
-    if (!eEchoed) return giveUp();
+    return eEchoed && await _sendConfirmation();
+  }
 
+  Future<bool> _sendConfirmation() async {
     for (final c in 'BYQ'.codeUnits) {
-      if (!await _sendAndWaitForEcho(c, timing.echoTimeout)) return giveUp();
+      if (!await _sendAndWaitForEcho(c, timing.echoTimeout)) return false;
     }
-    if (!await _waitForChar(_cO, timing.confirmationTimeout)) return giveUp();
-    _buffer = '';
-    // TrME returns to sewing mode; N compatibility depends on the new baud.
-    _moduleSession = false;
-    _moduleNeedsSmallReads = false;
-    return true;
+    return _waitForChar(_cO, timing.confirmationTimeout);
+  }
+
+  /// The second chance for a new rate. A probe too many in front of the 'B'
+  /// makes the machine start again: it announces itself with BOS, over and
+  /// over, and takes nothing but a clean EBYQ. So answer an announcement, with
+  /// one 'E'.
+  Future<bool> _answerAnnouncement() async {
+    for (var attempt = 0; attempt < 5; attempt++) {
+      _buffer = '';
+      await _waitForChar('S'.codeUnitAt(0), timing.confirmationTimeout);
+      if (await _sendAndWaitForEcho(_cE, timing.echoTimeout) &&
+          await _sendConfirmation()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------------------
@@ -1000,6 +1041,7 @@ class SerialProtocolEngine implements ProtocolEngine {
   }
 
   void _onData(Uint8List data) {
+    if (_raw) return;
     for (final b in data) {
       _buffer += String.fromCharCode(b);
       final cur = _current;

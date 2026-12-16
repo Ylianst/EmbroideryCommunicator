@@ -9,6 +9,7 @@ import '../domain/models/firmware_info.dart';
 import '../domain/models/firmware_image.dart';
 import '../domain/models/firmware_package.dart';
 import '../domain/models/stitch.dart';
+import '../domain/sewing/sewing_design.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/platform_localizations.dart';
 import '../protocol/command_result.dart';
@@ -20,6 +21,8 @@ import '../protocol/relay/relay_engine.dart';
 import '../protocol/relay/tcp_relay_connection.dart';
 import '../protocol/relay/traffic_tap_connection.dart';
 import '../protocol/serial_protocol_engine.dart';
+import '../protocol/xystitch/xystitch_job.dart';
+import '../protocol/xystitch/xystitch_link.dart';
 import '../services/traffic_log.dart';
 import '../server/machine_connection.dart';
 import '../transport/serial_transport.dart';
@@ -44,6 +47,10 @@ final controllerTimingProvider = Provider<ControllerTiming>(
   (ref) => const ControllerTiming(),
 );
 
+final xystitchTimingProvider = Provider<XystitchTiming>(
+  (ref) => const XystitchTiming(),
+);
+
 /// Shared live-traffic log fed by the transport taps.
 final trafficLogProvider = Provider<TrafficLog>((ref) {
   final log = TrafficLog();
@@ -55,6 +62,11 @@ final trafficLogProvider = Provider<TrafficLog>((ref) {
 /// official `RF?` auto-detect cycles (4800/19200/57600/115200); the common
 /// defaults are tried first so a healthy machine connects quickly.
 const List<int> _connectBauds = [19200, 57600, 115200, 4800];
+
+/// Designs are sewn at the machine's own rate, whatever the connection uses.
+/// Blocks arrive with no flow control while the machine is sewing, and this is
+/// the rate that has been proven on a real one; a full block takes 0.13 s.
+const int _sewingBaud = 19200;
 
 /// Immutable snapshot of the machine session for the UI.
 class MachineSessionState {
@@ -129,10 +141,14 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   Future<void> Function()? _cleanup;
   bool _firmwareActive = false;
   bool _firmwareCancelled = false;
+  bool _sewing = false;
   bool _apiActive = false;
   int _memoryOperations = 0;
 
   MachineController? get controller => _controller;
+
+  /// A job has the port to itself for as long as it takes.
+  bool get _portHeld => _firmwareActive || _sewing;
 
   Future<T> runApiOperation<T>(
     Future<T> Function(MachineController) operation, {
@@ -344,7 +360,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   }
 
   Future<CommandResult> selectBaudRate(int baud) async {
-    if (state.busy || state.isConnecting || _firmwareActive) {
+    if (state.busy || state.isConnecting || _portHeld) {
       return CommandResult.failure(_l10n.waitBeforeBaudChange);
     }
     try {
@@ -410,7 +426,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   }
 
   Future<void> _refresh() async {
-    if (_firmwareActive) return;
+    if (_portHeld) return;
     final controller = _controller;
     if (controller == null) return;
     state = state.copyWith(
@@ -464,7 +480,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// while connected. False if the card could not be read; a disconnection in
   /// the meantime is not a failure.
   Future<bool> refreshPcCard() async {
-    if (_blockedByApi || _firmwareActive || state.busy) return false;
+    if (_blockedByApi || _portHeld || state.busy) return false;
     final controller = _controller;
     if (controller == null) return false;
     state = state.copyWith(
@@ -527,7 +543,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     EmbroideryFile file,
   ) async {
     if (_blockedByApi) return null;
-    if (_firmwareActive) return null;
+    if (_portHeld) return null;
     final controller = _controller;
     if (controller == null) return null;
     state = state.copyWith(
@@ -557,8 +573,10 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     Uint8List expBytes,
   ) async {
     if (_blockedByApi) return CommandResult.failure(_l10n.machineBusy);
-    if (_firmwareActive) {
-      return CommandResult.failure(_l10n.firmwareBusy);
+    if (_portHeld) {
+      return CommandResult.failure(
+        _firmwareActive ? _l10n.firmwareBusy : _l10n.machineBusy,
+      );
     }
     final controller = _controller;
     if (controller == null) {
@@ -583,7 +601,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// Deletes a file, then refreshes listings.
   Future<bool> delete(StorageLocation location, EmbroideryFile file) async {
     if (_blockedByApi) return false;
-    if (_firmwareActive) return false;
+    if (_portHeld) return false;
     final controller = _controller;
     if (controller == null) return false;
     state = state.copyWith(
@@ -602,8 +620,10 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// Reads 32 (or 256 with [large]) bytes at [address] for the memory viewer.
   Future<CommandResult?> readMemory(int address, {bool large = false}) async {
     if (_blockedByApi) return CommandResult.failure(_l10n.machineBusy);
-    if (_firmwareActive) {
-      return CommandResult.failure(_l10n.firmwareBusy);
+    if (_portHeld) {
+      return CommandResult.failure(
+        _firmwareActive ? _l10n.firmwareBusy : _l10n.machineBusy,
+      );
     }
     final controller = _controller;
     if (controller == null) return null;
@@ -620,7 +640,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// Reads exactly [length] bytes at [address], or null on failure.
   Future<Uint8List?> readMemoryRange(int address, int length) async {
     if (_blockedByApi) return null;
-    if (_firmwareActive) return null;
+    if (_portHeld) return null;
     final engine = _controller?.engine;
     if (engine == null || length <= 0) return null;
     _memoryOperations++;
@@ -637,7 +657,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// on failure. Used for cheap change detection without transferring data.
   Future<int?> memorySum(int address, int length) async {
     if (_blockedByApi) return null;
-    if (_firmwareActive) return null;
+    if (_portHeld) return null;
     final engine = _controller?.engine;
     if (engine == null || length <= 0) return null;
     _memoryOperations++;
@@ -672,7 +692,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     Duration retryDelay = const Duration(seconds: 3),
   }) async {
     if (_blockedByApi) return null;
-    if (_firmwareActive) return null;
+    if (_portHeld) return null;
     final controller = _controller;
     final engine = controller?.engine;
     if (controller == null || engine == null || end <= start) return null;
@@ -758,7 +778,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     if (engine == null || !state.isConnected) {
       return CommandResult.failure(_l10n.connectFirst);
     }
-    if (state.busy || _firmwareActive) {
+    if (state.busy || _portHeld) {
       return CommandResult.failure(_l10n.machineBusy);
     }
     final matching =
@@ -831,11 +851,105 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     return result;
   }
 
+  /// Whether designs can be sewn over this connection. The relay passes on
+  /// commands of the old protocol and nothing else.
+  bool get canSew => state.isConnected && _controller?.engine is SerialProtocolEngine;
+
+  /// Sews [design] with the xystitch protocol. See [sewDesign] for the
+  /// arguments and the result; throws [XystitchException] if it fails.
+  Future<bool> sew(
+    SewingDesign design, {
+    void Function(SewingProgress progress)? onProgress,
+    void Function(String text)? onWaiting,
+    bool Function()? stopRequested,
+  }) async {
+    final controller = _controller;
+    final engine = controller?.engine;
+    if (!canSew || state.busy || _portHeld || engine is! SerialProtocolEngine) {
+      throw StateError('The machine is not free');
+    }
+    final rate = state.baudRate;
+    _sewing = true;
+    state = state.copyWith(busy: true, message: _l10n.remoteSewing);
+    try {
+      if (!await _settle(engine) || !await _moveTo(engine, _sewingBaud)) {
+        throw const XystitchException(XystitchFailure.lost);
+      }
+      return await engine.withRawPort((port) async {
+        final link = XystitchLink(
+          port,
+          timing: ref.read(xystitchTimingProvider),
+          onWaiting: onWaiting,
+        );
+        try {
+          return await sewDesign(
+            link,
+            design,
+            onProgress: onProgress,
+            stopRequested: stopRequested,
+          );
+        } finally {
+          await link.dispose();
+        }
+      });
+    } finally {
+      if (identical(_controller, controller)) {
+        await _recoverFromSewing(engine, rate);
+      }
+      _sewing = false;
+      if (ref.mounted && identical(_controller, controller)) {
+        state = state.copyWith(busy: false, message: _l10n.ready);
+      }
+    }
+  }
+
+  /// Leaves the old protocol idle and talking to the sewing machine, which is
+  /// where `start` is recognised.
+  ///
+  /// The machine's first echo after it has let go of the module is a slow one,
+  /// and the reset can trip over its own repeated probe; another reset without
+  /// that in front of it puts things right.
+  Future<bool> _settle(SerialProtocolEngine engine) async {
+    await engine.sessionEnd();
+    for (var attempt = 0; attempt < 4; attempt++) {
+      if ((await engine.protocolReset()).success) return true;
+    }
+    return false;
+  }
+
+  /// Back to the old protocol at [rate]. After a job that was broken off the
+  /// machine keeps the port for up to 15 seconds while it tidies up.
+  Future<void> _recoverFromSewing(SerialProtocolEngine engine, int? rate) async {
+    final clock = Stopwatch()..start();
+    try {
+      do {
+        if ((await engine.protocolReset()).success) {
+          if (rate == null || await _moveTo(engine, rate)) return;
+        }
+      } while (clock.elapsed < ref.read(xystitchTimingProvider).busyLimit);
+    } catch (_) {
+      // The port has gone; the next command will say so.
+    }
+  }
+
+  Future<bool> _moveTo(SerialProtocolEngine engine, int baud) async {
+    if (state.baudRate == baud) return true;
+    final moved = await engine.changeBaudRate(baud, revertTo: state.baudRate);
+    if (!moved.success) return false;
+    if (ref.mounted) state = state.copyWith(baudRate: baud);
+    // The handshake at the new rate leaves the module on the line.
+    return _settle(engine);
+  }
+
   /// Disconnects and releases resources.
   Future<void> disconnect() async {
     if (_blockedByApi) return;
     if (_firmwareActive) {
       state = state.copyWith(message: _l10n.cancelFirmwareBeforeDisconnect);
+      return;
+    }
+    if (_sewing) {
+      state = state.copyWith(message: _l10n.machineBusy);
       return;
     }
     await _teardown();

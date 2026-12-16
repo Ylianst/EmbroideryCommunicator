@@ -29,6 +29,7 @@ import '../widgets/app_menu.dart';
 import '../widgets/debug_tab.dart';
 import '../widgets/display_tab.dart';
 import '../widgets/embroidery_file_tile.dart';
+import '../widgets/remote_embroidery_tab.dart';
 import 'debug_screen.dart';
 import 'memory_dump_screen.dart';
 import 'memory_trace_screen.dart';
@@ -740,6 +741,9 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
         ),
       );
     }
+    ids.add('remote');
+    tabs.add(Tab(text: l10n.remoteTab));
+    views.add(const RemoteEmbroideryTab());
     if (visible.display) {
       ids.add('display');
       tabs.add(Tab(text: l10n.display));
