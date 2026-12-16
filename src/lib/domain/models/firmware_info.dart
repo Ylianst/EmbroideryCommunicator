@@ -28,6 +28,16 @@ class FirmwareInfo {
     this.pcCardInserted = false,
   });
 
+  FirmwareInfo copyWith({bool? pcCardInserted}) => FirmwareInfo(
+    mode: mode,
+    version: version,
+    versionCode: versionCode,
+    language: language,
+    manufacturer: manufacturer,
+    date: date,
+    pcCardInserted: pcCardInserted ?? this.pcCardInserted,
+  );
+
   /// Firmware >= 2.10 capability gate. Older modules take the legacy path in the
   /// official DLL (see SerialProtocol/DllAnalysis.md ┬º5.1).
   bool get supportsV210 => versionCode >= 0x0210;

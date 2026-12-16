@@ -25,6 +25,9 @@ class FakeMachine implements Transport {
   /// done. A firmware that does not know a function leaves 0x0001 there.
   int? Function(int function)? functionStatus;
 
+  /// Called with every complete command before it is answered.
+  void Function(String command)? onCommand;
+
   /// Every function written to the register, in order.
   final List<int> functionLog = [];
 
@@ -186,6 +189,7 @@ class FakeMachine implements Transport {
 
   void _respond(String command) {
     commandLog.add(command);
+    onCommand?.call(command);
     if (command == 'RF?' || command == 'TrME') return; // echo-only
     if (command == 'TrMEYQ') {
       _emit('O');

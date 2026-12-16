@@ -64,6 +64,11 @@ class MachineSessionState {
   final FirmwareInfo? module;
   final List<EmbroideryFile> moduleFiles;
   final List<EmbroideryFile> pcCardFiles;
+
+  /// Whether there is a PC card to show: one was in when the machine was last
+  /// read as a whole. It stays set when [MachineSessionNotifier.refreshPcCard]
+  /// finds the slot empty, so that the tab and its refresh button are still
+  /// there for the next card; [module] says whether one is in now.
   final bool pcCardPresent;
   final bool busy;
 
@@ -453,6 +458,56 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
       busy: false,
       message: _l10n.ready,
     );
+  }
+
+  /// Reads the PC card again and nothing else, for when it has been changed
+  /// while connected. False if the card could not be read; a disconnection in
+  /// the meantime is not a failure.
+  Future<bool> refreshPcCard() async {
+    if (_blockedByApi || _firmwareActive || state.busy) return false;
+    final controller = _controller;
+    if (controller == null) return false;
+    state = state.copyWith(
+      busy: true,
+      message: _l10n.readingMachine,
+      pcCardFiles: const [],
+    );
+
+    // Nothing read may be published once the machine has been disconnected.
+    bool current() => identical(_controller, controller);
+    var ok = false;
+    try {
+      final inserted = await controller.readPcCardInserted();
+      if (!current()) return true;
+      if (inserted != null) {
+        state = state.copyWith(
+          module: state.module?.copyWith(pcCardInserted: inserted),
+        );
+      }
+      if (inserted ?? false) {
+        final files = <EmbroideryFile>[];
+        final listed = await controller.readEmbroideryFiles(
+          StorageLocation.pcCard,
+          loadPreviews: true,
+          onFileLoaded: (file) {
+            if (!current()) return;
+            _upsertFile(files, file);
+            state = state.copyWith(pcCardFiles: List.of(files));
+          },
+        );
+        ok = listed != null;
+      } else {
+        ok = inserted != null;
+      }
+    } catch (_) {
+      // The port went away in the middle of a command.
+      ok = false;
+    } finally {
+      if (current()) {
+        state = state.copyWith(busy: false, message: _l10n.ready);
+      }
+    }
+    return ok || !current();
   }
 
   /// Inserts [file] into [list] or replaces the existing entry with the same

@@ -730,7 +730,13 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
           title: l10n.pcCard,
           location: StorageLocation.pcCard,
           enabled: !session.busy,
-          emptyMessage: emptyFor(l10n.noPcCardFiles),
+          // The card can be pulled out and another put in at any time.
+          onRefresh: ref.read(machineSessionProvider.notifier).refreshPcCard,
+          emptyMessage: emptyFor(
+            session.module?.pcCardInserted ?? true
+                ? l10n.noPcCardFiles
+                : l10n.notInserted,
+          ),
         ),
       );
     }
@@ -1130,11 +1136,15 @@ class _FilePanel extends ConsumerWidget {
     required this.location,
     required this.enabled,
     required this.emptyMessage,
+    this.onRefresh,
   });
   final String title;
   final StorageLocation location;
   final bool enabled;
   final String emptyMessage;
+
+  /// Reads this panel's files again; false if that failed. No button if null.
+  final Future<bool> Function()? onRefresh;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1156,9 +1166,21 @@ class _FilePanel extends ConsumerWidget {
           child: Row(
             children: [
               Expanded(
-                child: Text(
-                  '$title (${files.length})',
-                  style: Theme.of(context).textTheme.titleSmall,
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '$title (${files.length})',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                    if (onRefresh != null)
+                      IconButton(
+                        tooltip: AppLocalizations.of(context).refresh,
+                        icon: const Icon(Icons.refresh, size: 20),
+                        onPressed: enabled ? () => _refresh(context) : null,
+                      ),
+                  ],
                 ),
               ),
               _ViewModeToggle(
@@ -1257,6 +1279,12 @@ class _FilePanel extends ConsumerWidget {
           );
         }
     }
+  }
+
+  Future<void> _refresh(BuildContext context) async {
+    final ok = await onRefresh!();
+    if (ok || !context.mounted) return;
+    _snack(context, AppLocalizations.of(context).readFileError(title));
   }
 
   Future<void> _upload(BuildContext context, WidgetRef ref) async {

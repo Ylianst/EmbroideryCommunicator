@@ -352,6 +352,20 @@ class MachineController {
     });
   }
 
+  /// Whether a PC card is in the embroidery module's slot right now, or null
+  /// if the machine could not be asked.
+  Future<bool?> readPcCardInserted() {
+    return _guarded(() async {
+      if (!await _enterEmbroideryMode()) return null;
+      try {
+        await engine.protocolReset();
+        return await _readPcCardInserted();
+      } finally {
+        await engine.sessionEnd();
+      }
+    });
+  }
+
   /// Lists embroidery files at [location] (module memory or PC card).
   Future<List<EmbroideryFile>?> readEmbroideryFiles(
     StorageLocation location, {
@@ -839,12 +853,14 @@ class MachineController {
   bool _canReach(StorageLocation location) =>
       layout.hasStorageSelect || location == StorageLocation.pcCard;
 
-  Future<bool> _pcCardPresent() async {
+  Future<bool> _pcCardPresent() async => await _readPcCardInserted() ?? false;
+
+  Future<bool?> _readPcCardInserted() async {
     final result = await engine.read(_addrPcCard);
     if (!result.success ||
         result.binaryData == null ||
         result.binaryData!.isEmpty) {
-      return false;
+      return null;
     }
     return (result.binaryData![0] & 0x01) == 0x01;
   }
