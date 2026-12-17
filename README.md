@@ -61,6 +61,9 @@ So far, this software has only been tested on my own machine:
 - Other machines may work as well, but have not been tested.
 
 - Now a firmware v1.47 machine has also been tested.
+- Remote Control Embroidery has been tested on an Artista 180 with firmware 5.04
+  and a v1.48 embroidery module, with single designs and with several designs in
+  the hoop at once.
     
 ## Getting Started
 

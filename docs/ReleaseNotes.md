@@ -20,7 +20,7 @@ if both use the same thread.
 
 | Sewing machine firmware | Remote Control Embroidery |
 | --- | --- |
-| 5.04 | Recommended. Whole designs have been sewn with it. |
+| 5.04 | Recommended. Whole designs have been sewn with it, one at a time and several in one job. |
 | 5.03 | May work, but a byte lost between the machine and the embroidery module can end the job part way through a design. |
 | 5.02 | Not recommended. It stops about every 40 stitches and waits for the reverse button. |
 | Earlier | Not supported. |
@@ -33,5 +33,6 @@ It also needs:
 - The presser foot down before sewing starts. The tab shows a warning while the
   machine waits for it. Then hold the reverse button until the machine sews.
 
-It has been tested on one machine, an Artista 180 with a V1.48 embroidery
-module.
+It has been tested on one machine, an Artista 180 with firmware 5.04 and a V1.48
+embroidery module. Single designs and several designs in the hoop at once were
+both sewn correctly.
