@@ -5,9 +5,13 @@ import 'package:embroidery_communicator/protocol/xystitch/xystitch_block.dart';
 
 import 'fake_machine.dart';
 
-/// [FakeMachine] with V5.02's xystitch protocol beside the old one, sharing the
+/// [FakeMachine] with the xystitch protocol beside the old one, sharing the
 /// port the way the firmware does: a session starts with a byte the old
 /// protocol does not know and has the port until it ends.
+///
+/// With [takesAhead] it is V5.03: it lays down what comes and sews nothing
+/// until a `stop` or `finish` is met. Otherwise it is V5.02, one block at a
+/// time.
 class FakeXystitchMachine extends FakeMachine {
   FakeXystitchMachine() {
     // The sewing machine, not the module, is on the line.
@@ -28,6 +32,13 @@ class FakeXystitchMachine extends FakeMachine {
 
   /// False for firmware before 5.02.
   bool supported = true;
+  bool takesAhead = true;
+
+  /// How long V5.03 takes over each block it sews.
+  Duration? sewing;
+
+  /// Blocks laid down at once before there is no more room.
+  int store = 1 << 30;
 
   /// Ends the session with this text instead of carrying the block out.
   String? Function(int sequence)? abortWith;
@@ -54,10 +65,14 @@ class FakeXystitchMachine extends FakeMachine {
   final List<int> baudOfBlocks = [];
   int sessions = 0;
   int enquiries = 0;
+  int halts = 0;
 
   bool inSession = false;
   int _sequence = 0;
   bool _busy = false;
+  final List<Uint8List> _laid = [];
+  int _taken = 0;
+  int _done = 0;
   int _x = 0;
   int _y = 0;
 
@@ -90,12 +105,25 @@ class FakeXystitchMachine extends FakeMachine {
     }
     if (data[0] == 0) {
       enquiries++;
-      if (inSession) {
+      if (inSession && takesAhead) {
+        _answer(
+          _busy || _taken != _done ? Xystitch.received : Xystitch.done,
+          room: !_busy,
+        );
+      } else if (inSession) {
         _reply(_busy ? Xystitch.received : Xystitch.done, [_sequence]);
       }
       return;
     }
     if (loseBlock?.call(data) ?? false) return;
+    if (takesAhead && data[2] == Xystitch.halt) {
+      halts++;
+      _busy = false;
+      _abort(
+        inSession ? 'Stopped by the computer' : 'No session: send start first',
+      );
+      return;
+    }
     if (_busy) {
       _reply(Xystitch.nack, [Xystitch.nackBusy, _sequence]);
       return;
@@ -106,7 +134,74 @@ class FakeXystitchMachine extends FakeMachine {
     }
     baudOfBlocks.add(baudRate);
     blockLengths.add(length);
-    await _take(data);
+    if (takesAhead) {
+      _lay(data);
+    } else {
+      await _take(data);
+    }
+  }
+
+  void _answer(int code, {required bool room}) => _reply(code, [
+    (code == Xystitch.done ? _done : _taken) & 0xFF,
+    room ? 1 : 0,
+    _done >> 8 & 0xFF,
+    _done & 0xFF,
+  ]);
+
+  void _lay(Uint8List data) {
+    final starting = data[2] == Xystitch.start;
+    if (starting) {
+      _taken = _done = 0;
+      _laid.clear();
+    } else {
+      if (!inSession) {
+        _abort('No session: send start first');
+        return;
+      }
+      _taken++;
+    }
+    _sequence = _taken & 0xFF;
+    inSession = true;
+    final abort = abortWith?.call(_sequence);
+    final waits =
+        starting || data[2] == Xystitch.stop || data[2] == Xystitch.finish;
+    final full = _laid.length + 1 >= store;
+    _busy = waits || full;
+    _answer(Xystitch.received, room: !_busy);
+    if (abort != null) {
+      _busy = false;
+      _abort(abort);
+      return;
+    }
+    if (!waits) _laid.add(data);
+    // Carried out after send() has returned, as on a real line.
+    if (_busy) unawaited(Future(() => _sewLaid(waits ? data : null)));
+  }
+
+  Future<void> _sewLaid(Uint8List? then) async {
+    final session = sessions;
+    for (final block in _laid.toList()) {
+      if (sewing != null) await Future<void>.delayed(sewing!);
+      if (!inSession || sessions != session) return;
+      await _commands(block);
+      _done++;
+      _answer(Xystitch.done, room: false);
+    }
+    _laid.clear();
+    if (then == null) {
+      _busy = false;
+      _answer(Xystitch.received, room: true);
+      return;
+    }
+    final hoop = await _commands(then);
+    if (hoop == null) return;
+    _busy = false;
+    if (hoop.isNotEmpty) {
+      _reply(Xystitch.done, [0, ...hoop]);
+    } else {
+      _done++;
+      _answer(Xystitch.done, room: inSession);
+    }
   }
 
   Future<void> _take(Uint8List data) async {
@@ -131,6 +226,15 @@ class FakeXystitchMachine extends FakeMachine {
   }
 
   Future<void> _carryOut(Uint8List data, int sequence) async {
+    final extra = await _commands(data);
+    if (extra == null) return;
+    _busy = false;
+    _reply(Xystitch.done, [sequence, ...extra]);
+  }
+
+  /// Returns what the completed-ack has besides the number, or null if the
+  /// session ended before it was due.
+  Future<List<int>?> _commands(Uint8List data) async {
     final view = ByteData.sublistView(data);
     final extra = <int>[];
     var at = 2;
@@ -161,14 +265,13 @@ class FakeXystitchMachine extends FakeMachine {
                 .codeUnits,
           ]);
           await button?.call(data[at + 1]);
-          if (!inSession) return;
+          if (!inSession) return null;
         case Xystitch.finish:
           inSession = false;
       }
       at += 1 + (data[at] & 0x0F);
     }
-    _busy = false;
-    _reply(Xystitch.done, [sequence, ...extra]);
+    return extra;
   }
 
   /// "menu" on the machine's screen.

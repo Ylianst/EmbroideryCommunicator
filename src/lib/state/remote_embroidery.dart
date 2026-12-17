@@ -155,7 +155,7 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
     );
   }
 
-  /// Ends the job after the block being sewn.
+  /// Ends the job, as soon as the machine's firmware can.
   void stop() {
     if (!state.sewing || state.stopping) return;
     state = state._job(stopping: true, message: _l10n.remoteStopping);

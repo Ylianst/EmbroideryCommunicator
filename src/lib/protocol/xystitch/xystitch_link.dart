@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../../transport/transport.dart';
@@ -39,9 +38,15 @@ class XystitchTiming {
   /// For the received-ack of a block.
   final Duration ack;
 
-  /// Between enquiries while a block is being carried out, which can take as
-  /// long as the person at the machine does.
+  /// For an answer overtaken by one about an earlier block.
+  final Duration straggler;
+
+  /// Between enquiries while the machine is sewing, or is waiting for the
+  /// person at it, who can take any time.
   final Duration askEvery;
+
+  /// How soon a request to stop is noticed.
+  final Duration lookEvery;
 
   /// Between tries while the machine says it is busy, and for how long.
   final Duration busyAgain;
@@ -49,14 +54,18 @@ class XystitchTiming {
 
   const XystitchTiming({
     this.ack = const Duration(seconds: 2),
+    this.straggler = const Duration(milliseconds: 500),
     this.askEvery = const Duration(seconds: 5),
+    this.lookEvery = const Duration(milliseconds: 100),
     this.busyAgain = const Duration(milliseconds: 500),
     this.busyLimit = const Duration(seconds: 20),
   });
 
   static const fast = XystitchTiming(
     ack: Duration(milliseconds: 40),
+    straggler: Duration(milliseconds: 20),
     askEvery: Duration(milliseconds: 60),
+    lookEvery: Duration(milliseconds: 5),
     busyAgain: Duration(milliseconds: 5),
     busyLimit: Duration(milliseconds: 300),
   );
@@ -64,8 +73,13 @@ class XystitchTiming {
 
 typedef _Reply = ({int code, Uint8List body});
 
-/// The computer's end of a xystitch session: one block at a time, each sent
-/// until it is known to have arrived and never twice once it has.
+/// The computer's end of a xystitch session. One block at a time is on its way,
+/// sent until it is known to have arrived and never again once it has.
+///
+/// From V5.03 the machine takes blocks ahead of the sewing, and says with each
+/// answer whether it has room for another. It sews a thread without a pause
+/// only if it is given all of it that way. V5.02 takes the next block when it
+/// has sewn the last.
 ///
 /// The transport must be free of the old protocol while this is in use.
 class XystitchLink {
@@ -73,6 +87,7 @@ class XystitchLink {
     this._transport, {
     this.timing = const XystitchTiming(),
     this.onWaiting,
+    this.onFinished,
   }) {
     _sub = _transport.incoming.listen(
       (data) {
@@ -92,20 +107,31 @@ class XystitchLink {
   /// Called with what the machine wants somebody to do, when it is waiting.
   final void Function(String text)? onWaiting;
 
+  /// Called with how many blocks after `start` have been carried out.
+  void Function(int blocks)? onFinished;
+
   late final StreamSubscription<Uint8List> _sub;
   final List<int> _pending = [];
   Completer<void>? _arrival;
   bool _closed = false;
 
-  int? _sequence;
+  /// Blocks the machine has accepted since `start`, and how many of those it
+  /// has carried out.
+  int _taken = 0;
+  int _finished = 0;
+  bool _room = false;
+  bool _takesAhead = false;
   bool _inSession = false;
-  bool _delivered = false;
-  Uint8List? _early;
+  bool _started = false;
+  ({int width, int height})? _hoop;
 
   /// Bytes that came in and were not part of a reply.
   final List<int> _strays = [];
 
   bool get inSession => _inSession;
+
+  /// Whether the machine takes blocks ahead of the sewing, and knows `halt`.
+  bool get takesAhead => _takesAhead;
 
   Future<void> dispose() => _sub.cancel();
 
@@ -182,20 +208,73 @@ class XystitchLink {
     onWaiting?.call(text);
   }
 
-  /// Sends [commands] as one block and waits until the machine has carried it
-  /// out. Returns what its completed-ack holds after the block number.
-  Future<Uint8List> run(List<List<int>> commands, {int tries = _tries}) async {
-    final block = Xystitch.block(commands);
-    final starting = commands.first.first == Xystitch.start;
-    final last = _sequence;
-    final sequence = starting || last == null ? 0 : (last + 1) & 0xFF;
-    _delivered = false;
-    _early = null;
-    await _deliver(block, sequence, starting, tries);
-    _delivered = true;
-    _sequence = sequence;
-    _inSession = true;
-    return _finished(sequence, tries);
+  /// What a received-ack or a completed-ack says.
+  void _note(_Reply reply) {
+    final body = reply.body;
+    final done = reply.code == Xystitch.done;
+    final was = _finished;
+    if (done && body.length == 6) {
+      // The one to `start`.
+      _hoop = (width: body[2] << 8 | body[3], height: body[4] << 8 | body[5]);
+      _room = true;
+    } else if (body.length >= 4) {
+      _takesAhead = true;
+      _room = body[1] != 0;
+      // Never back, whatever order two of them were made in.
+      final ahead = ((body[2] << 8 | body[3]) - _finished) & 0xFFFF;
+      if (ahead <= _taken - _finished) _finished += ahead;
+    } else {
+      _room = done;
+      if (done && body.isNotEmpty && body[0] == _taken & 0xFF) {
+        _finished = _taken;
+      }
+    }
+    if (_finished != was) onFinished?.call(_finished);
+  }
+
+  /// Sends [commands] as one block as soon as there is room for it, and returns
+  /// when the machine has it, which is not to say that it has been sewn.
+  ///
+  /// Returns false, having sent nothing, if [stop] says so first.
+  Future<bool> put(List<List<int>> commands, {bool Function()? stop}) async {
+    if (!await _until(() => _room, stop)) return false;
+    await _deliver(Xystitch.block(commands), _taken + 1);
+    return true;
+  }
+
+  /// Listens until [ready], asking now and then for a sign of life. Returns
+  /// false if [stop] says so first.
+  Future<bool> _until(
+    bool Function() ready, [
+    bool Function()? stop,
+    int tries = _tries,
+  ]) async {
+    var silent = 0;
+    final clock = Stopwatch()..start();
+    while (true) {
+      if (stop?.call() ?? false) return false;
+      if (ready()) return true;
+      final reply = await _receive(
+        stop == null ? timing.askEvery : timing.lookEvery,
+      );
+      if (reply == null) {
+        if (clock.elapsed < timing.askEvery) continue;
+        clock.reset();
+        if (++silent > tries) {
+          throw const XystitchException(XystitchFailure.lost);
+        }
+        await _send(Xystitch.block(const []));
+        continue;
+      }
+      silent = 0;
+      clock.reset();
+      if (reply.code == Xystitch.status) {
+        _status(reply.body);
+      } else if (reply.code != Xystitch.nack) {
+        _note(reply);
+        if (reply.code == Xystitch.done) _started = true;
+      }
+    }
   }
 
   /// Until the machine is known to have the block. Was it the block that was
@@ -203,10 +282,11 @@ class XystitchLink {
   /// asked first.
   Future<void> _deliver(
     Uint8List block,
-    int sequence,
-    bool starting,
-    int tries,
-  ) async {
+    int number, {
+    bool starting = false,
+    int tries = _tries,
+  }) async {
+    final sequence = number & 0xFF;
     int? refusal;
     final busy = Stopwatch();
     for (var tried = 0; tried < tries; tried++) {
@@ -215,6 +295,7 @@ class XystitchLink {
       var clock = Stopwatch()..start();
       var asked = false;
       var waitingOut = false;
+      var behind = false;
       listening:
       while (true) {
         final reply = await _receive(wait - clock.elapsed);
@@ -226,15 +307,17 @@ class XystitchLink {
           continue;
         }
         final body = reply.body;
-        final number = body.isEmpty ? null : body[0];
         switch (reply.code) {
           case Xystitch.status:
             _status(body);
           case Xystitch.nack:
-            refusal = number ?? 0;
+            refusal = body.isEmpty ? 0 : body[0];
             if (refusal != Xystitch.nackBusy) break listening;
             // It has this one, and the ack was what got lost.
-            if (!starting && body.length > 1 && body[1] == sequence) return;
+            if (!starting && body.length > 1 && body[1] == sequence) {
+              _taken = number;
+              return;
+            }
             // It is tidying up after the last job, or is still on an earlier
             // copy of this `start` and will say so by being done. Neither
             // counts as a failed try, for a while.
@@ -244,11 +327,20 @@ class XystitchLink {
             wait = timing.busyAgain;
             clock = Stopwatch()..start();
           default:
-            if (number == sequence) {
-              if (reply.code == Xystitch.done) _early = body;
+            final arrived = body.isNotEmpty && body[0] == sequence;
+            if (arrived) _taken = number;
+            _note(reply);
+            if (arrived) {
+              if (starting && reply.code == Xystitch.done) _started = true;
               return;
             }
-            if (asked) break listening; // it is still on the one before
+            // It does not have it -- unless this is only about an earlier block
+            // that was sewn just now, and the answer is still to come.
+            if (asked && !behind) {
+              behind = true;
+              wait = timing.straggler;
+              clock = Stopwatch()..start();
+            }
         }
       }
     }
@@ -265,59 +357,80 @@ class XystitchLink {
     );
   }
 
-  Future<Uint8List> _finished(int sequence, int tries) async {
-    var silent = 0;
-    while (true) {
-      final early = _early;
-      if (early != null) {
-        _early = null;
-        return Uint8List.sublistView(early, math.min(1, early.length));
-      }
-      final reply = await _receive(timing.askEvery);
-      if (reply == null) {
-        if (++silent > tries) {
-          throw const XystitchException(XystitchFailure.lost);
-        }
-        await _send(Xystitch.block(const []));
-        continue;
-      }
-      silent = 0;
-      if (reply.code == Xystitch.status) {
-        _status(reply.body);
-      } else if (reply.code == Xystitch.done &&
-          reply.body.isNotEmpty &&
-          reply.body[0] == sequence) {
-        _early = reply.body;
-      }
-    }
-  }
-
   /// Opens a session. Returns the sewing field of the hoop on the machine, in
   /// 0.1 mm, or null if the reply that has it was lost.
   Future<({int width, int height})?> start() async {
-    final body = await run(const [
-      [Xystitch.start],
-    ]);
-    if (body.length < 5) return null;
-    return (width: body[1] << 8 | body[2], height: body[3] << 8 | body[4]);
+    _taken = _finished = 0;
+    _room = _takesAhead = _started = false;
+    _hoop = null;
+    await _deliver(
+      Xystitch.block(const [
+        [Xystitch.start],
+      ]),
+      0,
+      starting: true,
+    );
+    _inSession = true;
+    await _until(() => _started);
+    _room = true;
+    return _hoop;
   }
 
-  /// Ends the session, taking a lost answer for a yes: once the machine has
-  /// carried `finish` out there is nobody left to repeat it, and a second one
-  /// is told there is no session.
-  Future<void> finish() async {
+  /// Ends the session once everything is sewn, taking a lost answer for a yes:
+  /// once the machine has carried `finish` out there is nobody left to repeat
+  /// it, and a second one is told there is no session.
+  ///
+  /// Returns false, with the session still open, if [stop] says so first.
+  Future<bool> finish({bool Function()? stop}) async {
+    var delivered = false;
+    var over = true;
     try {
-      await run(const [
-        [Xystitch.finish],
-      ], tries: 2);
+      if (!await _until(() => _room, stop)) return over = false;
+      await _deliver(
+        Xystitch.block(const [
+          [Xystitch.finish],
+        ]),
+        _taken + 1,
+        tries: 2,
+      );
+      delivered = true;
+      return over = await _until(() => _finished == _taken, stop, 2);
     } on XystitchException catch (e) {
-      final over =
+      final gone =
           e.failure == XystitchFailure.aborted &&
           e.detail.startsWith('No session');
-      final silent = e.failure == XystitchFailure.lost && _delivered;
-      if (!over && !silent) rethrow;
+      final silent = e.failure == XystitchFailure.lost && delivered;
+      if (!gone && !silent) rethrow;
+      return true;
     } finally {
-      _inSession = false;
+      if (over) _inSession = false;
     }
+  }
+
+  /// Ends the session without sewing the rest. The machine finishes the stitch
+  /// it is making, and answers by saying that it has stopped.
+  Future<void> halt() async {
+    final block = Xystitch.block(const [
+      [Xystitch.halt],
+    ]);
+    for (var tried = 0; tried < _tries; tried++) {
+      await _send(block);
+      final clock = Stopwatch()..start();
+      while (true) {
+        final reply = await _receive(timing.ack - clock.elapsed);
+        if (reply == null) break;
+        if (reply.code == Xystitch.status &&
+            reply.body.isNotEmpty &&
+            reply.body[0] == Xystitch.statusAborted) {
+          _inSession = false;
+          return;
+        }
+        // What was sewn up to the end still counts.
+        if (reply.code == Xystitch.received || reply.code == Xystitch.done) {
+          _note(reply);
+        }
+      }
+    }
+    throw const XystitchException(XystitchFailure.lost);
   }
 }

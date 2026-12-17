@@ -13,6 +13,10 @@ class Xystitch {
   static const int stop = 0x52;
   static const int finish = 0x60;
 
+  /// Ends the session without sewing the rest. From V5.03, and alone in its
+  /// block.
+  static const int halt = 0x70;
+
   // Replies.
   static const int done = 0x04;
   static const int received = 0x06;
