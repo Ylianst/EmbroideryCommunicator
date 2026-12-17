@@ -988,7 +988,7 @@
     }
   },
   "remoteNoAnswer": "The machine did not answer. Is it still switched on?",
-  "remoteNotSupported": "The machine's firmware does not have the xystitch protocol. It needs version 5.02 or later.",
+  "remoteNotSupported": "The machine's firmware does not have the xystitch protocol. It needs version 5.04 or later.",
   "remoteLost": "The machine stopped answering. If it is still waiting, press \"menu\" on its screen.",
   "remoteRefused": "The machine refused the design (reason {reason})",
   "@remoteRefused": {

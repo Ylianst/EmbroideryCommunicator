@@ -48,7 +48,8 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
 - **Remote Control Embroidery**: open an EXP or PES design, rotate and resize it
   over an outline of the large, medium or small hoop, and have the machine sew
   it from the computer with the xystitch protocol. Needs a direct serial
-  connection and sewing machine firmware 5.02 or later.
+  connection and sewing machine firmware 5.04. Version 5.03 may work, but 5.04
+  is recommended. See the [release notes](docs/ReleaseNotes.md).
 
 ## Tested Machines
 

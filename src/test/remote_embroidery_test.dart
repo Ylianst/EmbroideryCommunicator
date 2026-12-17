@@ -208,7 +208,7 @@ void main() {
       machine.abortWith = null;
       machine.supported = false;
       await notifier.embroider();
-      expect(state().message, contains('5.02'));
+      expect(state().message, contains('5.04'));
       machine.supported = true;
       await notifier.embroider();
       expect(state().failed, isFalse);

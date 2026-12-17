@@ -314,7 +314,7 @@
   "remoteCutShort": "{name} 不完整：缺少部分针迹",
   "remoteNoStitches": "{name} 中没有针迹",
   "remoteNoAnswer": "机器没有响应。它是否仍然开着？",
-  "remoteNotSupported": "机器固件不支持 xystitch 协议，需要 5.02 或更高版本。",
+  "remoteNotSupported": "机器固件不支持 xystitch 协议，需要 5.04 或更高版本。",
   "remoteLost": "机器停止响应。如果它仍在等待，请按其屏幕上的“menu”。",
   "remoteRefused": "机器拒绝了该图案（原因 {reason}）",
   "remoteAborted": "机器结束了任务：{reason}",

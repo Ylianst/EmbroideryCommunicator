@@ -658,7 +658,7 @@
   "remoteCutShort": "{name} est incomplet : il manque des points",
   "remoteNoStitches": "Il n’y a aucun point dans {name}",
   "remoteNoAnswer": "La machine n’a pas répondu. Est-elle toujours allumée ?",
-  "remoteNotSupported": "Le micrologiciel de la machine ne prend pas en charge le protocole xystitch. Il faut la version 5.02 ou ultérieure.",
+  "remoteNotSupported": "Le micrologiciel de la machine ne prend pas en charge le protocole xystitch. Il faut la version 5.04 ou ultérieure.",
   "remoteLost": "La machine ne répond plus. Si elle attend encore, appuyez sur « menu » sur son écran.",
   "remoteRefused": "La machine a refusé le motif (raison {reason})",
   "remoteAborted": "La machine a mis fin au travail : {reason}",

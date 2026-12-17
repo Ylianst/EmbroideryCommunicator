@@ -314,7 +314,7 @@
   "remoteCutShort": "{name} ist unvollständig: Es fehlen Stiche",
   "remoteNoStitches": "{name} enthält keine Stiche",
   "remoteNoAnswer": "Die Maschine hat nicht geantwortet. Ist sie noch eingeschaltet?",
-  "remoteNotSupported": "Die Firmware der Maschine kennt das xystitch-Protokoll nicht. Version 5.02 oder neuer ist erforderlich.",
+  "remoteNotSupported": "Die Firmware der Maschine kennt das xystitch-Protokoll nicht. Version 5.04 oder neuer ist erforderlich.",
   "remoteLost": "Die Maschine antwortet nicht mehr. Falls sie noch wartet, drücken Sie „menu“ auf ihrem Bildschirm.",
   "remoteRefused": "Die Maschine hat das Muster abgelehnt (Grund {reason})",
   "remoteAborted": "Die Maschine hat den Auftrag beendet: {reason}",

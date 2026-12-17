@@ -314,7 +314,7 @@
   "remoteCutShort": "{name} è incompleto: mancano dei punti",
   "remoteNoStitches": "Non ci sono punti in {name}",
   "remoteNoAnswer": "La macchina non ha risposto. È ancora accesa?",
-  "remoteNotSupported": "Il firmware della macchina non ha il protocollo xystitch. Serve la versione 5.02 o successiva.",
+  "remoteNotSupported": "Il firmware della macchina non ha il protocollo xystitch. Serve la versione 5.04 o successiva.",
   "remoteLost": "La macchina ha smesso di rispondere. Se è ancora in attesa, premi \"menu\" sul suo schermo.",
   "remoteRefused": "La macchina ha rifiutato il disegno (motivo {reason})",
   "remoteAborted": "La macchina ha terminato il lavoro: {reason}",

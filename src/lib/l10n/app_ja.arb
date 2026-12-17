@@ -314,7 +314,7 @@
   "remoteCutShort": "{name} は不完全です：縫い目が欠けています",
   "remoteNoStitches": "{name} に縫い目がありません",
   "remoteNoAnswer": "ミシンから応答がありません。電源は入っていますか？",
-  "remoteNotSupported": "ミシンのファームウェアが xystitch プロトコルに対応していません。バージョン 5.02 以降が必要です。",
+  "remoteNotSupported": "ミシンのファームウェアが xystitch プロトコルに対応していません。バージョン 5.04 以降が必要です。",
   "remoteLost": "ミシンが応答しなくなりました。まだ待機中の場合は、画面の「menu」を押してください。",
   "remoteRefused": "ミシンが模様を拒否しました（理由 {reason}）",
   "remoteAborted": "ミシンが作業を終了しました：{reason}",

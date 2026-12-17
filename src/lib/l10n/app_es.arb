@@ -314,7 +314,7 @@
   "remoteCutShort": "{name} está incompleto: faltan puntadas",
   "remoteNoStitches": "No hay puntadas en {name}",
   "remoteNoAnswer": "La máquina no respondió. ¿Sigue encendida?",
-  "remoteNotSupported": "El firmware de la máquina no tiene el protocolo xystitch. Se necesita la versión 5.02 o posterior.",
+  "remoteNotSupported": "El firmware de la máquina no tiene el protocolo xystitch. Se necesita la versión 5.04 o posterior.",
   "remoteLost": "La máquina dejó de responder. Si sigue esperando, pulse «menu» en su pantalla.",
   "remoteRefused": "La máquina rechazó el diseño (motivo {reason})",
   "remoteAborted": "La máquina terminó el trabajo: {reason}",
