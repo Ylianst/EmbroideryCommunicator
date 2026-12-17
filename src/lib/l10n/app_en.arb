@@ -837,5 +837,181 @@
         "type": "int"
       }
     }
+  },
+  "remoteTab": "Remote Control Embroidery",
+  "remoteOpenExp": "Open EXP file…",
+  "remoteOpenPes": "Open PES file…",
+  "remoteEmbroider": "Embroider",
+  "remoteStop": "Stop",
+  "remoteClockwise": "Rotate {degrees}° clockwise",
+  "@remoteClockwise": {
+    "placeholders": {
+      "degrees": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteAnticlockwise": "Rotate {degrees}° anticlockwise",
+  "@remoteAnticlockwise": {
+    "placeholders": {
+      "degrees": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteFullSize": "Set the size to 100%",
+  "remoteLarger": "Increase the size by 10%",
+  "remoteSmaller": "Decrease the size by 10%",
+  "remoteNextHoop": "Change the hoop (now {hoop})",
+  "@remoteNextHoop": {
+    "placeholders": {
+      "hoop": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteHoopLarge": "Large",
+  "remoteHoopMedium": "Medium",
+  "remoteHoopSmall": "Small",
+  "remoteHoop": "Hoop: {hoop}, {width} × {height} mm",
+  "@remoteHoop": {
+    "placeholders": {
+      "hoop": {
+        "type": "String"
+      },
+      "width": {
+        "type": "String"
+      },
+      "height": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteRotation": "Rotation: {degrees}°",
+  "@remoteRotation": {
+    "placeholders": {
+      "degrees": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteScale": "Scale: {percent}%",
+  "@remoteScale": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteNoDesign": "Open an EXP or PES file to begin",
+  "remoteTooBig": "The design does not fit this hoop",
+  "remoteNeedsSerial": "Embroidering needs a direct serial connection. It does not work through a relay.",
+  "remotePreparing": "Getting the machine ready…",
+  "remoteFootUp": "The presser foot is up",
+  "remoteFootUpHint": "Lower it, then press the reverse button and hold it until the machine sews. If you are holding the button already, let go of it first.",
+  "remoteSewing": "Embroidering…",
+  "remoteProgress": "Thread {thread} of {threads}, stitch {sewn} of {total}",
+  "@remoteProgress": {
+    "placeholders": {
+      "thread": {
+        "type": "int"
+      },
+      "threads": {
+        "type": "int"
+      },
+      "sewn": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteStopping": "Stopping after the stitches already sent. If the machine is waiting for a button, press \"menu\" on its screen.",
+  "remoteFinished": "Finished: {total} stitches",
+  "@remoteFinished": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteStopped": "Stopped after {sewn} of {total} stitches",
+  "@remoteStopped": {
+    "placeholders": {
+      "sewn": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteTooManyThreads": "The design has more than {limit} thread changes, which is the most the machine can count",
+  "@remoteTooManyThreads": {
+    "placeholders": {
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteNotExp": "{name} is not an EXP file this can read",
+  "@remoteNotExp": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteNotPes": "{name} is not a PES file",
+  "@remoteNotPes": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteCutShort": "{name} is cut short: some of its stitches are missing",
+  "@remoteCutShort": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteNoStitches": "There are no stitches in {name}",
+  "@remoteNoStitches": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteNoAnswer": "The machine did not answer. Is it still switched on?",
+  "remoteNotSupported": "The machine's firmware does not have the xystitch protocol. It needs version 5.04 or later.",
+  "remoteLost": "The machine stopped answering. If it is still waiting, press \"menu\" on its screen.",
+  "remoteRefused": "The machine refused the design (reason {reason})",
+  "@remoteRefused": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteAborted": "The machine ended the job: {reason}",
+  "@remoteAborted": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteFittedHoopTooSmall": "The design does not fit the hoop on the machine, which takes {size} mm",
+  "@remoteFittedHoopTooSmall": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
   }
 }

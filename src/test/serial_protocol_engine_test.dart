@@ -308,6 +308,14 @@ void main() {
     expect(result.errorMessage, contains('not confirmed'));
   });
 
+  test('a machine that announces itself again still changes rate', () async {
+    machine.baudAnnouncedAgain = true;
+    final result = await engine.changeBaudRate(115200, revertTo: 19200);
+    expect(result.success, isTrue, reason: result.errorMessage);
+    expect(machine.baudAnnouncedAgain, isFalse);
+    expect(machine.baudRate, 115200);
+  });
+
   test('a refused change puts the port back where it was', () async {
     machine.baudChangeConfirmed = false;
     expect(machine.baudRate, 19200);

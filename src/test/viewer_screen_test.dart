@@ -59,7 +59,7 @@ void main() {
     testWidgets('saves original EXP bytes with trailing stop=$trailingStop', (
       tester,
     ) async {
-      final output = File('${directory.path}\\Rose.exp');
+      final output = File('${directory.path}/Rose.exp');
       final bytes = Uint8List.fromList([
         3, 0,
         0x80, 0x7f, // Preserve even commands the viewer does not interpret.
@@ -82,7 +82,7 @@ void main() {
   testWidgets('cancel preserves the file and allows another save', (
     tester,
   ) async {
-    final output = File('${directory.path}\\Rose.EXP');
+    final output = File('${directory.path}/Rose.EXP');
     output.writeAsBytesSync([1, 2, 3]);
     final picker = Completer<FileSaveLocation?>();
     var pickerCalls = 0;
@@ -118,7 +118,7 @@ void main() {
       await _showViewer(
         tester,
         Uint8List.fromList([3, 0]),
-        (_) async => FileSaveLocation('${directory.path}\\missing\\Rose.exp'),
+        (_) async => FileSaveLocation('${directory.path}/missing/Rose.exp'),
       );
       await _saveAndWait(tester);
       expect(find.textContaining('Could not save Rose.exp:'), findsOneWidget);

@@ -59,6 +59,10 @@ class FakeMachine implements Transport {
   int _uploadAddr = 0;
   bool _baudConfirmationPending = false;
   bool baudChangeConfirmed = true;
+
+  /// Turn down the first confirmation of a new rate and announce the machine
+  /// again, as a real one does when a probe too many came before it.
+  bool baudAnnouncedAgain = false;
   bool _bankActive = false;
 
   static const _hex = '0123456789ABCDEF';
@@ -107,6 +111,12 @@ class FakeMachine implements Transport {
           _bankActive = false;
           if (bankEndAcknowledged) _emit('N');
         }
+        continue;
+      }
+      if (_baudConfirmationPending && baudAnnouncedAgain && b == 0x42) {
+        baudAnnouncedAgain = false;
+        _cmd = '';
+        _emit('QBOS');
         continue;
       }
       _emitByte(b); // echo
@@ -313,6 +323,9 @@ class FakeMachine implements Transport {
 
   void _emitBytes(List<int> bytes) =>
       _incoming.add(Uint8List.fromList(bytes.map((b) => b & 0xFF).toList()));
+
+  /// Sends raw bytes to the computer, for protocols this class does not know.
+  void emitBytes(List<int> bytes) => _emitBytes(bytes);
 
   void _emitByte(int b) => _incoming.add(Uint8List.fromList([b & 0xFF]));
 }
