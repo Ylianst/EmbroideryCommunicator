@@ -1,7 +1,9 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/sewing/design_format.dart';
 import '../domain/sewing/design_reader.dart';
 import '../domain/sewing/hoop.dart';
 import '../domain/sewing/sewing_design.dart';
@@ -12,19 +14,66 @@ import '../protocol/xystitch/xystitch_job.dart';
 import '../protocol/xystitch/xystitch_link.dart';
 import 'session.dart';
 
-/// What the Remote Control Embroidery tab shows. It is kept here so that the
-/// design and the job are still there after looking at another tab.
-class RemoteEmbroideryState {
-  /// The design as it was read, or null.
-  final SewingDesign? design;
+/// A pattern in the hoop: a design as it was read, and where it was put.
+class HoopPattern {
+  /// Tells two patterns from the same file apart.
+  final int id;
+  final SewingDesign design;
 
   /// Clockwise, 0 to 359.
   final int degrees;
   final int percent;
+
+  /// Where its middle is from the middle of the hoop, in 0.1 mm: [x] to the
+  /// right, [y] away from the person sewing.
+  final int x;
+  final int y;
+
+  HoopPattern({
+    required this.id,
+    required this.design,
+    this.degrees = 0,
+    this.percent = 100,
+    this.x = 0,
+    this.y = 0,
+  });
+
+  String get name => design.name;
+
+  /// [design] turned, sized and moved: what is drawn and what is sewn.
+  late final SewingDesign placed = design.placed(
+    degrees: degrees,
+    percent: percent,
+    x: x,
+    y: y,
+  );
+
+  bool fits(Hoop hoop) => placed.fits(hoop.width, hoop.height);
+
+  HoopPattern _with({int? degrees, int? percent, int? x, int? y}) =>
+      HoopPattern(
+        id: id,
+        design: design,
+        degrees: degrees ?? this.degrees,
+        percent: percent ?? this.percent,
+        x: x ?? this.x,
+        y: y ?? this.y,
+      );
+}
+
+/// What the Remote Control Embroidery tab shows. It is kept here so that the
+/// patterns and the job are still there after looking at another tab.
+class RemoteEmbroideryState {
+  /// In the order they are sewn.
+  final List<HoopPattern> patterns;
+
+  /// The [HoopPattern.id] of the one the buttons change. Null only when there
+  /// are none.
+  final int? selectedId;
   final Hoop hoop;
 
-  /// [design] turned, sized and centred: what is drawn and what is sewn.
-  final SewingDesign? placed;
+  /// Whether the arrows move a pattern by a lot or by a little.
+  final bool coarse;
 
   final bool sewing;
   final bool stopping;
@@ -35,11 +84,10 @@ class RemoteEmbroideryState {
   final bool failed;
 
   const RemoteEmbroideryState({
-    this.design,
-    this.degrees = 0,
-    this.percent = 100,
+    this.patterns = const [],
+    this.selectedId,
     this.hoop = Hoop.large,
-    this.placed,
+    this.coarse = false,
     this.sewing = false,
     this.stopping = false,
     this.progress,
@@ -47,35 +95,56 @@ class RemoteEmbroideryState {
     this.failed = false,
   });
 
-  bool get fits => placed?.fits(hoop.width, hoop.height) ?? true;
+  HoopPattern? get selected =>
+      patterns.where((p) => p.id == selectedId).firstOrNull;
+
+  /// The first pattern that is not all inside the hoop, if there is one.
+  HoopPattern? get outside => patterns.where((p) => !p.fits(hoop)).firstOrNull;
+
+  bool get fits => outside == null;
+
+  /// All the patterns as one design, in the order they are sewn.
+  SewingDesign get together => SewingDesign(
+    {for (final p in patterns) DesignFormat.strip(p.name)}.join('+'),
+    [for (final p in patterns) ...p.placed.threads],
+    colors: [
+      for (final p in patterns)
+        // By its place in its own pattern, which is how it is drawn.
+        for (var i = 0; i < p.placed.threads.length; i++) p.placed.colorOf(i),
+    ],
+  );
 
   /// The machine is waiting for its presser foot to be lowered. It does not
   /// say when that has been done, so this is true until it has begun to sew.
   bool get footUp =>
       sewing && !stopping && (message?.startsWith(Xystitch.footUp) ?? false);
 
-  /// Keeps the design and its placement, and nothing about a job.
-  RemoteEmbroideryState _idle({String? message, bool failed = false}) =>
-      RemoteEmbroideryState(
-        design: design,
-        degrees: degrees,
-        percent: percent,
-        hoop: hoop,
-        placed: placed,
-        message: message,
-        failed: failed,
-      );
+  /// Nothing about a job is kept, nor what was said about the last one.
+  RemoteEmbroideryState _idle({
+    List<HoopPattern>? patterns,
+    int? selectedId,
+    Hoop? hoop,
+    bool? coarse,
+    String? message,
+    bool failed = false,
+  }) => RemoteEmbroideryState(
+    patterns: patterns ?? this.patterns,
+    selectedId: selectedId ?? this.selectedId,
+    hoop: hoop ?? this.hoop,
+    coarse: coarse ?? this.coarse,
+    message: message,
+    failed: failed,
+  );
 
   RemoteEmbroideryState _job({
     bool? stopping,
     SewingProgress? progress,
     String? message,
   }) => RemoteEmbroideryState(
-    design: design,
-    degrees: degrees,
-    percent: percent,
+    patterns: patterns,
+    selectedId: selectedId,
     hoop: hoop,
-    placed: placed,
+    coarse: coarse,
     sewing: true,
     stopping: stopping ?? this.stopping,
     progress: progress ?? this.progress,
@@ -92,26 +161,32 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
   static const minPercent = 10;
   static const maxPercent = 400;
 
+  /// How far the arrows move a pattern, in 0.1 mm.
+  static const fineStep = 10;
+  static const coarseStep = 100;
+
+  int _nextId = 0;
+
   AppLocalizations get _l10n => resolveAppLocalizations(ref);
 
   @override
   RemoteEmbroideryState build() => const RemoteEmbroideryState();
 
-  void openExp(Uint8List data, String name) =>
-      _open(() => readExpDesign(data, name), name);
-
-  void openPes(Uint8List data, String name) =>
-      _open(() => readPesDesign(data, name), name);
-
-  /// A file that cannot be read leaves the design that is there alone.
-  void _open(SewingDesign Function() read, String name) {
+  /// Adds the design in a file to the end of the list and selects it. What
+  /// kind of file it is goes by its name. One that cannot be read leaves the
+  /// patterns that are there alone.
+  void addFile(Uint8List data, String name) {
     if (state.sewing) return;
+    final format = DesignFormat.of(name);
+    if (format == null) {
+      state = state._idle(message: _l10n.remoteUnknownFile(name), failed: true);
+      return;
+    }
     try {
-      final design = read();
-      state = RemoteEmbroideryState(
-        design: design,
-        hoop: state.hoop,
-        placed: design.placed(),
+      final pattern = HoopPattern(id: _nextId++, design: format.read(data, name));
+      state = state._idle(
+        patterns: [...state.patterns, pattern],
+        selectedId: pattern.id,
       );
     } on DesignFormatException catch (e) {
       state = state._idle(
@@ -126,38 +201,78 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
     }
   }
 
-  void rotate(int clockwise) =>
-      _place(degrees: (state.degrees + clockwise) % 360);
+  void select(int id) {
+    if (state.sewing || state.patterns.every((p) => p.id != id)) return;
+    state = state._idle(selectedId: id);
+  }
 
-  void resetSize() => _place(percent: 100);
-
-  void resize(int change) => _place(
-    percent: (state.percent + change).clamp(minPercent, maxPercent),
-  );
-
-  void _place({int? degrees, int? percent}) {
-    final design = state.design;
-    if (design == null || state.sewing) return;
-    final turn = degrees ?? state.degrees;
-    final size = percent ?? state.percent;
+  /// Takes a pattern off the list. If it was the one selected, the one that
+  /// comes into its place is selected instead.
+  void remove(int id) {
+    final at = state.patterns.indexWhere((p) => p.id == id);
+    if (at < 0 || state.sewing) return;
+    final left = [...state.patterns]..removeAt(at);
     state = RemoteEmbroideryState(
-      design: design,
-      degrees: turn,
-      percent: size,
+      patterns: left,
+      selectedId: left.isEmpty
+          ? null
+          : id == state.selectedId
+          ? left[math.min(at, left.length - 1)].id
+          : state.selectedId,
       hoop: state.hoop,
-      placed: design.placed(degrees: turn, percent: size),
+      coarse: state.coarse,
     );
   }
 
-  void nextHoop() {
+  /// Moves the pattern at [from] so that it ends up at [to].
+  void reorder(int from, int to) {
     if (state.sewing) return;
-    state = RemoteEmbroideryState(
-      design: state.design,
-      degrees: state.degrees,
-      percent: state.percent,
-      hoop: state.hoop.next,
-      placed: state.placed,
+    final patterns = [...state.patterns];
+    patterns.insert(to, patterns.removeAt(from));
+    state = state._idle(patterns: patterns);
+  }
+
+  void rotate(int clockwise) =>
+      _change((p) => p._with(degrees: (p.degrees + clockwise) % 360));
+
+  void resetSize() => _change((p) => p._with(percent: 100));
+
+  void resize(int change) => _change(
+    (p) => p._with(
+      percent: (p.percent + change).clamp(minPercent, maxPercent),
+    ),
+  );
+
+  /// Moves the selected pattern one step: [right] and [up] are -1, 0 or 1. Its
+  /// middle stays inside the hoop, so that it cannot be lost.
+  void move({int right = 0, int up = 0}) {
+    final step = state.coarse ? coarseStep : fineStep;
+    final hoop = state.hoop;
+    int within(int value, int size) => value.clamp(-size ~/ 2, size ~/ 2);
+    _change(
+      (p) => p._with(
+        x: within(p.x + right * step, hoop.width),
+        y: within(p.y + up * step, hoop.height),
+      ),
     );
+  }
+
+  void _change(HoopPattern Function(HoopPattern) change) {
+    if (state.sewing || state.selected == null) return;
+    state = state._idle(
+      patterns: [
+        for (final p in state.patterns)
+          p.id == state.selectedId ? change(p) : p,
+      ],
+    );
+  }
+
+  void toggleCoarse() {
+    if (!state.sewing) state = state._idle(coarse: !state.coarse);
+  }
+
+  void nextHoop() {
+    if (!state.sewing) state = state._idle(hoop: state.hoop.next);
   }
 
   /// Ends the job, as soon as the machine's firmware can.
@@ -167,8 +282,9 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
   }
 
   Future<void> embroider() async {
-    final design = state.placed;
-    if (design == null || state.sewing || !state.fits) return;
+    if (state.patterns.isEmpty || state.sewing || !state.fits) return;
+    // One job, so that the machine counts the threads of them all.
+    final design = state.together;
     if (design.threads.length > Xystitch.maxThreads) {
       state = state._idle(
         message: _l10n.remoteTooManyThreads(Xystitch.maxThreads),

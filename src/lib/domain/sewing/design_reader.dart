@@ -40,8 +40,8 @@ class _Builder {
     _moved = true;
   }
 
-  SewingDesign build(String name) {
-    final design = SewingDesign(name, threads);
+  SewingDesign build(String name, [List<int?> colors = const []]) {
+    final design = SewingDesign(name, threads, colors: colors);
     if (design.stitchCount == 0) {
       throw const DesignFormatException(DesignError.noStitches);
     }
@@ -128,5 +128,11 @@ SewingDesign readPesDesign(Uint8List data, String name) {
       out.stitch(dx, -dy);
     }
   }
-  return out.build(name);
+  return out.build(name, [
+    for (var t = 0; t < out.threads.length && t <= data[pec + 48]; t++)
+      switch (data[pec + 49 + t]) {
+        final color && >= 1 && <= 64 => color,
+        _ => null,
+      },
+  ]);
 }

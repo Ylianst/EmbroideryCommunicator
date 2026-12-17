@@ -4,10 +4,17 @@
 
 ### New: Remote Control Embroidery
 
-A new tab sews an EXP or PES design straight from the computer. The design can
-be rotated and resized over an outline of the large, medium or small hoop. The
-machine sews each thread without stopping, and waits for the thread to be
-changed before the next one.
+A new tab sews PES and EXP designs straight from the computer. Several can be
+put in the hoop at once. They are sewn in the order of the list beside the hoop,
+which can be changed by dragging. The one selected in the list can be moved,
+rotated and resized over an outline of the large, medium or small hoop.
+
+**Save as** writes everything in the hoop as one PES or EXP file, sewn in the
+same order. A PES keeps the thread colours. EXP has no room for them.
+
+The machine sews each thread without stopping, and waits for the thread to be
+changed before the next one. It also waits between one design and the next, even
+if both use the same thread.
 
 **This needs new firmware in the sewing machine.**
 

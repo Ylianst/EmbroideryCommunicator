@@ -1,18 +1,29 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/sewing/hoop.dart';
 import '../../domain/sewing/sewing_design.dart';
 import 'stitch_painter.dart';
 
-/// Draws a placed [SewingDesign] over the outline of a [Hoop], both to the
-/// same scale with the hoop filling the space.
+/// Draws placed [SewingDesign]s over the outline of a [Hoop], all to the same
+/// scale with the hoop filling the space.
 class HoopPainter extends CustomPainter {
-  HoopPainter({required this.hoop, required this.design, required this.fits});
+  HoopPainter({
+    required this.hoop,
+    required this.designs,
+    required this.fits,
+    this.selected,
+  });
 
   final Hoop hoop;
-  final SewingDesign? design;
+
+  /// In the order they are sewn, so a later one lies over an earlier one.
+  final List<SewingDesign> designs;
+
+  /// The one of [designs] to draw a box round.
+  final SewingDesign? selected;
   final bool fits;
 
   /// The frame round the sewing field, in 0.1 mm: wide enough for its rounded
@@ -22,6 +33,7 @@ class HoopPainter extends CustomPainter {
 
   static const _outline = Color(0xFF616161);
   static const _tooBig = Color(0xFFC62828);
+  static const _selection = Color(0xFF1565C0);
 
   /// Pixels per 0.1 mm for a view of [size].
   double scaleFor(Size size) => math.max(
@@ -62,7 +74,9 @@ class HoopPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     canvas.drawRect(field, edge);
 
-    _drawDesign(canvas, scale);
+    for (final design in designs) {
+      _drawDesign(canvas, scale, design);
+    }
 
     canvas.drawRRect(
       ring,
@@ -71,13 +85,39 @@ class HoopPainter extends CustomPainter {
         ..strokeWidth = 3
         ..style = PaintingStyle.stroke,
     );
+    if (selected case final selected?) _drawBox(canvas, scale, selected);
     canvas.restore();
   }
 
-  void _drawDesign(Canvas canvas, double scale) {
-    final threads = design?.threads ?? const [];
+  void _drawBox(Canvas canvas, double scale, SewingDesign design) {
+    final bounds = design.bounds;
+    final box = Rect.fromLTRB(
+      bounds.left * scale,
+      -bounds.bottom * scale, // the bottom of a Rect is the largest y
+      bounds.right * scale,
+      -bounds.top * scale,
+    ).inflate(4);
+    canvas.drawRect(
+      box,
+      Paint()
+        ..color = _selection
+        ..strokeWidth = 1.5
+        ..style = PaintingStyle.stroke,
+    );
+    final corner = Paint()..color = _selection;
+    for (final at in [
+      box.topLeft,
+      box.topRight,
+      box.bottomLeft,
+      box.bottomRight,
+    ]) {
+      canvas.drawRect(Rect.fromCircle(center: at, radius: 3), corner);
+    }
+  }
+
+  void _drawDesign(Canvas canvas, double scale, SewingDesign design) {
     final moves = Path();
-    for (final (i, thread) in threads.indexed) {
+    for (final (i, thread) in design.threads.indexed) {
       final sewn = Path();
       NeedlePoint? last;
       for (final p in thread) {
@@ -115,5 +155,8 @@ class HoopPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(HoopPainter old) =>
-      old.hoop != hoop || old.design != design || old.fits != fits;
+      old.hoop != hoop ||
+      !listEquals(old.designs, designs) ||
+      old.selected != selected ||
+      old.fits != fits;
 }
