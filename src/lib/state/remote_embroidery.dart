@@ -49,6 +49,11 @@ class RemoteEmbroideryState {
 
   bool get fits => placed?.fits(hoop.width, hoop.height) ?? true;
 
+  /// The machine is waiting for its presser foot to be lowered. It does not
+  /// say when that has been done, so this is true until it has begun to sew.
+  bool get footUp =>
+      sewing && !stopping && (message?.startsWith(Xystitch.footUp) ?? false);
+
   /// Keeps the design and its placement, and nothing about a job.
   RemoteEmbroideryState _idle({String? message, bool failed = false}) =>
       RemoteEmbroideryState(

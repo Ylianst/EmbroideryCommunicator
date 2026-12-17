@@ -24,7 +24,12 @@ class Xystitch {
   static const int status = 0x53;
 
   static const int nackBusy = 7;
+  static const int statusWaiting = 0;
   static const int statusAborted = 1;
+
+  /// How the status begins that says the presser foot is up. The protocol has
+  /// no other sign of it.
+  static const String footUp = 'Lower the foot';
 
   static const int maxBlock = 255;
   static const int maxReply = 68;

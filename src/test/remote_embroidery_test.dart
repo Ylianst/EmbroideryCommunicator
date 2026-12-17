@@ -176,6 +176,28 @@ void main() {
       expect(session().baudRate, 115200);
     });
 
+    test('knows that the presser foot is up, until it sews', () async {
+      final raised = Completer<void>();
+      final lowered = Completer<void>();
+      final seen = <bool>[];
+      machine.button = (thread) async {
+        if (thread != 1) return;
+        machine.ask('Lower the foot, then hold the reverse button until it sews');
+        await lowered.future;
+      };
+      container.listen(remoteEmbroideryProvider, (was, next) {
+        if (was?.footUp != next.footUp) seen.add(next.footUp);
+        if (next.footUp && !raised.isCompleted) raised.complete();
+      });
+      final job = notifier.embroider();
+      expect(state().footUp, isFalse);
+      await raised.future;
+      lowered.complete();
+      await job;
+      expect(seen, [true, false]);
+      expect(state().message, 'Finished: 7 stitches');
+    });
+
     test('says why a job failed, and the connection survives', () async {
       machine.abortWith = (n) => n == 0 ? 'No hoop is attached' : null;
       await notifier.embroider();
@@ -302,6 +324,38 @@ void main() {
             .onPressed,
         isNull,
       );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('warns that the presser foot is up', (tester) async {
+      await open(tester);
+      final notifier = container.read(remoteEmbroideryProvider.notifier);
+      void waitingFor(String text, {bool stopping = false}) {
+        // ignore: invalid_use_of_protected_member
+        notifier.state = RemoteEmbroideryState(
+          sewing: true,
+          stopping: stopping,
+          message: text,
+        );
+      }
+
+      waitingFor('Change the thread, then hold the reverse button');
+      await tester.pump();
+      expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
+
+      const machineSays =
+          'Lower the foot, then hold the reverse button until it sews';
+      waitingFor(machineSays);
+      await tester.pump();
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+      expect(find.text('The presser foot is up'), findsOneWidget);
+      expect(find.textContaining('let go of it first'), findsOneWidget);
+      expect(find.text(machineSays), findsNothing);
+
+      waitingFor('Stopping', stopping: true);
+      await tester.pump();
+      expect(find.text('The presser foot is up'), findsNothing);
+      expect(find.text('Stopping'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

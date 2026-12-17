@@ -259,11 +259,7 @@ class FakeXystitchMachine extends FakeMachine {
         case Xystitch.stop:
           sewn.add([]);
           stops.add((data[at + 1], data[at + 2]));
-          _reply(Xystitch.status, [
-            0,
-            ...'Change the thread, then hold the reverse button until it sews'
-                .codeUnits,
-          ]);
+          ask('Change the thread, then hold the reverse button until it sews');
           await button?.call(data[at + 1]);
           if (!inSession) return null;
         case Xystitch.finish:
@@ -273,6 +269,10 @@ class FakeXystitchMachine extends FakeMachine {
     }
     return extra;
   }
+
+  /// Says what it is waiting for.
+  void ask(String text) =>
+      _reply(Xystitch.status, [Xystitch.statusWaiting, ...text.codeUnits]);
 
   /// "menu" on the machine's screen.
   void pressMenu() {

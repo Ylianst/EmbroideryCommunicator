@@ -907,6 +907,8 @@
   "remoteTooBig": "The design does not fit this hoop",
   "remoteNeedsSerial": "Embroidering needs a direct serial connection. It does not work through a relay.",
   "remotePreparing": "Getting the machine ready…",
+  "remoteFootUp": "The presser foot is up",
+  "remoteFootUpHint": "Lower it, then press the reverse button and hold it until the machine sews. If you are holding the button already, let go of it first.",
   "remoteSewing": "Embroidering…",
   "remoteProgress": "Thread {thread} of {threads}, stitch {sewn} of {total}",
   "@remoteProgress": {

@@ -301,6 +301,8 @@
   "remoteTooBig": "图案超出此绣框",
   "remoteNeedsSerial": "刺绣需要直接串口连接，无法通过中继使用。",
   "remotePreparing": "正在准备机器…",
+  "remoteFootUp": "压脚处于抬起状态",
+  "remoteFootUpHint": "请放下压脚，然后按住倒缝按钮，直到机器开始缝纫。如果已经按着按钮，请先松开。",
   "remoteSewing": "正在刺绣…",
   "remoteProgress": "第 {thread}/{threads} 种线，第 {sewn}/{total} 针",
   "remoteStopping": "绣完已发送的针迹后停止。如果机器正在等待按键，请按其屏幕上的“menu”。",

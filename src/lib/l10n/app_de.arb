@@ -301,6 +301,8 @@
   "remoteTooBig": "Das Muster passt nicht in diesen Stickrahmen",
   "remoteNeedsSerial": "Zum Sticken ist eine direkte serielle Verbindung nötig. Über ein Relay funktioniert es nicht.",
   "remotePreparing": "Maschine wird vorbereitet…",
+  "remoteFootUp": "Der Nähfuß ist oben",
+  "remoteFootUpHint": "Senken Sie ihn, drücken Sie dann die Rückwärtstaste und halten Sie sie, bis die Maschine näht. Falls Sie die Taste schon halten, lassen Sie sie zuerst los.",
   "remoteSewing": "Stickvorgang läuft…",
   "remoteProgress": "Faden {thread} von {threads}, Stich {sewn} von {total}",
   "remoteStopping": "Stoppt nach den bereits gesendeten Stichen. Falls die Maschine auf eine Taste wartet, drücken Sie „menu“ auf ihrem Bildschirm.",

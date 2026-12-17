@@ -645,6 +645,8 @@
   "remoteTooBig": "Le motif ne tient pas dans ce cadre",
   "remoteNeedsSerial": "La broderie nécessite une connexion série directe. Elle ne fonctionne pas par un relais.",
   "remotePreparing": "Préparation de la machine…",
+  "remoteFootUp": "Le pied-de-biche est relevé",
+  "remoteFootUpHint": "Abaissez-le, puis appuyez sur la touche de marche arrière et maintenez-la jusqu'à ce que la machine couse. Si vous la maintenez déjà, relâchez-la d'abord.",
   "remoteSewing": "Broderie en cours…",
   "remoteProgress": "Fil {thread} sur {threads}, point {sewn} sur {total}",
   "remoteStopping": "Arrêt après les points déjà envoyés. Si la machine attend un bouton, appuyez sur « menu » sur son écran.",

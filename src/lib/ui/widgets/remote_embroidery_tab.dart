@@ -155,7 +155,9 @@ class RemoteEmbroideryTab extends ConsumerWidget {
           ),
         ),
         const SizedBox(height: 8),
-        if (notice != null)
+        if (remote.footUp)
+          const _FootUpWarning()
+        else if (notice != null)
           Container(
             color: bad
                 ? Theme.of(context).colorScheme.errorContainer
@@ -260,6 +262,55 @@ class _SquareButton extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nothing happens until somebody at the machine has read this, so it is not
+/// to be taken for one more line of progress.
+class _FootUpWarning extends StatelessWidget {
+  const _FootUpWarning();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final text = Theme.of(context).textTheme;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        color: Colors.amber.shade300,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.warning_amber_rounded,
+              size: 40,
+              color: Colors.black87,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.remoteFootUp,
+                    style: text.titleLarge?.copyWith(
+                      color: Colors.black87,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.remoteFootUpHint,
+                    style: text.bodyLarge?.copyWith(color: Colors.black87),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

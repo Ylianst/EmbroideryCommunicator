@@ -301,6 +301,8 @@
   "remoteTooBig": "El diseño no cabe en este bastidor",
   "remoteNeedsSerial": "El bordado requiere una conexión serie directa. No funciona a través de un relé.",
   "remotePreparing": "Preparando la máquina…",
+  "remoteFootUp": "El prensatelas está levantado",
+  "remoteFootUpHint": "Bájelo, luego pulse el botón de retroceso y manténgalo pulsado hasta que la máquina cosa. Si ya lo tiene pulsado, suéltelo primero.",
   "remoteSewing": "Bordando…",
   "remoteProgress": "Hilo {thread} de {threads}, puntada {sewn} de {total}",
   "remoteStopping": "Se detendrá tras las puntadas ya enviadas. Si la máquina espera un botón, pulse «menu» en su pantalla.",
