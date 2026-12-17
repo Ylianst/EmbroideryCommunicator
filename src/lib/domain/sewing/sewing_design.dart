@@ -50,10 +50,15 @@ class SewingDesign {
   }
 
   /// This design turned [degrees] clockwise and sized to [percent], with its
-  /// middle in the middle of the hoop and every position on the machine's grid
-  /// of whole tenths of a millimetre. What this returns is both what is shown
-  /// and what is sent.
-  SewingDesign placed({int degrees = 0, int percent = 100}) {
+  /// middle [x] and [y] from the middle of the hoop and every position on the
+  /// machine's grid of whole tenths of a millimetre. What this returns is both
+  /// what is shown and what is sent.
+  SewingDesign placed({
+    int degrees = 0,
+    int percent = 100,
+    int x = 0,
+    int y = 0,
+  }) {
     final angle = degrees * math.pi / 180;
     final c = math.cos(angle) * percent / 100;
     final s = math.sin(angle) * percent / 100;
@@ -74,8 +79,8 @@ class SewingDesign {
         [
           for (final p in thread)
             NeedlePoint(
-              _whole(p.x - middle.dx),
-              _whole(p.y - middle.dy),
+              _whole(p.x - middle.dx) + x,
+              _whole(p.y - middle.dy) + y,
               afterMove: p.afterMove,
             ),
         ],

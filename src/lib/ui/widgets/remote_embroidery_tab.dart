@@ -1,33 +1,36 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../domain/sewing/design_reader.dart';
 import '../../domain/sewing/hoop.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/remote_embroidery.dart';
 import '../../state/session.dart';
 import 'hoop_painter.dart';
 
-/// Opens a design from this computer, places it in a hoop, and has the machine
-/// sew it stitch by stitch with the xystitch protocol.
+/// Opens designs from this computer, places them in a hoop, and has the machine
+/// sew them stitch by stitch with the xystitch protocol.
 class RemoteEmbroideryTab extends ConsumerWidget {
   const RemoteEmbroideryTab({super.key});
 
-  Future<void> _open(
-    String extension,
-    void Function(Uint8List data, String name) load,
-  ) async {
+  Future<void> _addFile(RemoteEmbroideryNotifier notifier) async {
+    final formats = designReaders.keys;
     final file = await openFile(
       acceptedTypeGroups: [
-        XTypeGroup(label: extension.toUpperCase(), extensions: [extension]),
+        XTypeGroup(
+          label: [for (final f in formats) f.toUpperCase()].join(', '),
+          // Some systems tell capitals from small letters here.
+          extensions: [for (final f in formats) ...[f, f.toUpperCase()]],
+        ),
       ],
     );
     if (file == null) return;
-    load(await file.readAsBytes(), file.name);
+    notifier.addFile(await file.readAsBytes(), file.name);
   }
 
   @override
@@ -39,14 +42,15 @@ class RemoteEmbroideryTab extends ConsumerWidget {
       machineSessionProvider.select((s) => (s.isConnected, s.busy)),
     );
     final canSew = ref.read(machineSessionProvider.notifier).canSew;
-    final editable = remote.design != null && !remote.sewing;
+    final editable = remote.selected != null && !remote.sewing;
+    final step = remote.coarse ? '1 cm' : '1 mm';
 
     final String? notice;
     var bad = remote.failed;
     if (remote.message != null) {
       notice = remote.message;
-    } else if (!remote.fits) {
-      notice = l10n.remoteTooBig;
+    } else if (remote.outside case final outside?) {
+      notice = l10n.remoteOutside(outside.name);
       bad = true;
     } else if (connected && !canSew) {
       notice = l10n.remoteNeedsSerial;
@@ -64,18 +68,11 @@ class RemoteEmbroideryTab extends ConsumerWidget {
             runSpacing: 8,
             children: [
               OutlinedButton.icon(
-                icon: const Icon(Icons.folder_open),
-                label: Text(l10n.remoteOpenExp),
+                icon: const Icon(Icons.add),
+                label: Text(l10n.remoteAddFile),
                 onPressed: remote.sewing
                     ? null
-                    : () => _open('exp', notifier.openExp),
-              ),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.folder_open),
-                label: Text(l10n.remoteOpenPes),
-                onPressed: remote.sewing
-                    ? null
-                    : () => _open('pes', notifier.openPes),
+                    : () => unawaited(_addFile(notifier)),
               ),
               if (remote.sewing)
                 FilledButton.icon(
@@ -151,6 +148,39 @@ class RemoteEmbroideryTab extends ConsumerWidget {
                 tooltip: l10n.remoteNextHoop(_hoopName(l10n, remote.hoop)),
                 onPressed: remote.sewing ? null : notifier.nextHoop,
               ),
+              _SquareButton(
+                icon: Icons.arrow_upward,
+                caption: step,
+                tooltip: l10n.remoteUp,
+                onPressed: editable ? () => notifier.move(up: 1) : null,
+              ),
+              _SquareButton(
+                icon: Icons.arrow_downward,
+                caption: step,
+                tooltip: l10n.remoteDown,
+                onPressed: editable ? () => notifier.move(up: -1) : null,
+              ),
+              _SquareButton(
+                icon: Icons.arrow_back,
+                caption: step,
+                tooltip: l10n.remoteLeft,
+                onPressed: editable ? () => notifier.move(right: -1) : null,
+              ),
+              _SquareButton(
+                icon: Icons.arrow_forward,
+                caption: step,
+                tooltip: l10n.remoteRight,
+                onPressed: editable ? () => notifier.move(right: 1) : null,
+              ),
+              _SquareButton(
+                icon: Icons.open_with,
+                iconSize: remote.coarse ? 26 : 14,
+                caption: remote.coarse ? l10n.remoteCoarse : l10n.remoteFine,
+                tooltip: remote.coarse
+                    ? l10n.remoteCoarseHint
+                    : l10n.remoteFineHint,
+                onPressed: remote.sewing ? null : notifier.toggleCoarse,
+              ),
             ],
           ),
         ),
@@ -173,31 +203,15 @@ class RemoteEmbroideryTab extends ConsumerWidget {
             ),
           ),
         Expanded(
-          child: ColoredBox(
-            color: Colors.grey.shade100,
-            child: Stack(
-              fit: StackFit.expand,
+          child: LayoutBuilder(
+            builder: (context, space) => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RepaintBoundary(
-                  child: CustomPaint(
-                    painter: HoopPainter(
-                      hoop: remote.hoop,
-                      design: remote.placed,
-                      fits: remote.fits,
-                    ),
-                  ),
+                SizedBox(
+                  width: math.min(300, space.maxWidth * 0.4),
+                  child: _PatternList(remote: remote, notifier: notifier),
                 ),
-                if (remote.design == null)
-                  Center(
-                    child: Text(
-                      l10n.remoteNoDesign,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Color(0xFF616161),
-                        backgroundColor: Colors.white,
-                      ),
-                    ),
-                  ),
+                Expanded(child: _HoopView(remote: remote)),
               ],
             ),
           ),
@@ -213,6 +227,190 @@ String _hoopName(AppLocalizations l10n, Hoop hoop) => switch (hoop) {
   Hoop.medium => l10n.remoteHoopMedium,
   Hoop.small => l10n.remoteHoopSmall,
 };
+
+class _HoopView extends StatelessWidget {
+  const _HoopView({required this.remote});
+
+  final RemoteEmbroideryState remote;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Colors.grey.shade100,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(
+            child: CustomPaint(
+              painter: HoopPainter(
+                hoop: remote.hoop,
+                designs: [for (final p in remote.patterns) p.placed],
+                selected: remote.sewing ? null : remote.selected?.placed,
+                fits: remote.fits,
+              ),
+            ),
+          ),
+          if (remote.patterns.isEmpty)
+            Center(
+              child: Text(
+                AppLocalizations.of(context).remoteNoDesign,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFF616161),
+                  backgroundColor: Colors.white,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The patterns in the order they are sewn. One can be selected, taken out, or
+/// dragged to another place.
+class _PatternList extends StatelessWidget {
+  const _PatternList({required this.remote, required this.notifier});
+
+  final RemoteEmbroideryState remote;
+  final RemoteEmbroideryNotifier notifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final patterns = remote.patterns;
+    if (patterns.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+          child: Text(
+            l10n.remoteOrder,
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+        ),
+        Expanded(
+          child: ReorderableListView.builder(
+            padding: const EdgeInsets.only(left: 16, bottom: 8),
+            buildDefaultDragHandles: false,
+            itemCount: patterns.length,
+            onReorderItem: notifier.reorder,
+            itemBuilder: (context, i) => _PatternTile(
+              key: ValueKey(patterns[i].id),
+              index: i,
+              pattern: patterns[i],
+              selected: patterns[i].id == remote.selectedId,
+              fits: patterns[i].fits(remote.hoop),
+              enabled: !remote.sewing,
+              notifier: notifier,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PatternTile extends StatelessWidget {
+  const _PatternTile({
+    required super.key,
+    required this.index,
+    required this.pattern,
+    required this.selected,
+    required this.fits,
+    required this.enabled,
+    required this.notifier,
+  });
+
+  final int index;
+  final HoopPattern pattern;
+  final bool selected;
+  final bool fits;
+  final bool enabled;
+  final RemoteEmbroideryNotifier notifier;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              selected: selected,
+              button: true,
+              child: Material(
+                color: selected ? colors.primaryContainer : colors.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  side: BorderSide(
+                    color: !fits
+                        ? colors.error
+                        : selected
+                        ? colors.primary
+                        : colors.outlineVariant,
+                    width: selected ? 2 : 1,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: enabled ? () => notifier.select(pattern.id) : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 10,
+                    ),
+                    child: Text(
+                      pattern.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: !fits
+                            ? colors.error
+                            : selected
+                            ? colors.onPrimaryContainer
+                            : colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close),
+            iconSize: 20,
+            visualDensity: VisualDensity.compact,
+            tooltip: l10n.remoteRemove(pattern.name),
+            onPressed: enabled ? () => notifier.remove(pattern.id) : null,
+          ),
+          ReorderableDragStartListener(
+            index: index,
+            enabled: enabled,
+            child: MouseRegion(
+              cursor: enabled
+                  ? SystemMouseCursors.grab
+                  : SystemMouseCursors.basic,
+              child: Tooltip(
+                message: l10n.remoteDrag,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(
+                    Icons.drag_handle,
+                    color: enabled ? null : Theme.of(context).disabledColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _SquareButton extends StatelessWidget {
   const _SquareButton({
@@ -317,7 +515,7 @@ class _FootUpWarning extends StatelessWidget {
   }
 }
 
-/// What is loaded, how it is placed, and how far the job has got.
+/// The pattern selected, how it is placed, and how far the job has got.
 class _Details extends StatelessWidget {
   const _Details({required this.remote});
 
@@ -328,7 +526,8 @@ class _Details extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final number = NumberFormat('0.0', l10n.localeName);
     String mm(num tenths) => number.format(tenths / 10);
-    final placed = remote.placed;
+    final pattern = remote.selected;
+    final placed = pattern?.placed;
     final progress = remote.progress;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -352,9 +551,9 @@ class _Details extends StatelessWidget {
             spacing: 16,
             runSpacing: 2,
             children: [
-              if (placed != null) ...[
+              if (pattern != null && placed != null) ...[
                 Text(
-                  placed.name,
+                  pattern.name,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Text(l10n.stitchCount(placed.stitchCount)),
@@ -365,8 +564,9 @@ class _Details extends StatelessWidget {
                     mm(placed.bounds.height),
                   ),
                 ),
-                Text(l10n.remoteRotation(remote.degrees)),
-                Text(l10n.remoteScale(remote.percent)),
+                Text(l10n.remoteRotation(pattern.degrees)),
+                Text(l10n.remoteScale(pattern.percent)),
+                Text(l10n.remotePosition(mm(pattern.x), mm(pattern.y))),
               ],
               Text(
                 l10n.remoteHoop(

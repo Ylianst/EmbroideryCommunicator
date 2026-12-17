@@ -13,6 +13,10 @@ class DesignFormatException implements Exception {
   String toString() => 'DesignFormatException(${error.name})';
 }
 
+/// The formats that can be sewn, by file name extension in lower case.
+const Map<String, SewingDesign Function(Uint8List data, String name)>
+designReaders = {'pes': readPesDesign, 'exp': readExpDesign};
+
 int _signed(int byte) => byte > 127 ? byte - 256 : byte;
 
 /// Collects needle positions, remembering moves made without a stitch.

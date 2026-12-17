@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:embroidery_communicator/app.dart';
 import 'package:embroidery_communicator/domain/sewing/hoop.dart';
-import 'package:embroidery_communicator/domain/sewing/sewing_design.dart';
 import 'package:embroidery_communicator/protocol/machine_controller.dart';
 import 'package:embroidery_communicator/protocol/protocol_timing.dart';
 import 'package:embroidery_communicator/protocol/xystitch/xystitch_link.dart';
@@ -24,6 +23,13 @@ final Uint8List _exp = Uint8List.fromList([
   0, 100, 0, 100, 0, 100, 0, 100,
 ]);
 
+/// One stitch, in a file that is no EXP.
+final Uint8List _pes = Uint8List.fromList([
+  ...'#PES0001'.codeUnits, 12, 0, 0, 0, //
+  ...List.filled(532, 0),
+  5, 5, 5, 5, 0xFF,
+]);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -31,6 +37,8 @@ void main() {
     late ProviderContainer container;
     late RemoteEmbroideryNotifier notifier;
     RemoteEmbroideryState state() => container.read(remoteEmbroideryProvider);
+    HoopPattern selected() => state().selected!;
+    List<String> names() => [for (final p in state().patterns) p.name];
 
     setUp(() {
       container = ProviderContainer();
@@ -38,44 +46,44 @@ void main() {
       notifier = container.read(remoteEmbroideryProvider.notifier);
     });
 
-    test('turns and sizes, and starts again with another file', () {
-      notifier.openExp(_exp, 'L.exp');
-      expect(state().placed!.bounds.size, const Size(200, 400));
+    test('turns and sizes, and another file starts afresh', () {
+      notifier.addFile(_exp, 'L.exp');
+      expect(selected().placed.bounds.size, const Size(200, 400));
 
       notifier.rotate(45);
       notifier.rotate(45);
-      expect(state().degrees, 90);
-      expect(state().placed!.bounds.size, const Size(400, 200));
+      expect(selected().degrees, 90);
+      expect(selected().placed.bounds.size, const Size(400, 200));
       notifier.rotate(1);
       notifier.rotate(-1);
       notifier.rotate(-1);
-      expect(state().degrees, 89);
+      expect(selected().degrees, 89);
       for (var i = 0; i < 90; i++) {
         notifier.rotate(-1);
       }
-      expect(state().degrees, 359);
+      expect(selected().degrees, 359);
       notifier.rotate(1);
 
       notifier.resize(10);
       notifier.resize(10);
-      expect(state().percent, 120);
-      expect(state().placed!.bounds.size, const Size(240, 480));
+      expect(selected().percent, 120);
+      expect(selected().placed.bounds.size, const Size(240, 480));
       notifier.resize(-10);
-      expect(state().percent, 110);
+      expect(selected().percent, 110);
       notifier.resetSize();
-      expect(state().percent, 100);
+      expect(selected().percent, 100);
       for (var i = 0; i < 20; i++) {
         notifier.resize(-10);
       }
-      expect(state().percent, RemoteEmbroideryNotifier.minPercent);
+      expect(selected().percent, RemoteEmbroideryNotifier.minPercent);
 
       notifier.rotate(45);
-      notifier.openExp(_exp, 'again.exp');
-      expect((state().degrees, state().percent), (0, 100));
+      notifier.addFile(_exp, 'again.exp');
+      expect((selected().degrees, selected().percent), (0, 100));
     });
 
     test('knows whether the design fits the hoop chosen', () {
-      notifier.openExp(_exp, 'L.exp');
+      notifier.addFile(_exp, 'L.exp');
       expect(state().hoop, Hoop.large);
       notifier.nextHoop();
       expect((state().hoop, state().fits), (Hoop.medium, true));
@@ -88,13 +96,116 @@ void main() {
     });
 
     test('a file that cannot be read leaves the design alone', () {
-      notifier.openExp(_exp, 'L.exp');
-      notifier.openPes(_exp, 'L.pes');
+      notifier.addFile(_exp, 'L.exp');
+      notifier.addFile(_exp, 'L.pes');
       expect(state().message, 'L.pes is not a PES file');
       expect(state().failed, isTrue);
-      expect(state().design!.name, 'L.exp');
+      expect(names(), ['L.exp']);
       notifier.rotate(1);
       expect(state().message, isNull);
+    });
+
+    test('knows the format by the name, in capitals or not', () {
+      notifier
+        ..addFile(_exp, 'a.exp')
+        ..addFile(_exp, 'b.EXP')
+        ..addFile(_pes, 'c.pes')
+        ..addFile(_pes, 'd.two.PES');
+      expect(state().message, isNull);
+      expect(names(), ['a.exp', 'b.EXP', 'c.pes', 'd.two.PES']);
+      for (final name in ['e.dst', 'pes.', 'exp', 'f']) {
+        notifier.addFile(_exp, name);
+        expect(state().message, '$name is not a PES or EXP file');
+        expect(state().failed, isTrue);
+      }
+      expect(state().patterns, hasLength(4));
+    });
+
+    test('the buttons change the selected pattern and no other', () {
+      notifier
+        ..addFile(_exp, 'a.exp')
+        ..addFile(_exp, 'b.exp');
+      expect(selected().name, 'b.exp');
+      notifier
+        ..rotate(45)
+        ..select(state().patterns.first.id)
+        ..resize(10)
+        ..move(up: 1);
+      final [a, b] = state().patterns;
+      expect((a.degrees, a.percent, a.y), (0, 110, 10));
+      expect((b.degrees, b.percent, b.y), (45, 100, 0));
+    });
+
+    test('the arrows move a millimetre or a centimetre', () {
+      notifier.addFile(_exp, 'L.exp');
+      final before = selected().placed.bounds;
+      notifier
+        ..move(right: 1)
+        ..move(up: -1);
+      expect(selected().placed.bounds, before.translate(10, -10));
+      notifier
+        ..toggleCoarse()
+        ..move(right: -1)
+        ..move(up: 1);
+      expect(selected().placed.bounds, before.translate(-90, 90));
+      notifier.toggleCoarse();
+      expect(state().coarse, isFalse);
+      // It turns and grows about its own middle.
+      notifier
+        ..rotate(90)
+        ..resize(10);
+      expect(selected().placed.bounds.center, const Offset(-90, 90));
+    });
+
+    test('a pattern over the edge is found, and cannot be lost', () {
+      notifier
+        ..addFile(_exp, 'a.exp')
+        ..addFile(_exp, 'b.exp')
+        ..toggleCoarse();
+      expect(state().fits, isTrue);
+      for (var i = 0; i < 50; i++) {
+        notifier.move(right: 1);
+      }
+      expect(selected().x, Hoop.large.width / 2);
+      expect(state().fits, isFalse);
+      expect(state().outside!.name, 'b.exp');
+      // A smaller hoop leaves it where it is, until it is moved.
+      notifier.nextHoop();
+      expect(selected().x, Hoop.large.width / 2);
+      notifier.move(up: 1);
+      expect(selected().x, Hoop.medium.width / 2);
+    });
+
+    test('the list can be put in another order', () {
+      for (final name in ['a.exp', 'b.exp', 'c.exp']) {
+        notifier.addFile(_exp, name);
+      }
+      notifier.reorder(2, 0);
+      expect(names(), ['c.exp', 'a.exp', 'b.exp']);
+      expect(selected().name, 'c.exp');
+      notifier.reorder(0, 1);
+      expect(names(), ['a.exp', 'c.exp', 'b.exp']);
+    });
+
+    test('something stays selected while there is anything left', () {
+      for (final name in ['a.exp', 'b.exp', 'c.exp']) {
+        notifier.addFile(_exp, name);
+      }
+      int id(String name) =>
+          state().patterns.firstWhere((p) => p.name == name).id;
+      notifier
+        ..nextHoop()
+        ..select(id('b.exp'))
+        ..remove(id('a.exp'));
+      expect(selected().name, 'b.exp');
+      notifier.remove(id('b.exp'));
+      expect(selected().name, 'c.exp');
+      notifier.remove(id('c.exp'));
+      expect(state().selected, isNull);
+      expect(state().patterns, isEmpty);
+      expect(state().hoop, Hoop.medium);
+      notifier.move(up: 1);
+      expect(state().patterns, isEmpty);
     });
   });
 
@@ -121,20 +232,27 @@ void main() {
       await container.read(machineSessionProvider.notifier).connect('COM-TEST');
       expect(session().baudRate, 115200);
       notifier = container.read(remoteEmbroideryProvider.notifier)
-        ..openExp(_exp, 'L.exp');
+        ..addFile(_exp, 'L.exp');
     });
 
     test('sews what is shown and gives the connection back', () async {
       notifier
         ..rotate(90)
         ..resize(10);
-      final placed = state().placed!;
+      final placed = state().selected!.placed;
       final job = notifier.embroider();
       expect(state().sewing, isTrue);
       expect(session().busy, isTrue);
       // Nothing else may touch the port, or the design, meanwhile.
-      notifier.rotate(1);
-      expect(state().degrees, 90);
+      final id = state().selectedId!;
+      notifier
+        ..rotate(1)
+        ..move(up: 1)
+        ..toggleCoarse()
+        ..remove(id)
+        ..addFile(_exp, 'late.exp');
+      expect(state().coarse, isFalse);
+      expect(state().patterns.single.placed, same(placed));
       final other = container.read(machineSessionProvider.notifier);
       expect((await other.readMemory(0x200100))!.success, isFalse);
       await other.disconnect();
@@ -151,6 +269,38 @@ void main() {
       expect(state().failed, isFalse);
       expect((session().busy, session().baudRate), (false, 115200));
       expect((await other.readMemory(0x200100))!.success, isTrue);
+    });
+
+    test('sews every pattern, in the order of the list', () async {
+      notifier
+        ..move(up: 1)
+        ..addFile(_pes, 'small.pes')
+        ..toggleCoarse()
+        ..move(right: -1)
+        ..reorder(1, 0);
+      final patterns = state().patterns;
+      expect([for (final p in patterns) p.name], ['small.pes', 'L.exp']);
+      await notifier.embroider();
+      expect(machine.sessions, 1);
+      expect(machine.stops, [(1, 3), (2, 3), (3, 3)]);
+      expect(machine.sewn, [
+        for (final p in patterns)
+          for (final t in p.placed.threads)
+            [for (final p in t) (p.x.round(), p.y.round())],
+      ]);
+      expect(machine.sewn.first.first.$1, -102);
+      expect(state().message, 'Finished: 9 stitches');
+      expect(state().patterns, patterns);
+    });
+
+    test('counts the threads of all the patterns together', () async {
+      for (var i = 0; i < 49; i++) {
+        notifier.addFile(_exp, '$i.exp');
+      }
+      await notifier.embroider();
+      expect(machine.sessions, 0);
+      expect(state().message, contains('more than 99 thread changes'));
+      expect(state().failed, isTrue);
     });
 
     test('passes on what the machine asks for, and stops', () async {
@@ -258,10 +408,9 @@ void main() {
 
     testWidgets('lays the buttons out in the order asked for', (tester) async {
       await open(tester);
-      final labels = ['Open EXP file…', 'Open PES file…', 'Embroider'];
+      final labels = ['Add File', 'Embroider'];
       final top = [for (final l in labels) tester.getRect(find.text(l))];
       expect(top[0].right, lessThan(top[1].left));
-      expect(top[1].right, lessThan(top[2].left));
 
       final buttons = find.descendant(
         of: find.byType(RemoteEmbroideryTab),
@@ -277,10 +426,15 @@ void main() {
           'Increase the size by 10%',
           'Decrease the size by 10%',
           'Change the hoop (now Large)',
+          'Move up',
+          'Move down',
+          'Move left',
+          'Move right',
+          'The arrows move 1 mm. Press for 1 cm.',
         ],
       );
       final squares = [
-        for (var i = 0; i < 7; i++) tester.getRect(buttons.at(i)),
+        for (var i = 0; i < 12; i++) tester.getRect(buttons.at(i)),
       ];
       for (final (i, r) in squares.indexed) {
         expect(r.width, r.height);
@@ -292,11 +446,11 @@ void main() {
 
     testWidgets('the buttons change what is drawn', (tester) async {
       await open(tester);
-      expect(painter(tester).design, isNull);
+      expect(painter(tester).designs, isEmpty);
       await tester.tap(find.byTooltip('Rotate 45° clockwise'));
-      container.read(remoteEmbroideryProvider.notifier).openExp(_exp, 'L.exp');
+      container.read(remoteEmbroideryProvider.notifier).addFile(_exp, 'L.exp');
       await tester.pump();
-      expect(painter(tester).design!.bounds.size, const Size(200, 400));
+      expect(painter(tester).designs.single.bounds.size, const Size(200, 400));
 
       for (final tooltip in [
         'Rotate 45° clockwise',
@@ -307,7 +461,7 @@ void main() {
         await tester.tap(find.byTooltip(tooltip));
         await tester.pump();
       }
-      expect(painter(tester).design!.bounds.size, const Size(440, 220));
+      expect(painter(tester).designs.single.bounds.size, const Size(440, 220));
       expect(painter(tester).hoop, Hoop.medium);
       expect(find.text('Rotation: 90°'), findsOneWidget);
       expect(find.text('Scale: 110%'), findsOneWidget);
@@ -323,6 +477,81 @@ void main() {
             )
             .onPressed,
         isNull,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the list is left of the hoop and works', (tester) async {
+      await open(tester);
+      final notifier = container.read(remoteEmbroideryProvider.notifier);
+      for (final name in ['a.exp', 'b.exp', 'c.exp']) {
+        notifier.addFile(_exp, name);
+      }
+      await tester.pump();
+      final list = find.byType(ReorderableListView);
+      Finder tile(String name) =>
+          find.descendant(of: list, matching: find.text(name));
+      List<String> names() => [
+        for (final p in container.read(remoteEmbroideryProvider).patterns)
+          p.name,
+      ];
+      final hoop = tester.getRect(
+        find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.painter is HoopPainter,
+        ),
+      );
+      expect(tester.getRect(list).right, lessThanOrEqualTo(hoop.left));
+      expect(
+        tester.getRect(tile('a.exp')).bottom,
+        lessThan(tester.getRect(tile('b.exp')).top),
+      );
+      expect(painter(tester).selected, painter(tester).designs.last);
+
+      await tester.tap(tile('a.exp'));
+      await tester.pump();
+      expect(painter(tester).selected, painter(tester).designs.first);
+      await tester.tap(find.byTooltip('The arrows move 1 mm. Press for 1 cm.'));
+      await tester.pump();
+      expect(find.text('Coarse'), findsOneWidget);
+      await tester.tap(find.byTooltip('Move right'));
+      await tester.pump();
+      expect(painter(tester).designs.first.bounds.center.dx, 100);
+      expect(painter(tester).designs.last.bounds.center.dx, 0);
+      expect(find.text('Position: 10.0, 0.0 mm'), findsOneWidget);
+
+      // Take hold of a by its handle and put it at the bottom.
+      final handles = find.byIcon(Icons.drag_handle);
+      final drag = await tester.startGesture(tester.getCenter(handles.first));
+      await tester.pump(const Duration(milliseconds: 100));
+      for (var i = 0; i < 10; i++) {
+        await drag.moveBy(const Offset(0, 15));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await drag.up();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(names(), ['b.exp', 'c.exp', 'a.exp']);
+
+      await tester.tap(find.byTooltip('Remove c.exp'));
+      await tester.pump();
+      expect(names(), ['b.exp', 'a.exp']);
+      expect(tile('c.exp'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('says which pattern is over the edge', (tester) async {
+      await open(tester);
+      container.read(remoteEmbroideryProvider.notifier)
+        ..addFile(_exp, 'in.exp')
+        ..addFile(_exp, 'out.exp')
+        ..toggleCoarse();
+      for (var i = 0; i < 8; i++) {
+        container.read(remoteEmbroideryProvider.notifier).move(right: 1);
+      }
+      await tester.pump();
+      expect(
+        find.text('out.exp goes over the edge of this hoop'),
+        findsOneWidget,
       );
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -361,12 +590,13 @@ void main() {
 
     testWidgets('the design is still there after another tab', (tester) async {
       await open(tester);
-      container.read(remoteEmbroideryProvider.notifier).openExp(_exp, 'L.exp');
+      container.read(remoteEmbroideryProvider.notifier).addFile(_exp, 'L.exp');
       await tester.tap(find.widgetWithText(Tab, 'General'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(Tab, 'Remote Control Embroidery'));
       await tester.pumpAndSettle();
-      expect(find.text('L.exp'), findsOneWidget);
+      // In the list, and over its size and the rest.
+      expect(find.text('L.exp'), findsNWidgets(2));
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
@@ -374,7 +604,7 @@ void main() {
   test('the hoop fills the view and keeps its shape', () {
     final painter = HoopPainter(
       hoop: Hoop.medium,
-      design: SewingDesign('', const []),
+      designs: const [],
       fits: true,
     );
     expect(painter.scaleFor(const Size(1184, 3000)), 1);

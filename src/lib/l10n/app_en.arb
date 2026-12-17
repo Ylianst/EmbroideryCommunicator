@@ -839,8 +839,7 @@
     }
   },
   "remoteTab": "Remote Control Embroidery",
-  "remoteOpenExp": "Open EXP file…",
-  "remoteOpenPes": "Open PES file…",
+  "remoteAddFile": "Add File",
   "remoteEmbroider": "Embroider",
   "remoteStop": "Stop",
   "remoteClockwise": "Rotate {degrees}° clockwise",
@@ -866,6 +865,35 @@
   "@remoteNextHoop": {
     "placeholders": {
       "hoop": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteUp": "Move up",
+  "remoteDown": "Move down",
+  "remoteLeft": "Move left",
+  "remoteRight": "Move right",
+  "remoteFine": "Fine",
+  "remoteFineHint": "The arrows move 1 mm. Press for 1 cm.",
+  "remoteCoarse": "Coarse",
+  "remoteCoarseHint": "The arrows move 1 cm. Press for 1 mm.",
+  "remoteOrder": "Stitched from top to bottom",
+  "remoteRemove": "Remove {name}",
+  "@remoteRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteDrag": "Drag to change the order",
+  "remotePosition": "Position: {x}, {y} mm",
+  "@remotePosition": {
+    "placeholders": {
+      "x": {
+        "type": "String"
+      },
+      "y": {
         "type": "String"
       }
     }
@@ -903,8 +931,15 @@
       }
     }
   },
-  "remoteNoDesign": "Open an EXP or PES file to begin",
-  "remoteTooBig": "The design does not fit this hoop",
+  "remoteNoDesign": "Add a PES or EXP file to begin",
+  "remoteOutside": "{name} goes over the edge of this hoop",
+  "@remoteOutside": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "remoteNeedsSerial": "Embroidering needs a direct serial connection. It does not work through a relay.",
   "remotePreparing": "Getting the machine ready…",
   "remoteFootUp": "The presser foot is up",
@@ -947,11 +982,19 @@
       }
     }
   },
-  "remoteTooManyThreads": "The design has more than {limit} thread changes, which is the most the machine can count",
+  "remoteTooManyThreads": "There are more than {limit} thread changes, which is the most the machine can count",
   "@remoteTooManyThreads": {
     "placeholders": {
       "limit": {
         "type": "int"
+      }
+    }
+  },
+  "remoteUnknownFile": "{name} is not a PES or EXP file",
+  "@remoteUnknownFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
       }
     }
   },
