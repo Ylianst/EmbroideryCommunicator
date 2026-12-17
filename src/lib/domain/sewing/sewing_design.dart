@@ -21,12 +21,30 @@ class SewingDesign {
   final String name;
   final List<List<NeedlePoint>> threads;
 
-  /// Threads with nothing to sew are dropped.
-  SewingDesign(this.name, Iterable<List<NeedlePoint>> threads)
-    : threads = [
-        for (final thread in threads)
-          if (thread.isNotEmpty) List.unmodifiable(thread),
-      ];
+  /// The colour of each thread, as its number in Brother's palette, or null
+  /// where the file did not say.
+  final List<int?> colors;
+
+  /// Threads with nothing to sew are dropped, and their [colors] with them.
+  SewingDesign(
+    this.name,
+    List<List<NeedlePoint>> threads, {
+    List<int?> colors = const [],
+  }) : threads = [
+         for (final thread in threads)
+           if (thread.isNotEmpty) List.unmodifiable(thread),
+       ],
+       colors = [
+         for (final (i, thread) in threads.indexed)
+           if (thread.isNotEmpty) i < colors.length ? colors[i] : null,
+       ];
+
+  /// Those in Brother's palette closest to `StitchPainter.threadColors`, which
+  /// are what a design is drawn in.
+  static const _drawnColors = [2, 5, 54, 22, 33, 3, 51, 24, 1, 56];
+
+  /// The colour to save thread [i] with.
+  int colorOf(int i) => colors[i] ?? _drawnColors[i % _drawnColors.length];
 
   late final int stitchCount = threads.fold(0, (n, t) => n + t.length);
 
@@ -84,7 +102,7 @@ class SewingDesign {
               afterMove: p.afterMove,
             ),
         ],
-    ]);
+    ], colors: colors);
   }
 
   /// Halves always go the same way. Away from nought would part the stitches

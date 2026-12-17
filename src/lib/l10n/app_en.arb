@@ -840,6 +840,18 @@
   },
   "remoteTab": "Remote Control Embroidery",
   "remoteAddFile": "Add File",
+  "remoteSaveAs": "Save as",
+  "remoteFormat": "Format",
+  "remoteSave": "Save",
+  "remoteReplace": "Replace",
+  "remoteReplaceFile": "{name} already exists. Replace it?",
+  "@remoteReplaceFile": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "remoteEmbroider": "Embroider",
   "remoteStop": "Stop",
   "remoteClockwise": "Rotate {degrees}° clockwise",

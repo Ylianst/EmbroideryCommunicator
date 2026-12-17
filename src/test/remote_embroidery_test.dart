@@ -408,9 +408,10 @@ void main() {
 
     testWidgets('lays the buttons out in the order asked for', (tester) async {
       await open(tester);
-      final labels = ['Add File', 'Embroider'];
+      final labels = ['Add File', 'Save as', 'Embroider'];
       final top = [for (final l in labels) tester.getRect(find.text(l))];
       expect(top[0].right, lessThan(top[1].left));
+      expect(top[1].right, lessThan(top[2].left));
 
       final buttons = find.descendant(
         of: find.byType(RemoteEmbroideryTab),

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/sewing/design_format.dart';
 import '../domain/sewing/design_reader.dart';
 import '../domain/sewing/hoop.dart';
 import '../domain/sewing/sewing_design.dart';
@@ -102,6 +103,17 @@ class RemoteEmbroideryState {
 
   bool get fits => outside == null;
 
+  /// All the patterns as one design, in the order they are sewn.
+  SewingDesign get together => SewingDesign(
+    {for (final p in patterns) DesignFormat.strip(p.name)}.join('+'),
+    [for (final p in patterns) ...p.placed.threads],
+    colors: [
+      for (final p in patterns)
+        // By its place in its own pattern, which is how it is drawn.
+        for (var i = 0; i < p.placed.threads.length; i++) p.placed.colorOf(i),
+    ],
+  );
+
   /// The machine is waiting for its presser foot to be lowered. It does not
   /// say when that has been done, so this is true until it has begun to sew.
   bool get footUp =>
@@ -165,13 +177,13 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
   /// patterns that are there alone.
   void addFile(Uint8List data, String name) {
     if (state.sewing) return;
-    final read = designReaders[_extension(name)];
-    if (read == null) {
+    final format = DesignFormat.of(name);
+    if (format == null) {
       state = state._idle(message: _l10n.remoteUnknownFile(name), failed: true);
       return;
     }
     try {
-      final pattern = HoopPattern(id: _nextId++, design: read(data, name));
+      final pattern = HoopPattern(id: _nextId++, design: format.read(data, name));
       state = state._idle(
         patterns: [...state.patterns, pattern],
         selectedId: pattern.id,
@@ -187,11 +199,6 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
         failed: true,
       );
     }
-  }
-
-  static String _extension(String name) {
-    final dot = name.lastIndexOf('.');
-    return dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
   }
 
   void select(int id) {
@@ -277,9 +284,7 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
   Future<void> embroider() async {
     if (state.patterns.isEmpty || state.sewing || !state.fits) return;
     // One job, so that the machine counts the threads of them all.
-    final design = SewingDesign('', [
-      for (final pattern in state.patterns) ...pattern.placed.threads,
-    ]);
+    final design = state.together;
     if (design.threads.length > Xystitch.maxThreads) {
       state = state._idle(
         message: _l10n.remoteTooManyThreads(Xystitch.maxThreads),

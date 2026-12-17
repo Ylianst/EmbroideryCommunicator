@@ -6,11 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../domain/sewing/design_reader.dart';
+import '../../domain/sewing/design_format.dart';
 import '../../domain/sewing/hoop.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/remote_embroidery.dart';
 import '../../state/session.dart';
+import '../save_design.dart';
 import 'hoop_painter.dart';
 
 /// Opens designs from this computer, places them in a hoop, and has the machine
@@ -19,13 +20,15 @@ class RemoteEmbroideryTab extends ConsumerWidget {
   const RemoteEmbroideryTab({super.key});
 
   Future<void> _addFile(RemoteEmbroideryNotifier notifier) async {
-    final formats = designReaders.keys;
+    const formats = DesignFormat.values;
     final file = await openFile(
       acceptedTypeGroups: [
         XTypeGroup(
-          label: [for (final f in formats) f.toUpperCase()].join(', '),
+          label: [for (final f in formats) f.label].join(', '),
           // Some systems tell capitals from small letters here.
-          extensions: [for (final f in formats) ...[f, f.toUpperCase()]],
+          extensions: [
+            for (final f in formats) ...[f.name, f.name.toUpperCase()],
+          ],
         ),
       ],
     );
@@ -73,6 +76,15 @@ class RemoteEmbroideryTab extends ConsumerWidget {
                 onPressed: remote.sewing
                     ? null
                     : () => unawaited(_addFile(notifier)),
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.save_alt),
+                label: Text(l10n.remoteSaveAs),
+                onPressed: editable
+                    ? () => unawaited(
+                        saveDesignAs(context, ref, remote.together),
+                      )
+                    : null,
               ),
               if (remote.sewing)
                 FilledButton.icon(
