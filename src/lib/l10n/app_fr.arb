@@ -665,6 +665,8 @@
   "remoteFootUpHint": "Abaissez-le, puis appuyez sur la touche de marche arrière et maintenez-la jusqu'à ce que la machine couse. Si vous la maintenez déjà, relâchez-la d'abord.",
   "remoteSewing": "Broderie en cours…",
   "remoteProgress": "Fil {thread} sur {threads}, point {sewn} sur {total}",
+  "remoteProgressNamed": "Fil {thread} sur {threads} [{name}], point {sewn} sur {total}",
+  "remoteBrotherPalette": "{name} (palette Brother)",
   "remoteStopping": "Arrêt après les points déjà envoyés. Si la machine attend un bouton, appuyez sur « menu » sur son écran.",
   "remoteFinished": "Terminé : {total} points",
   "remoteStopped": "Arrêté après {sewn} points sur {total}",

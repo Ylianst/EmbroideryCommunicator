@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'sewing_design.dart';
@@ -40,8 +41,17 @@ class _Builder {
     _moved = true;
   }
 
-  SewingDesign build(String name, [List<int?> colors = const []]) {
-    final design = SewingDesign(name, threads, colors: colors);
+  SewingDesign build(
+    String name, {
+    List<int?> colors = const [],
+    List<String?> threadNames = const [],
+  }) {
+    final design = SewingDesign(
+      name,
+      threads,
+      colors: colors,
+      threadNames: threadNames,
+    );
     if (design.stitchCount == 0) {
       throw const DesignFormatException(DesignError.noStitches);
     }
@@ -128,11 +138,92 @@ SewingDesign readPesDesign(Uint8List data, String name) {
       out.stitch(dx, -dy);
     }
   }
-  return out.build(name, [
-    for (var t = 0; t < out.threads.length && t <= data[pec + 48]; t++)
-      switch (data[pec + 49 + t]) {
-        final color && >= 1 && <= 64 => color,
-        _ => null,
-      },
-  ]);
+  return out.build(
+    name,
+    colors: [
+      for (var t = 0; t < out.threads.length && t <= data[pec + 48]; t++)
+        switch (data[pec + 49 + t]) {
+          final color && >= 1 && <= 64 => color,
+          _ => null,
+        },
+    ],
+    threadNames: magic == '#PES' ? _pesThreadNames(data, pec) : const [],
+  );
+}
+
+/// For each version of .PES that lists its threads: the bytes before the
+/// hoop's name (null: it has none), before the picture's file name, and after
+/// it. Versions before 5 have no list.
+const _pesHeaders = {
+  '0050': (null, 24, 24),
+  '0055': (null, 24, 24),
+  '0056': (null, 24, 24),
+  '0060': (null, 36, 24),
+  '0070': (null, 36, 24),
+  '0080': (null, 38, 26),
+  '0090': (14, 30, 34),
+  '0100': (14, 38, 34),
+};
+
+/// The names in the list of threads in the header of a .PES from version 5
+/// on, one for each change of thread; null for one without. Its maker and
+/// number do for a thread with no name. Nothing if the header is not as
+/// expected.
+List<String?> _pesThreadNames(Uint8List data, int pec) {
+  final layout = _pesHeaders[String.fromCharCodes(data, 4, 8)];
+  if (layout == null || pec > data.length) return const [];
+  final (hoop, before, after) = layout;
+  var at = 16;
+  Uint8List take(int n) {
+    if (at + n > pec) throw const FormatException('past the header');
+    at += n;
+    return Uint8List.sublistView(data, at - n, at);
+  }
+
+  int u16() => ByteData.sublistView(take(2)).getUint16(0, Endian.little);
+  String text() {
+    final raw = take(take(1)[0]);
+    String decoded;
+    try {
+      decoded = utf8.decode(raw);
+    } on FormatException {
+      decoded = latin1.decode(raw);
+    }
+    return decoded.runes
+        .where((c) => c >= 0x20 && c != 0x7F)
+        .map(String.fromCharCode)
+        .join()
+        .trim();
+  }
+
+  try {
+    for (var i = 0; i < 5; i++) {
+      text(); // name, category, author, keywords, comments
+    }
+    if (hoop != null) {
+      take(hoop);
+      text();
+    }
+    take(before);
+    text(); // the picture's file
+    take(after);
+    // Fills, motifs or feathers of its own come first, in a form not read here.
+    if (u16() != 0 || u16() != 0 || u16() != 0) return const [];
+    final count = u16();
+    return [
+      for (var i = 0; i < count; i++)
+        () {
+          final number = text();
+          take(8); // red, green, blue and five others
+          final name = text();
+          final brand = text();
+          text(); // the chart
+          if (name.isNotEmpty) return name;
+          final maker = '$brand $number'.trim();
+          return number.isEmpty ? null : maker;
+        }(),
+    ];
+  } on FormatException {
+    return const [];
+  }
 }

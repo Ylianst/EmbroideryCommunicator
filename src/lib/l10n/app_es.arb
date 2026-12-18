@@ -321,6 +321,8 @@
   "remoteFootUpHint": "Bájelo, luego pulse el botón de retroceso y manténgalo pulsado hasta que la máquina cosa. Si ya lo tiene pulsado, suéltelo primero.",
   "remoteSewing": "Bordando…",
   "remoteProgress": "Hilo {thread} de {threads}, puntada {sewn} de {total}",
+  "remoteProgressNamed": "Hilo {thread} de {threads} [{name}], puntada {sewn} de {total}",
+  "remoteBrotherPalette": "{name} (paleta de Brother)",
   "remoteStopping": "Se detendrá tras las puntadas ya enviadas. Si la máquina espera un botón, pulse «menu» en su pantalla.",
   "remoteFinished": "Terminado: {total} puntadas",
   "remoteStopped": "Detenido tras {sewn} de {total} puntadas",

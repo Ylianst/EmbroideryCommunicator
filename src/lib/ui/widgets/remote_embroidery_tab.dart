@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../../domain/sewing/design_format.dart';
 import '../../domain/sewing/hoop.dart';
+import '../../domain/sewing/sewing_design.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/remote_embroidery.dart';
 import '../../state/session.dart';
@@ -541,20 +542,40 @@ class _Details extends StatelessWidget {
     final pattern = remote.selected;
     final placed = pattern?.placed;
     final progress = remote.progress;
+    // What the file calls the thread being sewn, or the next one to put on,
+    // or the name in Brother's palette of the colour it gives it.
+    String? threadName;
+    if (progress != null && progress.thread >= 1) {
+      final thread = progress.thread - 1;
+      final paletteName = switch (remote.threadColors.elementAtOrNull(thread)) {
+        final number? => SewingDesign.paletteName(number),
+        null => null,
+      };
+      threadName =
+          remote.threadNames.elementAtOrNull(thread) ??
+          (paletteName == null ? null : l10n.remoteBrotherPalette(paletteName));
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (progress != null) ...[
-            Text(
-              l10n.remoteProgress(
+            Text(switch (threadName) {
+              final name? => l10n.remoteProgressNamed(
+                progress.thread,
+                progress.threads,
+                name,
+                progress.sewn,
+                progress.total,
+              ),
+              null => l10n.remoteProgress(
                 progress.thread,
                 progress.threads,
                 progress.sewn,
                 progress.total,
               ),
-            ),
+            }),
             const SizedBox(height: 4),
             LinearProgressIndicator(value: progress.sewn / progress.total),
             const SizedBox(height: 8),

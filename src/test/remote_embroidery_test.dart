@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:embroidery_communicator/app.dart';
 import 'package:embroidery_communicator/domain/sewing/hoop.dart';
+import 'package:embroidery_communicator/domain/sewing/sewing_design.dart';
 import 'package:embroidery_communicator/protocol/machine_controller.dart';
 import 'package:embroidery_communicator/protocol/protocol_timing.dart';
 import 'package:embroidery_communicator/protocol/xystitch/xystitch_link.dart';
@@ -554,6 +555,63 @@ void main() {
         find.text('out.exp goes over the edge of this hoop'),
         findsOneWidget,
       );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('names the thread when the file does, or its palette', (
+      tester,
+    ) async {
+      await open(tester);
+      final notifier = container.read(remoteEmbroideryProvider.notifier);
+      final named = HoopPattern(
+        id: 1,
+        design: SewingDesign(
+          'n.pes',
+          const [
+            [NeedlePoint(0, 0)],
+            [NeedlePoint(1, 1)],
+          ],
+          threadNames: const ['Hanukkah Blue'],
+          colors: const [2, 43],
+        ),
+      );
+      void sewing(int thread) {
+        // ignore: invalid_use_of_protected_member
+        notifier.state = RemoteEmbroideryState(
+          patterns: [named, HoopPattern(id: 2, design: named.design)],
+          sewing: true,
+          progress: (thread: thread, threads: 4, sewn: 1, total: 4),
+        );
+      }
+
+      sewing(3);
+      await tester.pump();
+      expect(
+        find.text('Thread 3 of 4 [Hanukkah Blue], stitch 1 of 4'),
+        findsOneWidget,
+      );
+      // Its own name before the palette's; the palette's before none.
+      sewing(4);
+      await tester.pump();
+      expect(
+        find.text('Thread 4 of 4 [Pink (Brother palette)], stitch 1 of 4'),
+        findsOneWidget,
+      );
+      // ignore: invalid_use_of_protected_member
+      notifier.state = RemoteEmbroideryState(
+        patterns: [
+          HoopPattern(
+            id: 3,
+            design: SewingDesign('e.exp', const [
+              [NeedlePoint(0, 0)],
+            ]),
+          ),
+        ],
+        sewing: true,
+        progress: (thread: 1, threads: 1, sewn: 0, total: 1),
+      );
+      await tester.pump();
+      expect(find.text('Thread 1 of 1, stitch 0 of 1'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

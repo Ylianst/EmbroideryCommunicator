@@ -112,7 +112,20 @@ class RemoteEmbroideryState {
         // By its place in its own pattern, which is how it is drawn.
         for (var i = 0; i < p.placed.threads.length; i++) p.placed.colorOf(i),
     ],
+    threadNames: threadNames,
   );
+
+  /// What the files call the threads of [together], or null where they do
+  /// not say.
+  List<String?> get threadNames => [
+    for (final p in patterns) ...p.placed.threadNames,
+  ];
+
+  /// The palette numbers the files give the threads of [together], or null
+  /// where they do not.
+  List<int?> get threadColors => [
+    for (final p in patterns) ...p.placed.colors,
+  ];
 
   /// The machine is waiting for its presser foot to be lowered. It does not
   /// say when that has been done, so this is true until it has begun to sew.

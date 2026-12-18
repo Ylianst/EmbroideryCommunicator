@@ -321,6 +321,8 @@
   "remoteFootUpHint": "Abbassalo, poi premi il pulsante di retromarcia e tienilo premuto finché la macchina non cuce. Se lo stai già premendo, prima rilascialo.",
   "remoteSewing": "Ricamo in corso…",
   "remoteProgress": "Filo {thread} di {threads}, punto {sewn} di {total}",
+  "remoteProgressNamed": "Filo {thread} di {threads} [{name}], punto {sewn} di {total}",
+  "remoteBrotherPalette": "{name} (palette Brother)",
   "remoteStopping": "Arresto dopo i punti già inviati. Se la macchina attende un pulsante, premi \"menu\" sul suo schermo.",
   "remoteFinished": "Completato: {total} punti",
   "remoteStopped": "Fermato dopo {sewn} di {total} punti",

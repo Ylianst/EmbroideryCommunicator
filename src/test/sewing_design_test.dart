@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:embroidery_communicator/domain/sewing/design_reader.dart';
@@ -96,6 +97,85 @@ void main() {
         () => readPesDesign(pes([0xFF]), ''),
         failsWith(DesignError.noStitches),
       );
+    });
+  });
+
+  group('PES thread names', () {
+    List<int> text(String s) {
+      final bytes = utf8.encode(s);
+      return [bytes.length, ...bytes];
+    }
+
+    /// A version 6 header listing [threads] as (number, name, brand), then
+    /// the PEC block of [pes] with three threads.
+    Uint8List v6(List<(String, String, String)> threads) {
+      final header = [
+        ...'#PES0060'.codeUnits, 0, 0, 0, 0, // where the PEC block is
+        0, 0, 0, 0,
+        for (final s in ['design', 'category', 'author', 'keys', 'notes'])
+          ...text(s),
+        ...List.filled(36, 0),
+        ...text('picture.bmp'),
+        ...List.filled(24, 0),
+        0, 0, 0, 0, 0, 0, // no fills, motifs or feathers of its own
+        threads.length, 0,
+        for (final (number, name, brand) in threads) ...[
+          ...text(number),
+          ...List.filled(8, 0),
+          ...text(name),
+          ...text(brand),
+          ...text('chart'),
+        ],
+      ];
+      final pec = header.length;
+      header.setRange(8, 12, [pec, pec >> 8, 0, 0]);
+      final stitches = pes([
+        1, 1, 0xFE, 0xB0, 2, 2, 2, 0xFE, 0xB0, 1, 3, 3, 0xFF, //
+      ]);
+      return Uint8List.fromList([...header, ...stitches.skip(12)]);
+    }
+
+    test('are the names in the header, or the maker and number', () {
+      final design = readPesDesign(
+        v6([
+          ('1037', 'Hanukkah Blue', 'Madeira'),
+          ('307', '', 'EMBROIDERY'),
+          ('', 'Grüne Wiese', ''),
+        ]),
+        'a.pes',
+      );
+      expect(design.threads, hasLength(3));
+      expect(design.threadNames, [
+        'Hanukkah Blue',
+        'EMBROIDERY 307',
+        'Grüne Wiese',
+      ]);
+      expect(design.placed(degrees: 90).threadNames, design.threadNames);
+    });
+
+    test('are left out where they cannot be', () {
+      expect(
+        readPesDesign(v6([('', '', 'brand')]), 'b.pes').threadNames,
+        [null, null, null],
+      );
+      // A list cut short by the PEC block is not believed at all.
+      final short = v6([('1', 'Red', 'x')]);
+      short.setRange(8, 12, [60, 0, 0, 0]);
+      expect(() => readPesDesign(short, 'c.pes'), returnsNormally);
+      expect(readPesDesign(pes([1, 1, 0xFF]), 'd.pes').threadNames, [null]);
+    });
+
+    test('stay with their thread when an empty one is dropped', () {
+      final design = SewingDesign(
+        'd',
+        const [
+          [NeedlePoint(0, 0)],
+          [],
+          [NeedlePoint(9, 9)],
+        ],
+        threadNames: const ['a', 'b', 'c'],
+      );
+      expect(design.threadNames, ['a', 'c']);
     });
   });
 

@@ -25,11 +25,16 @@ class SewingDesign {
   /// where the file did not say.
   final List<int?> colors;
 
-  /// Threads with nothing to sew are dropped, and their [colors] with them.
+  /// What the file calls each thread, or null where it did not say.
+  final List<String?> threadNames;
+
+  /// Threads with nothing to sew are dropped, and their [colors] and
+  /// [threadNames] with them.
   SewingDesign(
     this.name,
     List<List<NeedlePoint>> threads, {
     List<int?> colors = const [],
+    List<String?> threadNames = const [],
   }) : threads = [
          for (final thread in threads)
            if (thread.isNotEmpty) List.unmodifiable(thread),
@@ -37,11 +42,90 @@ class SewingDesign {
        colors = [
          for (final (i, thread) in threads.indexed)
            if (thread.isNotEmpty) i < colors.length ? colors[i] : null,
+       ],
+       threadNames = [
+         for (final (i, thread) in threads.indexed)
+           if (thread.isNotEmpty)
+             i < threadNames.length ? threadNames[i] : null,
        ];
 
   /// Those in Brother's palette closest to `StitchPainter.threadColors`, which
   /// are what a design is drawn in.
   static const _drawnColors = [2, 5, 54, 22, 33, 3, 51, 24, 1, 56];
+
+  /// The name of colour [number] in Brother's palette, as the colours of a
+  /// .PES are numbered. They are Brother's own names, not translated.
+  static String? paletteName(int number) =>
+      number >= 1 && number <= _paletteNames.length
+      ? _paletteNames[number - 1]
+      : null;
+
+  static const _paletteNames = [
+  'Prussian Blue',
+  'Blue',
+  'Teal Green',
+  'Cornflower Blue',
+  'Red',
+  'Reddish Brown',
+  'Magenta',
+  'Light Lilac',
+  'Lilac',
+  'Mint Green',
+  'Deep Gold',
+  'Orange',
+  'Yellow',
+  'Lime Green',
+  'Brass',
+  'Silver',
+  'Russet Brown',
+  'Cream Brown',
+  'Pewter',
+  'Black',
+  'Ultramarine',
+  'Royal Purple',
+  'Dark Gray',
+  'Dark Brown',
+  'Deep Rose',
+  'Light Brown',
+  'Salmon Pink',
+  'Vermilion',
+  'White',
+  'Violet',
+  'Seacrest',
+  'Sky Blue',
+  'Pumpkin',
+  'Cream Yellow',
+  'Khaki',
+  'Clay Brown',
+  'Leaf Green',
+  'Peacock Blue',
+  'Gray',
+  'Warm Gray',
+  'Dark Olive',
+  'Flesh Pink',
+  'Pink',
+  'Deep Green',
+  'Lavender',
+  'Wisteria Violet',
+  'Beige',
+  'Carmine',
+  'Amber Red',
+  'Olive Green',
+  'Dark Fuchsia',
+  'Tangerine',
+  'Light Blue',
+  'Emerald Green',
+  'Purple',
+  'Moss Green',
+  'Flesh Pink',
+  'Harvest Gold',
+  'Electric Blue',
+  'Lemon Yellow',
+  'Fresh Green',
+  'Applique Material',
+  'Applique Position',
+  'Applique',
+  ];
 
   /// The colour to save thread [i] with.
   int colorOf(int i) => colors[i] ?? _drawnColors[i % _drawnColors.length];
@@ -102,7 +186,7 @@ class SewingDesign {
               afterMove: p.afterMove,
             ),
         ],
-    ], colors: colors);
+    ], colors: colors, threadNames: threadNames);
   }
 
   /// Halves always go the same way. Away from nought would part the stitches

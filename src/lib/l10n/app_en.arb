@@ -974,6 +974,34 @@
       }
     }
   },
+  "remoteProgressNamed": "Thread {thread} of {threads} [{name}], stitch {sewn} of {total}",
+  "@remoteProgressNamed": {
+    "placeholders": {
+      "thread": {
+        "type": "int"
+      },
+      "threads": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      },
+      "sewn": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteBrotherPalette": "{name} (Brother palette)",
+  "@remoteBrotherPalette": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "remoteStopping": "Stopping after the stitches already sent. If the machine is waiting for a button, press \"menu\" on its screen.",
   "remoteFinished": "Finished: {total} stitches",
   "@remoteFinished": {

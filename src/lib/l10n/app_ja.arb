@@ -321,6 +321,8 @@
   "remoteFootUpHint": "押さえを下げてから、返し縫いボタンを押し、縫い始めるまで押し続けてください。すでに押している場合は、いったん離してください。",
   "remoteSewing": "刺しゅう中…",
   "remoteProgress": "糸 {thread}/{threads}、{sewn}/{total} 針",
+  "remoteProgressNamed": "糸 {thread}/{threads}［{name}］、{sewn}/{total} 針",
+  "remoteBrotherPalette": "{name}（Brother パレット）",
   "remoteStopping": "送信済みの縫い目が終わると停止します。ミシンがボタン操作を待っている場合は、画面の「menu」を押してください。",
   "remoteFinished": "完了：{total} 針",
   "remoteStopped": "停止しました：{sewn}/{total} 針",

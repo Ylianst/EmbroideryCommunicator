@@ -321,6 +321,8 @@
   "remoteFootUpHint": "Senken Sie ihn, drücken Sie dann die Rückwärtstaste und halten Sie sie, bis die Maschine näht. Falls Sie die Taste schon halten, lassen Sie sie zuerst los.",
   "remoteSewing": "Stickvorgang läuft…",
   "remoteProgress": "Faden {thread} von {threads}, Stich {sewn} von {total}",
+  "remoteProgressNamed": "Faden {thread} von {threads} [{name}], Stich {sewn} von {total}",
+  "remoteBrotherPalette": "{name} (Brother-Palette)",
   "remoteStopping": "Stoppt nach den bereits gesendeten Stichen. Falls die Maschine auf eine Taste wartet, drücken Sie „menu“ auf ihrem Bildschirm.",
   "remoteFinished": "Fertig: {total} Stiche",
   "remoteStopped": "Gestoppt nach {sewn} von {total} Stichen",
