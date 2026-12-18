@@ -232,6 +232,42 @@ void main() {
     });
   });
 
+  group('in one colour', () {
+    final design = SewingDesign(
+      'three',
+      const [
+        [NeedlePoint(0, 0), NeedlePoint(5, 0)],
+        [NeedlePoint(50, 50), NeedlePoint(55, 50, afterMove: true)],
+        [NeedlePoint(55, 50), NeedlePoint(60, 50)],
+      ],
+      colors: const [5, 2, null],
+      threadNames: const ['Cherry', null, 'Sky'],
+    );
+
+    test('has every stitch in order, with moves between the threads', () {
+      final one = design.inOneColor();
+      expect(points(one).single, [
+        (0.0, 0.0, false),
+        (5.0, 0.0, false),
+        (50.0, 50.0, true),
+        (55.0, 50.0, true),
+        (55.0, 50.0, true),
+        (60.0, 50.0, false),
+      ]);
+      expect(one.stitchCount, design.stitchCount);
+      expect(one.bounds, design.bounds);
+      expect(one.colors, [5]);
+      expect(one.threadNames, ['Cherry']);
+    });
+
+    test('is the same design if it was already', () {
+      final one = design.inOneColor();
+      expect(one.inOneColor(), same(one));
+      final none = SewingDesign('none', const []);
+      expect(none.inOneColor(), same(none));
+    });
+  });
+
   test('the hoops go round from large to small', () {
     expect(Hoop.large.next, Hoop.medium);
     expect(Hoop.medium.next, Hoop.small);

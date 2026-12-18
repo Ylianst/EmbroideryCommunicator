@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:embroidery_communicator/app.dart';
 import 'package:embroidery_communicator/domain/sewing/hoop.dart';
@@ -30,6 +31,32 @@ final Uint8List _pes = Uint8List.fromList([
   ...List.filled(532, 0),
   5, 5, 5, 5, 0xFF,
 ]);
+
+/// Keeps the paths drawn on it.
+class _Paths extends Fake implements Canvas {
+  final paths = <(Path, Paint)>[];
+
+  @override
+  void drawPath(Path path, Paint paint) => paths.add((path, paint));
+
+  @override
+  void save() {}
+  @override
+  void restore() {}
+  @override
+  void translate(double dx, double dy) {}
+  @override
+  void clipRect(Rect rect, {
+    ui.ClipOp clipOp = ui.ClipOp.intersect,
+    bool doAntiAlias = true,
+  }) {}
+  @override
+  void drawRRect(RRect rrect, Paint paint) {}
+  @override
+  void drawRect(Rect rect, Paint paint) {}
+  @override
+  void drawLine(Offset p1, Offset p2, Paint paint) {}
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -210,6 +237,56 @@ void main() {
     });
   });
 
+  group('one colour', () {
+    late ProviderContainer container;
+    late RemoteEmbroideryNotifier notifier;
+    RemoteEmbroideryState state() => container.read(remoteEmbroideryProvider);
+
+    setUp(() {
+      container = ProviderContainer();
+      addTearDown(container.dispose);
+      notifier = container.read(remoteEmbroideryProvider.notifier);
+    });
+
+    test('takes in every pattern, and can be undone', () {
+      notifier
+        ..addFile(_exp, 'a.exp')
+        ..addFile(_exp, 'b.exp');
+      final separate = state().together;
+      expect(separate.threads, hasLength(4));
+
+      notifier.toggleOneColor();
+      expect(state().together.threads.single, hasLength(14));
+      expect(state().together.colors, [separate.colors.first]);
+      expect(state().threadColors, hasLength(1));
+      expect(state().threadNames, hasLength(1));
+      // It goes for what comes later too, and the other buttons leave it.
+      notifier
+        ..addFile(_exp, 'c.exp')
+        ..rotate(45)
+        ..toggleCoarse()
+        ..nextHoop()
+        ..reorder(2, 0);
+      expect(state().together.threads.single, hasLength(21));
+
+      notifier.toggleOneColor();
+      expect(state().together.threads, hasLength(6));
+    });
+
+    test('is over when there is nothing left in the hoop', () {
+      notifier.toggleOneColor();
+      expect(state().oneColor, isFalse);
+      notifier
+        ..addFile(_exp, 'a.exp')
+        ..addFile(_exp, 'b.exp')
+        ..toggleOneColor()
+        ..remove(state().patterns.first.id);
+      expect(state().oneColor, isTrue);
+      notifier.remove(state().patterns.single.id);
+      expect(state().oneColor, isFalse);
+    });
+  });
+
   group('embroidering', () {
     late FakeXystitchMachine machine;
     late ProviderContainer container;
@@ -292,6 +369,38 @@ void main() {
       expect(machine.sewn.first.first.$1, -102);
       expect(state().message, 'Finished: 9 stitches');
       expect(state().patterns, patterns);
+    });
+
+    test('sews every pattern in one go in one colour', () async {
+      notifier
+        ..move(up: 1)
+        ..addFile(_pes, 'small.pes')
+        ..toggleOneColor();
+      final patterns = state().patterns;
+      final job = notifier.embroider();
+      notifier.toggleOneColor(); // not any more
+      expect(state().oneColor, isTrue);
+      await job;
+      expect(machine.stops, [(1, 1)]);
+      expect(machine.sewn, [
+        [
+          for (final p in patterns)
+            for (final t in p.placed.threads)
+              for (final p in t) (p.x.round(), p.y.round()),
+        ],
+      ]);
+      expect(state().message, 'Finished: 9 stitches');
+      expect(state().oneColor, isTrue);
+    });
+
+    test('one colour is not too many, however many there were', () async {
+      for (var i = 0; i < 49; i++) {
+        notifier.addFile(_exp, '$i.exp');
+      }
+      notifier.toggleOneColor();
+      await notifier.embroider();
+      expect(machine.stops, [(1, 1)]);
+      expect(state().message, 'Finished: 350 stitches');
     });
 
     test('counts the threads of all the patterns together', () async {
@@ -433,10 +542,11 @@ void main() {
           'Move left',
           'Move right',
           'The arrows move 1 mm. Press for 1 cm.',
+          'Sew everything in one color, without stopping to change the thread',
         ],
       );
       final squares = [
-        for (var i = 0; i < 12; i++) tester.getRect(buttons.at(i)),
+        for (var i = 0; i < 13; i++) tester.getRect(buttons.at(i)),
       ];
       for (final (i, r) in squares.indexed) {
         expect(r.width, r.height);
@@ -480,6 +590,36 @@ void main() {
             .onPressed,
         isNull,
       );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('one button puts everything in one colour and back', (
+      tester,
+    ) async {
+      await open(tester);
+      final button = find.widgetWithText(OutlinedButton, '1 color');
+      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+      container.read(remoteEmbroideryProvider.notifier)
+        ..addFile(_exp, 'a.exp')
+        ..addFile(_exp, 'b.exp');
+      await tester.pump();
+      expect(find.text('Colors: 2'), findsOneWidget);
+      expect(painter(tester).oneColor, isFalse);
+
+      await tester.tap(button);
+      await tester.pump();
+      expect(find.text('Colors: 1'), findsOneWidget);
+      expect(painter(tester).oneColor, isTrue);
+      expect(tester.getSemantics(button), isSemantics(isToggled: true));
+
+      await tester.tap(
+        find.byTooltip(
+          'Everything is sewn in one color. Press for the separate colors.',
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Colors: 2'), findsOneWidget);
+      expect(painter(tester).oneColor, isFalse);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -658,6 +798,41 @@ void main() {
       expect(find.text('L.exp'), findsNWidgets(2));
       await tester.pumpWidget(const SizedBox.shrink());
     });
+  });
+
+  test('one colour is drawn in one, with the thread between', () {
+    final design = SewingDesign('two', const [
+      [NeedlePoint(0, 0), NeedlePoint(100, 0)],
+      [NeedlePoint(100, 100), NeedlePoint(0, 100)],
+    ]);
+    // The colours of the stitches, and how many moves each design has.
+    (Set<Color>, List<int>) drawn({required bool oneColor}) {
+      final canvas = _Paths();
+      HoopPainter(
+        hoop: Hoop.small,
+        designs: [design, design],
+        fits: true,
+        oneColor: oneColor,
+      ).paint(canvas, const Size(500, 500));
+      final paths = canvas.paths;
+      return (
+        {
+          for (final (_, paint) in paths)
+            if (paint.strokeWidth > 1) paint.color,
+        },
+        [
+          for (final (path, paint) in paths)
+            if (paint.strokeWidth < 1) path.computeMetrics().length,
+        ],
+      );
+    }
+
+    final (colors, moves) = drawn(oneColor: false);
+    expect(colors, hasLength(2));
+    expect(moves, [0, 0]);
+    final (color, joined) = drawn(oneColor: true);
+    expect(color, {colors.first});
+    expect(joined, [1, 2]);
   });
 
   test('the hoop fills the view and keeps its shape', () {

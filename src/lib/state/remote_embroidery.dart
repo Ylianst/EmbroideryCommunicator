@@ -75,6 +75,10 @@ class RemoteEmbroideryState {
   /// Whether the arrows move a pattern by a lot or by a little.
   final bool coarse;
 
+  /// Whether everything in the hoop is sewn with one thread, the first, so
+  /// that the machine does not stop for another.
+  final bool oneColor;
+
   final bool sewing;
   final bool stopping;
   final SewingProgress? progress;
@@ -88,6 +92,7 @@ class RemoteEmbroideryState {
     this.selectedId,
     this.hoop = Hoop.large,
     this.coarse = false,
+    this.oneColor = false,
     this.sewing = false,
     this.stopping = false,
     this.progress,
@@ -104,7 +109,10 @@ class RemoteEmbroideryState {
   bool get fits => outside == null;
 
   /// All the patterns as one design, in the order they are sewn.
-  SewingDesign get together => SewingDesign(
+  SewingDesign get together =>
+      oneColor ? _separateThreads.inOneColor() : _separateThreads;
+
+  SewingDesign get _separateThreads => SewingDesign(
     {for (final p in patterns) DesignFormat.strip(p.name)}.join('+'),
     [for (final p in patterns) ...p.placed.threads],
     colors: [
@@ -112,20 +120,21 @@ class RemoteEmbroideryState {
         // By its place in its own pattern, which is how it is drawn.
         for (var i = 0; i < p.placed.threads.length; i++) p.placed.colorOf(i),
     ],
-    threadNames: threadNames,
+    threadNames: [for (final p in patterns) ...p.placed.threadNames],
   );
 
   /// What the files call the threads of [together], or null where they do
   /// not say.
-  List<String?> get threadNames => [
-    for (final p in patterns) ...p.placed.threadNames,
-  ];
+  List<String?> get threadNames => _threads((p) => p.threadNames);
 
   /// The palette numbers the files give the threads of [together], or null
   /// where they do not.
-  List<int?> get threadColors => [
-    for (final p in patterns) ...p.placed.colors,
-  ];
+  List<int?> get threadColors => _threads((p) => p.colors);
+
+  List<T> _threads<T>(List<T> Function(SewingDesign) of) {
+    final all = [for (final p in patterns) ...of(p.placed)];
+    return oneColor ? all.take(1).toList() : all;
+  }
 
   /// The machine is waiting for its presser foot to be lowered. It does not
   /// say when that has been done, so this is true until it has begun to sew.
@@ -138,6 +147,7 @@ class RemoteEmbroideryState {
     int? selectedId,
     Hoop? hoop,
     bool? coarse,
+    bool? oneColor,
     String? message,
     bool failed = false,
   }) => RemoteEmbroideryState(
@@ -145,6 +155,7 @@ class RemoteEmbroideryState {
     selectedId: selectedId ?? this.selectedId,
     hoop: hoop ?? this.hoop,
     coarse: coarse ?? this.coarse,
+    oneColor: oneColor ?? this.oneColor,
     message: message,
     failed: failed,
   );
@@ -158,6 +169,7 @@ class RemoteEmbroideryState {
     selectedId: selectedId,
     hoop: hoop,
     coarse: coarse,
+    oneColor: oneColor,
     sewing: true,
     stopping: stopping ?? this.stopping,
     progress: progress ?? this.progress,
@@ -234,6 +246,8 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
           : state.selectedId,
       hoop: state.hoop,
       coarse: state.coarse,
+      // It was about the patterns there were.
+      oneColor: left.isNotEmpty && state.oneColor,
     );
   }
 
@@ -282,6 +296,13 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
 
   void toggleCoarse() {
     if (!state.sewing) state = state._idle(coarse: !state.coarse);
+  }
+
+  /// Puts everything in the hoop into one colour, or back into its own. The
+  /// patterns keep their colours either way.
+  void toggleOneColor() {
+    if (state.sewing || state.patterns.isEmpty) return;
+    state = state._idle(oneColor: !state.oneColor);
   }
 
   void nextHoop() {

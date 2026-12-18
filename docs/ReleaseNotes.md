@@ -16,6 +16,16 @@ The machine sews each thread without stopping, and waits for the thread to be
 changed before the next one. It also waits between one design and the next, even
 if both use the same thread.
 
+The **1 color** button puts everything in the hoop into one color, the first, so
+that it is sewn in one go. Press it again for the separate colors. **Save as**
+saves what is shown.
+
+- The thread is not cut between the parts. It lies across the cloth there, shown
+  as thin red lines, and has to be trimmed by hand afterwards.
+- The machine has room for about 15,000 stitches at a time. If there are more, it
+  stops when it has sewn those and asks for the reverse button again.
+- It has been used on one real machine, an Artista 180 with firmware 5.04.
+
 **This needs new firmware in the sewing machine.**
 
 | Sewing machine firmware | Remote Control Embroidery |

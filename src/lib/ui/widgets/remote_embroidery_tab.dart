@@ -111,8 +111,8 @@ class RemoteEmbroideryTab extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
+            spacing: 5,
+            runSpacing: 5,
             children: [
               _SquareButton(
                 icon: Icons.rotate_right,
@@ -194,6 +194,15 @@ class RemoteEmbroideryTab extends ConsumerWidget {
                     : l10n.remoteFineHint,
                 onPressed: remote.sewing ? null : notifier.toggleCoarse,
               ),
+              _SquareButton(
+                icon: Icons.looks_one,
+                caption: l10n.remoteOneColor,
+                tooltip: remote.oneColor
+                    ? l10n.remoteOneColorOn
+                    : l10n.remoteOneColorOff,
+                selected: remote.oneColor,
+                onPressed: editable ? notifier.toggleOneColor : null,
+              ),
             ],
           ),
         ),
@@ -260,6 +269,7 @@ class _HoopView extends StatelessWidget {
                 designs: [for (final p in remote.patterns) p.placed],
                 selected: remote.sewing ? null : remote.selected?.placed,
                 fits: remote.fits,
+                oneColor: remote.oneColor,
               ),
             ),
           ),
@@ -432,6 +442,7 @@ class _SquareButton extends StatelessWidget {
     required this.tooltip,
     required this.onPressed,
     this.iconSize = 24,
+    this.selected,
   });
 
   final IconData icon;
@@ -440,16 +451,25 @@ class _SquareButton extends StatelessWidget {
   final String tooltip;
   final VoidCallback? onPressed;
 
-  static const double _side = 56;
+  /// For a button that stays on or off; null for any other.
+  final bool? selected;
+
+  static const double _side = 54;
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
+    final colors = Theme.of(context).colorScheme;
+    final on = selected ?? false;
+    final button = Tooltip(
       message: tooltip,
       child: SizedBox.square(
         dimension: _side,
         child: OutlinedButton(
           style: OutlinedButton.styleFrom(
+            backgroundColor: on ? colors.primary : null,
+            foregroundColor: on ? colors.onPrimary : null,
+            // Still seen to be on while a job has the buttons switched off.
+            disabledBackgroundColor: on ? colors.primaryContainer : null,
             padding: const EdgeInsets.all(2),
             minimumSize: Size.zero,
             shape: RoundedRectangleBorder(
@@ -476,6 +496,9 @@ class _SquareButton extends StatelessWidget {
         ),
       ),
     );
+    return selected == null
+        ? button
+        : MergeSemantics(child: Semantics(toggled: on, child: button));
   }
 }
 
@@ -590,7 +613,9 @@ class _Details extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 Text(l10n.stitchCount(placed.stitchCount)),
-                Text(l10n.colorCount(placed.threads.length)),
+                Text(
+                  l10n.colorCount(remote.oneColor ? 1 : placed.threads.length),
+                ),
                 Text(
                   l10n.patternSize(
                     mm(placed.bounds.width),

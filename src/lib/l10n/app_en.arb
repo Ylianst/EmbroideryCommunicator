@@ -889,6 +889,9 @@
   "remoteFineHint": "The arrows move 1 mm. Press for 1 cm.",
   "remoteCoarse": "Coarse",
   "remoteCoarseHint": "The arrows move 1 cm. Press for 1 mm.",
+  "remoteOneColor": "1 color",
+  "remoteOneColorOff": "Sew everything in one color, without stopping to change the thread",
+  "remoteOneColorOn": "Everything is sewn in one color. Press for the separate colors.",
   "remoteOrder": "Stitched from top to bottom",
   "remoteRemove": "Remove {name}",
   "@remoteRemove": {

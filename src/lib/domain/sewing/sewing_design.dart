@@ -189,6 +189,25 @@ class SewingDesign {
     ], colors: colors, threadNames: threadNames);
   }
 
+  /// This design sewn all in its first thread. Where the thread was changed
+  /// the hoop now travels with it uncut, as at any other move.
+  SewingDesign inOneColor() => threads.length < 2
+      ? this
+      : SewingDesign(
+          name,
+          [
+            [
+              ...threads.first,
+              for (final thread in threads.skip(1)) ...[
+                NeedlePoint(thread.first.x, thread.first.y, afterMove: true),
+                ...thread.skip(1),
+              ],
+            ],
+          ],
+          colors: [colors.first],
+          threadNames: [threadNames.first],
+        );
+
   /// Halves always go the same way. Away from nought would part the stitches
   /// on either side of the middle.
   static double _whole(double v) => (v + 0.5).floorToDouble();

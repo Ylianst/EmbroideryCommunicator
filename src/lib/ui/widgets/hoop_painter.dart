@@ -15,6 +15,7 @@ class HoopPainter extends CustomPainter {
     required this.designs,
     required this.fits,
     this.selected,
+    this.oneColor = false,
   });
 
   final Hoop hoop;
@@ -25,6 +26,9 @@ class HoopPainter extends CustomPainter {
   /// The one of [designs] to draw a box round.
   final SewingDesign? selected;
   final bool fits;
+
+  /// All of [designs] are sewn with one thread, which is not cut between them.
+  final bool oneColor;
 
   /// The frame round the sewing field, in 0.1 mm: wide enough for its rounded
   /// corners to clear the corners of the field.
@@ -74,8 +78,10 @@ class HoopPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
     canvas.drawRect(field, edge);
 
+    NeedlePoint? last;
     for (final design in designs) {
-      _drawDesign(canvas, scale, design);
+      _drawDesign(canvas, scale, design, after: oneColor ? last : null);
+      last = design.threads.lastOrNull?.last ?? last;
     }
 
     canvas.drawRRect(
@@ -115,17 +121,23 @@ class HoopPainter extends CustomPainter {
     }
   }
 
-  void _drawDesign(Canvas canvas, double scale, SewingDesign design) {
+  /// [after] is where the thread comes from, if it is already on the cloth.
+  void _drawDesign(
+    Canvas canvas,
+    double scale,
+    SewingDesign design, {
+    NeedlePoint? after,
+  }) {
     final moves = Path();
     for (final (i, thread) in design.threads.indexed) {
       final sewn = Path();
-      NeedlePoint? last;
-      for (final p in thread) {
+      var last = after;
+      for (final (n, p) in thread.indexed) {
         final x = p.x * scale;
         final y = -p.y * scale; // away from the person sewing is up
         if (last == null) {
           sewn.moveTo(x, y);
-        } else if (p.afterMove) {
+        } else if (p.afterMove || n == 0) {
           moves
             ..moveTo(last.x * scale, -last.y * scale)
             ..lineTo(x, y);
@@ -135,11 +147,13 @@ class HoopPainter extends CustomPainter {
         }
         last = p;
       }
+      if (oneColor) after = last;
       canvas.drawPath(
         sewn,
         Paint()
-          ..color = StitchPainter
-              .threadColors[i % StitchPainter.threadColors.length]
+          ..color = StitchPainter.threadColors[oneColor
+              ? 0
+              : i % StitchPainter.threadColors.length]
           ..strokeWidth = 1.2
           ..style = PaintingStyle.stroke,
       );
@@ -158,5 +172,6 @@ class HoopPainter extends CustomPainter {
       old.hoop != hoop ||
       !listEquals(old.designs, designs) ||
       old.selected != selected ||
+      old.oneColor != oneColor ||
       old.fits != fits;
 }
