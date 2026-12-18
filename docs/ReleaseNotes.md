@@ -1,6 +1,6 @@
 # Release notes
 
-## Next release
+## v0.0.9
 
 ### New: Remote Control Embroidery
 
