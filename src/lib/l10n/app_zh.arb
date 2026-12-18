@@ -319,6 +319,7 @@
   "remoteHoopSmall": "小",
   "remoteHoop": "绣框：{hoop}，{width} × {height} mm",
   "remoteRotation": "旋转：{degrees}°",
+  "remoteScaleLabel": "缩放：",
   "remoteScale": "缩放：{percent}%",
   "remoteNoDesign": "添加 PES 或 EXP 文件以开始",
   "remoteOutside": "{name} 超出此绣框的边缘",

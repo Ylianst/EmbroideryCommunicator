@@ -654,6 +654,108 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('the scale can be typed', (tester) async {
+      await open(tester);
+      final field = find.descendant(
+        of: find.byType(RemoteEmbroideryTab),
+        matching: find.byType(TextField),
+      );
+      String shown() => tester.widget<TextField>(field).controller!.text;
+      final notifier = container.read(remoteEmbroideryProvider.notifier);
+      List<double> sizes() => [
+        for (final p in container.read(remoteEmbroideryProvider).patterns)
+          p.percent,
+      ];
+      Future<void> type(String text) async {
+        await tester.enterText(field, text);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pump();
+      }
+
+      expect(find.text('Scale:'), findsOneWidget);
+      expect(
+        tester.getRect(field).left,
+        greaterThan(tester.getRect(find.text('Embroider')).right),
+      );
+      expect(tester.widget<TextField>(field).enabled, isFalse);
+
+      notifier.addFile(_exp, 'a.exp');
+      await tester.pump();
+      expect(tester.widget<TextField>(field).enabled, isTrue);
+      expect(shown(), '100');
+
+      await type('73');
+      expect(sizes(), [73]);
+      expect(painter(tester).designs.single.bounds.size, const Size(146, 292));
+      expect(find.text('Scale: 73%'), findsOneWidget);
+
+      // The buttons go on from there and show in the field.
+      await tester.tap(find.byTooltip('Increase the size by 10%'));
+      await tester.pump();
+      expect(shown(), '83');
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.byTooltip('Increase the size by 10%'));
+        await tester.pump();
+      }
+      expect(shown(), '113');
+
+      // Anything that is no size leaves the one it has.
+      for (final text in ['0', '0.99', '400.01', '999', '.', '']) {
+        await type(text);
+        expect(sizes(), [113]);
+        expect(shown(), '113');
+      }
+      for (final (text, size) in [
+        ('115', 115.0),
+        ('400', 400.0),
+        ('66.67', 66.67),
+        ('12,5', 12.5),
+        ('80.', 80.0),
+        ('33.30', 33.3),
+      ]) {
+        await type(text);
+        expect(sizes(), [size]);
+      }
+      expect(shown(), '33.3');
+      expect(find.text('Scale: 33.3%'), findsOneWidget);
+      await tester.tap(find.byTooltip('Increase the size by 10%'));
+      await tester.pump();
+      expect(shown(), '43.3');
+      // No more than two digits after the point go in.
+      await tester.enterText(field, '66.67');
+      await tester.enterText(field, '66.678');
+      expect(shown(), '66.67');
+
+      await type('1');
+      expect(sizes(), [1]);
+      await tester.tap(find.byTooltip('Decrease the size by 10%'));
+      await tester.pump();
+      expect(sizes(), [1]);
+
+      // Pressing a button counts as having typed it.
+      await tester.enterText(field, '50');
+      await tester.tap(find.byTooltip('Decrease the size by 10%'));
+      await tester.pump();
+      expect(sizes(), [40]);
+      expect(shown(), '40');
+
+      // It is for the pattern that was selected, and then shows the other's.
+      notifier.addFile(_exp, 'b.exp');
+      await tester.pump();
+      expect(shown(), '100');
+      await tester.enterText(field, '65');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ReorderableListView),
+          matching: find.text('a.exp'),
+        ),
+      );
+      await tester.pump();
+      expect(sizes(), [40, 65]);
+      expect(shown(), '40');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('one button puts everything in one colour and back', (
       tester,
     ) async {

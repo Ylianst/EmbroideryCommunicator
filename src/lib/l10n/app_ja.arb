@@ -319,6 +319,7 @@
   "remoteHoopSmall": "小",
   "remoteHoop": "刺しゅう枠：{hoop}、{width} × {height} mm",
   "remoteRotation": "回転：{degrees}°",
+  "remoteScaleLabel": "倍率：",
   "remoteScale": "倍率：{percent}%",
   "remoteNoDesign": "PES または EXP ファイルを追加してください",
   "remoteOutside": "{name} がこの刺しゅう枠からはみ出しています",

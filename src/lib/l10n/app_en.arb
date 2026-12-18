@@ -953,10 +953,11 @@
   "@remoteScale": {
     "placeholders": {
       "percent": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
+  "remoteScaleLabel": "Scale:",
   "remoteNoDesign": "Add a PES or EXP file to begin",
   "remoteOutside": "{name} goes over the edge of this hoop",
   "@remoteOutside": {

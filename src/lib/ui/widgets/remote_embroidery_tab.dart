@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -71,6 +72,7 @@ class RemoteEmbroideryTab extends ConsumerWidget {
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               OutlinedButton.icon(
                 icon: const Icon(Icons.add),
@@ -106,6 +108,10 @@ class RemoteEmbroideryTab extends ConsumerWidget {
                       ? () => unawaited(notifier.embroider())
                       : null,
                 ),
+              _ScaleField(
+                percent: remote.selected?.percent ?? 100,
+                onChanged: editable ? notifier.setPercent : null,
+              ),
             ],
           ),
         ),
@@ -259,6 +265,10 @@ String _hoopName(AppLocalizations l10n, Hoop hoop) => switch (hoop) {
   Hoop.medium => l10n.remoteHoopMedium,
   Hoop.small => l10n.remoteHoopSmall,
 };
+
+/// As many digits after the point as it needs, up to two.
+String _percent(AppLocalizations l10n, double percent) =>
+    NumberFormat('0.##', l10n.localeName).format(percent);
 
 class _HoopView extends StatelessWidget {
   const _HoopView({required this.remote});
@@ -439,6 +449,127 @@ class _PatternTile extends StatelessWidget {
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows the size of the selected pattern and takes another. What is typed
+/// counts on Enter or on leaving the field; until then it may be half a number.
+class _ScaleField extends StatefulWidget {
+  const _ScaleField({required this.percent, required this.onChanged});
+
+  final double percent;
+
+  /// Null when there is nothing to resize.
+  final ValueChanged<double>? onChanged;
+
+  @override
+  State<_ScaleField> createState() => _ScaleFieldState();
+}
+
+class _ScaleFieldState extends State<_ScaleField> {
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+
+  /// Three digits, and two more after a point or a comma.
+  static final _partOfNumber = RegExp(r'^\d{0,3}([.,]\d{0,2})?$');
+
+  void _show() => _text.text = _percent(
+    AppLocalizations.of(context),
+    widget.percent,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _enter();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The language decides between a point and a comma.
+    _show();
+  }
+
+  @override
+  void didUpdateWidget(_ScaleField old) {
+    super.didUpdateWidget(old);
+    if (old.percent != widget.percent) _show();
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _enter() {
+    final percent = double.tryParse(
+      _text.text.replaceAll(',', '.').replaceFirst(RegExp(r'\.$'), ''),
+    );
+    if (percent != null &&
+        percent >= RemoteEmbroideryNotifier.minTypedPercent &&
+        percent <= RemoteEmbroideryNotifier.maxPercent) {
+      widget.onChanged?.call(percent);
+      _text.text = _percent(AppLocalizations.of(context), percent);
+    } else {
+      _show();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.onChanged != null;
+    final style = TextStyle(
+      color: enabled ? null : Theme.of(context).disabledColor,
+    );
+    return MergeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(AppLocalizations.of(context).remoteScaleLabel, style: style),
+          const SizedBox(width: 6),
+          SizedBox(
+            width: 76,
+            child: TextField(
+              controller: _text,
+              focusNode: _focus,
+              enabled: enabled,
+              style: style,
+              textAlign: TextAlign.right,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              inputFormatters: [
+                TextInputFormatter.withFunction(
+                  (before, after) =>
+                      _partOfNumber.hasMatch(after.text) ? after : before,
+                ),
+              ],
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 8,
+                ),
+                border: OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => _enter(),
+              // Before the button that was pressed instead does its work.
+              onTapOutside: (_) {
+                _enter();
+                _focus.unfocus();
+              },
+            ),
+          ),
+          const SizedBox(width: 4),
+          Text('%', style: style),
         ],
       ),
     );
@@ -633,7 +764,7 @@ class _Details extends StatelessWidget {
                   ),
                 ),
                 Text(l10n.remoteRotation(pattern.degrees)),
-                Text(l10n.remoteScale(pattern.percent)),
+                Text(l10n.remoteScale(_percent(l10n, pattern.percent))),
                 Text(l10n.remotePosition(mm(pattern.x), mm(pattern.y))),
               ],
               Text(

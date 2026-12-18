@@ -157,7 +157,7 @@ class SewingDesign {
   /// what is shown and what is sent.
   SewingDesign placed({
     int degrees = 0,
-    int percent = 100,
+    num percent = 100,
     int x = 0,
     int y = 0,
   }) {

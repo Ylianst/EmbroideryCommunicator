@@ -23,7 +23,9 @@ class HoopPattern {
 
   /// Clockwise, 0 to 359.
   final int degrees;
-  final int percent;
+
+  /// In hundredths of a percent at the finest.
+  final double percent;
 
   /// Whether the stitches are as close at this size as they were in the file,
   /// rather than moved apart or together with it.
@@ -59,7 +61,7 @@ class HoopPattern {
 
   HoopPattern _with({
     int? degrees,
-    int? percent,
+    double? percent,
     bool? densityFixed,
     int? x,
     int? y,
@@ -202,8 +204,10 @@ final remoteEmbroideryProvider =
     );
 
 class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
-  static const minPercent = 10;
-  static const maxPercent = 400;
+  /// How far down the buttons go, and what can be typed.
+  static const minPercent = 10.0;
+  static const minTypedPercent = 1.0;
+  static const maxPercent = 400.0;
 
   /// How far the arrows move a pattern, in 0.1 mm.
   static const fineStep = 10;
@@ -285,9 +289,24 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
 
   void resize(int change) => _change(
     (p) => p._with(
-      percent: (p.percent + change).clamp(minPercent, maxPercent),
+      percent: _hundredths(p.percent + change).clamp(
+        // One that was typed may be smaller. It is not to grow from this.
+        math.min(minPercent, p.percent),
+        maxPercent,
+      ),
     ),
   );
+
+  /// Gives the selected pattern the size that was typed, if that is one.
+  void setPercent(double percent) {
+    if (percent < minTypedPercent || percent > maxPercent) return;
+    final rounded = _hundredths(percent);
+    if (rounded != state.selected?.percent) {
+      _change((p) => p._with(percent: rounded));
+    }
+  }
+
+  static double _hundredths(double value) => (value * 100).round() / 100;
 
   /// Puts stitches into the selected pattern or takes some out, so that they
   /// are as close at its size as at 100%, or goes back to moving them apart

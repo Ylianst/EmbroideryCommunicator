@@ -16,6 +16,10 @@ The machine sews each thread without stopping, and waits for the thread to be
 changed before the next one. It also waits between one design and the next, even
 if both use the same thread.
 
+The buttons resize a design in steps of 10%. For a more exact size, type a
+number from 1 to 400 into the **Scale** box and press Enter. It can have two
+digits after the decimal point.
+
 Resizing a design moves its stitches apart or together. The **Density** button
 (Density Fix) adds or removes stitches in the selected design instead, so that
 satin, fills and lines are as dense as they were at 100%. It stays on while the

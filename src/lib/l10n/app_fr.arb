@@ -663,6 +663,7 @@
   "remoteHoopSmall": "Petit",
   "remoteHoop": "Cadre : {hoop}, {width} × {height} mm",
   "remoteRotation": "Rotation : {degrees}°",
+  "remoteScaleLabel": "Échelle :",
   "remoteScale": "Échelle : {percent} %",
   "remoteNoDesign": "Ajoutez un fichier PES ou EXP pour commencer",
   "remoteOutside": "{name} dépasse du bord de ce cadre",

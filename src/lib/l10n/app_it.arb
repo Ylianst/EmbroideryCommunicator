@@ -319,6 +319,7 @@
   "remoteHoopSmall": "Piccolo",
   "remoteHoop": "Telaio: {hoop}, {width} × {height} mm",
   "remoteRotation": "Rotazione: {degrees}°",
+  "remoteScaleLabel": "Scala:",
   "remoteScale": "Scala: {percent}%",
   "remoteNoDesign": "Aggiungi un file PES o EXP per iniziare",
   "remoteOutside": "{name} supera il bordo di questo telaio",

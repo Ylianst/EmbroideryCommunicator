@@ -319,6 +319,7 @@
   "remoteHoopSmall": "Klein",
   "remoteHoop": "Stickrahmen: {hoop}, {width} × {height} mm",
   "remoteRotation": "Drehung: {degrees}°",
+  "remoteScaleLabel": "Skalierung:",
   "remoteScale": "Skalierung: {percent} %",
   "remoteNoDesign": "Fügen Sie eine PES- oder EXP-Datei hinzu, um zu beginnen",
   "remoteOutside": "{name} ragt über den Rand dieses Stickrahmens hinaus",

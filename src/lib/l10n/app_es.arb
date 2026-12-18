@@ -319,6 +319,7 @@
   "remoteHoopSmall": "Pequeño",
   "remoteHoop": "Bastidor: {hoop}, {width} × {height} mm",
   "remoteRotation": "Rotación: {degrees}°",
+  "remoteScaleLabel": "Escala:",
   "remoteScale": "Escala: {percent} %",
   "remoteNoDesign": "Añada un archivo PES o EXP para empezar",
   "remoteOutside": "{name} sobresale del borde de este bastidor",
