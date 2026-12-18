@@ -164,6 +164,10 @@ class MachineController {
   bool _busy = false;
   bool get isBusy => _busy;
 
+  /// Why the last [readEmbroideryFile] returned null: the step it got to and
+  /// what went wrong there, in English, for reports. Null if it succeeded.
+  String? readFileError;
+
   /// Cached embroidery-module firmware version (BCD-hex, `0` = unknown). Drives
   /// the firmware >= 3.09 extra-data gate (see SerialProtocol/DllAnalysis.md ┬º5.1).
   int moduleVersionCode = 0;
@@ -525,43 +529,74 @@ class MachineController {
     int fileId, {
     void Function(int read, int total)? progress,
   }) {
+    EmbroideryFile? fail(String reason, [CommandResult? result]) {
+      final detail = result?.errorMessage;
+      readFileError = detail == null ? reason : '$reason: $detail';
+      return null;
+    }
+
+    readFileError = null;
+    if (_busy) return Future.value(fail('another operation is in progress'));
     return _guarded(() async {
       var sessionStarted = false;
       try {
-        if (!await _enterEmbroideryMode()) return null;
+        if (!await _enterEmbroideryMode()) {
+          return fail('the module did not answer');
+        }
         sessionStarted = true;
 
-        if (!_canReach(location)) return null;
-        if (location == StorageLocation.pcCard && !await _pcCardPresent()) {
-          return null;
+        if (!_canReach(location)) return fail('no access to this storage');
+        if (location == StorageLocation.pcCard) {
+          final card = await engine.read(_addrPcCard);
+          final status = card.binaryData;
+          if (!card.success || status == null || status.isEmpty) {
+            return fail('the card check got no answer', card);
+          }
+          if ((status[0] & 0x01) == 0) {
+            return fail(
+              'the module reports no card '
+              '(0x${status[0].toRadixString(16).padLeft(2, '0')})',
+            );
+          }
         }
         await engine.protocolReset();
-        if (!await _selectStorage(location)) return null;
+        if (!await _selectStorage(location)) {
+          return fail('the storage could not be selected');
+        }
         await _ensureModuleVersion();
 
-        if (!(await setArgument1(fileId + 1)).success) return null;
-        if (!(await setArgument2(0x01)).success) return null;
-        if (!(await invokeFunction(0x0061)).success) return null; // Move to page 2
-        if (!(await invokeFunction(0x0021)).success) return null; // Load directory
+        var result = await setArgument1(fileId + 1);
+        if (!result.success) return fail('file number', result);
+        result = await setArgument2(0x01);
+        if (!result.success) return fail('page number', result);
+        result = await invokeFunction(0x0061); // Move to page 2
+        if (!result.success) return fail('directory page', result);
+        result = await invokeFunction(0x0021); // Load directory
+        if (!result.success) return fail('directory', result);
 
         final countResult = await engine.read(layout.fileCount);
         if (!countResult.success ||
             countResult.binaryData == null ||
             countResult.binaryData!.isEmpty) {
-          return null;
+          return fail('number of files', countResult);
         }
         final total = countResult.binaryData![0];
-        if (fileId < 0 || fileId >= total) return null;
+        if (fileId < 0 || fileId >= total) {
+          return fail('file ${fileId + 1} of $total');
+        }
 
-        if (!(await setArgument1(fileId + 1)).success) return null;
-        if (!(await setArgument2(0x01)).success) return null;
-        if (!(await invokeFunction(0x0401)).success) return null; // Stage design
+        result = await setArgument1(fileId + 1);
+        if (!result.success) return fail('file number', result);
+        result = await setArgument2(0x01);
+        if (!result.success) return fail('page number', result);
+        result = await invokeFunction(0x0401); // Stage design
+        if (!result.success) return fail('loading the design', result);
 
         final lengths = await engine.read(layout.fileLengths);
         if (!lengths.success ||
             lengths.binaryData == null ||
             lengths.binaryData!.length < 8) {
-          return null;
+          return fail('length of the design', lengths);
         }
         final d = lengths.binaryData!;
         final fileDataLength =
@@ -573,7 +608,12 @@ class MachineController {
         final fileResult = await engine.readMemoryBlockChecked(
             layout.fileData, totalLength,
             progress: progress);
-        if (!fileResult.success || fileResult.binaryData == null) return null;
+        if (!fileResult.success || fileResult.binaryData == null) {
+          return fail(
+            'stitches ($fileDataLength + $fileExtraLength bytes)',
+            fileResult,
+          );
+        }
 
         final all = fileResult.binaryData!;
         Uint8List? extraOut;
@@ -841,6 +881,9 @@ class MachineController {
     if (mode == SessionMode.sewingMachine) {
       final start = await engine.sessionStart();
       if (!start.success) return false;
+      // Before anything is asked of the module. On a real machine the first
+      // read after the session is opened fails without it.
+      await engine.protocolReset();
     }
     // Which firmware this is decides where everything else is: know it
     // before anything is read from or written to the module.

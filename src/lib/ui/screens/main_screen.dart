@@ -1173,7 +1173,8 @@ class _FilePanel extends ConsumerWidget {
     );
     final viewMode = ref.watch(fileViewModeProvider).of(location);
     // While a download is running, ignore taps so patterns can't be opened
-    // multiple times over the same busy connection.
+    // multiple times over the same busy connection. Nor can anything in the
+    // menus be done until a listing is complete, though its names are up.
     final busy = ref.watch(machineSessionProvider.select((s) => s.busy));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1242,6 +1243,7 @@ class _FilePanel extends ConsumerWidget {
                   itemCount: files.length,
                   itemBuilder: (context, i) => EmbroideryFileTile(
                     file: files[i],
+                    enabled: !busy,
                     onAction: (action) =>
                         _handleAction(context, ref, action, files[i]),
                   ),
@@ -1276,17 +1278,41 @@ class _FilePanel extends ConsumerWidget {
           MaterialPageRoute(builder: (_) => ViewerScreen(pattern: pattern)),
         );
       case FileAction.download:
+        // The menu may have been open since before the machine became busy.
+        if (ref.read(machineSessionProvider).busy) {
+          _snack(context, AppLocalizations.of(context).machineBusy);
+          return;
+        }
         final downloaded = await notifier.download(location, file);
         final data = downloaded?.fileData;
         if (!context.mounted) return;
         if (data == null) {
-          _snack(context, AppLocalizations.of(context).downloadFailed);
+          final failed = AppLocalizations.of(context).downloadFailed;
+          final reason = notifier.downloadError;
+          _snack(
+            context,
+            reason == null ? failed : '$failed: $reason',
+            duration: const Duration(seconds: 15),
+          );
+          return;
+        }
+        // An alphabet on a card is listed like a design but has no stitches
+        // of its own, so there is nothing to put in a file.
+        if (data.isEmpty) {
+          _snack(
+            context,
+            AppLocalizations.of(context).nothingToDownload(file.fileName),
+          );
           return;
         }
         await saveExpFile(context, ref, data, '${file.fileName}.exp');
       case FileAction.delete:
         final confirmed = await _confirmDelete(context, file.fileName);
         if (!confirmed || !context.mounted) return;
+        if (ref.read(machineSessionProvider).busy) {
+          _snack(context, AppLocalizations.of(context).machineBusy);
+          return;
+        }
         final ok = await notifier.delete(location, file);
         if (context.mounted) {
           final l10n = AppLocalizations.of(context);
@@ -1378,9 +1404,13 @@ class _FilePanel extends ConsumerWidget {
     );
   }
 
-  void _snack(BuildContext context, String message) {
+  void _snack(
+    BuildContext context,
+    String message, {
+    Duration duration = const Duration(seconds: 4),
+  }) {
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ).showSnackBar(SnackBar(content: Text(message), duration: duration));
   }
 }

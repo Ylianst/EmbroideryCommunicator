@@ -25,6 +25,12 @@ class FakeMachine implements Transport {
   /// done. A firmware that does not know a function leaves 0x0001 there.
   int? Function(int function)? functionStatus;
 
+  /// Refuse whatever is first asked of the module after its session is opened,
+  /// unless that is a protocol reset. A real 180 with a 1.48 module fails the
+  /// first read there; how it goes wrong on the wire has not been captured.
+  bool moduleNeedsReset = false;
+  bool _resetPending = false;
+
   /// Called with every complete command before it is answered.
   void Function(String command)? onCommand;
 
@@ -200,6 +206,12 @@ class FakeMachine implements Transport {
   void _respond(String command) {
     commandLog.add(command);
     onCommand?.call(command);
+    final refused = _resetPending && command.startsWith(RegExp('[RNWL]'));
+    _resetPending = moduleNeedsReset && command == 'TrMEYQ';
+    if (refused && command != 'RF?') {
+      _emit('Q');
+      return;
+    }
     if (command == 'RF?' || command == 'TrME') return; // echo-only
     if (command == 'TrMEYQ') {
       _emit('O');

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:embroidery_communicator/app.dart';
 import 'package:embroidery_communicator/domain/models/embroidery_file.dart';
 import 'package:embroidery_communicator/domain/models/enums.dart' as machine;
@@ -5,6 +7,8 @@ import 'package:embroidery_communicator/domain/models/firmware_info.dart';
 import 'package:embroidery_communicator/protocol/machine_controller.dart';
 import 'package:embroidery_communicator/protocol/protocol_timing.dart';
 import 'package:embroidery_communicator/state/session.dart';
+import 'package:embroidery_communicator/ui/save_exp_file.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,6 +86,22 @@ class _CardSession extends MachineSessionNotifier {
   );
 
   void publish(MachineSessionState value) => state = value;
+
+  int downloads = 0;
+  Uint8List? data = Uint8List.fromList([1, 2]);
+
+  @override
+  Future<EmbroideryFile?> download(
+    machine.StorageLocation location,
+    EmbroideryFile file,
+  ) async {
+    downloads++;
+    if (data == null) {
+      downloadError = 'directory: Command timeout';
+      return null;
+    }
+    return EmbroideryFile(fileId: file.fileId, fileData: data);
+  }
 
   @override
   Future<bool> refreshPcCard() async {
@@ -190,6 +210,188 @@ void main() {
       expect(await notifier.refreshPcCard(), isFalse);
       expect(await first, isTrue);
       expect(names(), ['Rose']);
+    });
+
+    test('a file asked for before the list is complete is refused', () async {
+      await connect(['Rose', 'Tulip', 'Daisy']);
+      const card = machine.StorageLocation.pcCard;
+      final asked = <Object?>[];
+      final after = <(bool, String?)>[];
+      // As soon as the first name is up, which is when it can be chosen.
+      container.listen(machineSessionProvider.select((s) => s.pcCardFiles), (
+        _,
+        files,
+      ) {
+        if (files.isEmpty || asked.isNotEmpty) return;
+        asked.add(notifier.download(card, files.first));
+        asked.add(notifier.delete(card, files.first));
+        after.add((state().busy, state().message));
+      });
+      final refresh = notifier.refreshPcCard();
+
+      expect(await refresh, isTrue);
+      expect(state().busy, isFalse);
+      expect(names(), ['Rose', 'Tulip', 'Daisy']);
+      // Refused, with the listing still shown to be running.
+      expect(await (asked[0]! as Future<EmbroideryFile?>), isNull);
+      expect(await (asked[1]! as Future<bool>), isFalse);
+      expect(after, [(true, 'Reading machine…')]);
+    });
+
+    test('the module is asked nothing before a protocol reset', () async {
+      await connect(['Rose']);
+      device.fake.moduleNeedsReset = true;
+      for (final address in [0x028F40, 0x028F48]) {
+        for (var i = 0; i < 8; i++) {
+          device.fake.memory[address + i] = 0;
+        }
+      }
+      device.fake.memory[0x028F43] = 4; // four bytes of stitches
+      final file = await notifier.download(
+        machine.StorageLocation.pcCard,
+        state().pcCardFiles.first,
+      );
+      expect(notifier.downloadError, isNull);
+      expect(file?.fileData, hasLength(4));
+      expect(await notifier.refreshPcCard(), isTrue);
+    });
+
+    test('a download that fails says at which step', () async {
+      await connect(['Rose']);
+      const card = machine.StorageLocation.pcCard;
+      final file = state().pcCardFiles.first;
+      final status = device.fake.functionStatus!;
+      device.fake.functionStatus = (function) {
+        status(function);
+        return function == 0x0401 ? 0x1004 : null;
+      };
+      expect(await notifier.download(card, file), isNull);
+      expect(
+        notifier.downloadError,
+        'loading the design: Function 0x401 failed, got 0x1004',
+      );
+      expect(state().busy, isFalse);
+
+      device.insert(null);
+      expect(await notifier.download(card, file), isNull);
+      expect(notifier.downloadError, 'the module reports no card (0x82)');
+
+      device.insert(['Rose']);
+      device.fake.failedReadAddresses.add(0xFFFED9);
+      expect(await notifier.download(card, file), isNull);
+      expect(
+        notifier.downloadError,
+        startsWith('the card check got no answer: '),
+      );
+
+      // The cable pulled out: the port throws instead of answering.
+      await device.fake.close();
+      expect(await notifier.download(card, file), isNull);
+      expect(notifier.downloadError, isNotNull);
+      expect(state().busy, isFalse);
+    });
+  });
+
+  group('file menu', () {
+    late _CardSession session;
+    final saved = <String>[];
+
+    Future<void> openMenu(
+      WidgetTester tester, {
+      bool busy = false,
+      bool tiles = false,
+    }) async {
+      session = _CardSession();
+      saved.clear();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            machineSessionProvider.overrideWith(() => session),
+            expSaveLocationProvider.overrideWithValue((name) async {
+              saved.add(name);
+              return null;
+            }),
+          ],
+          child: const EmbroideryCommunicatorApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.widgetWithText(Tab, 'PC Card'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      if (tiles) {
+        await tester.tap(find.byIcon(Icons.grid_view));
+        await tester.pump();
+      }
+      session.publish(session.state.copyWith(busy: busy));
+      await tester.pump();
+      await tester.tap(find.text('Rose'), buttons: kSecondaryButton);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> choose(WidgetTester tester, String item) async {
+      await tester.tap(find.text(item), warnIfMissed: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    testWidgets('downloads a design', (tester) async {
+      await openMenu(tester);
+      await choose(tester, 'Download…');
+      expect(session.downloads, 1);
+      expect(saved, ['Rose.exp']);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    for (final tiles in [false, true]) {
+      testWidgets('is off while the machine is busy, '
+          '${tiles ? 'tiles' : 'list'}', (tester) async {
+        await openMenu(tester, busy: true, tiles: tiles);
+        final items = tester.widgetList<PopupMenuItem<Object?>>(
+          find.byWidgetPredicate((w) => w is PopupMenuItem),
+        );
+        expect(items, hasLength(3));
+        expect(items.every((item) => !item.enabled), isTrue);
+        await choose(tester, 'Download…');
+        expect(session.downloads, 0);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+
+    testWidgets('says why if the machine got busy while it was open', (
+      tester,
+    ) async {
+      await openMenu(tester);
+      session.publish(session.state.copyWith(busy: true));
+      await choose(tester, 'Download…');
+      expect(session.downloads, 0);
+      expect(
+        find.text('Another machine operation is in progress'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('says why a download failed', (tester) async {
+      await openMenu(tester);
+      session.data = null;
+      await choose(tester, 'Download…');
+      expect(
+        find.text('Download failed: directory: Command timeout'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('does not save a file with no stitches in it', (tester) async {
+      await openMenu(tester);
+      session.data = Uint8List(0);
+      await choose(tester, 'Download…');
+      expect(session.downloads, 1);
+      expect(saved, isEmpty);
+      expect(find.text('Rose has no stitches to download'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
     });
   });
 

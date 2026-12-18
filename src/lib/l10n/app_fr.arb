@@ -88,6 +88,7 @@
   "tileView": "Vue mosaïque",
   "readFileError": "Impossible de lire {name}",
   "downloadFailed": "Échec du téléchargement",
+  "nothingToDownload": "{name} ne contient aucun point à télécharger",
   "deletedFile": "{name} supprimé",
   "deleteFailed": "Échec de la suppression",
   "uploadedFile": "{name} envoyé",

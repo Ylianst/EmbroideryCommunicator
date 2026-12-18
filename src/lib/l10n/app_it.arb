@@ -78,6 +78,7 @@
   "tileView": "Vista a riquadri",
   "readFileError": "Impossibile leggere {name}",
   "downloadFailed": "Download non riuscito",
+  "nothingToDownload": "{name} non contiene punti da scaricare",
   "deletedFile": "{name} eliminato",
   "deleteFailed": "Eliminazione non riuscita",
   "uploadedFile": "{name} caricato",

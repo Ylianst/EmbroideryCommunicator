@@ -49,6 +49,22 @@ It has been tested on one machine, an Artista 180 with firmware 5.04 and a V1.48
 embroidery module. Single designs and several designs in the hoop at once were
 both sewn correctly.
 
+### Fixed: downloading from the PC Card
+
+Downloading always gave "Download failed" on an Artista 180 with a V1.48
+embroidery module. The application asked the module whether a card was in
+without the protocol reset that has to come first, and took the failed read for
+an empty slot. The reset is now sent every time a module session is opened. A
+design has been downloaded from the card of that machine.
+
+**Download** could also be chosen while the thumbnails were still being read,
+and then always failed. The menu is now off until the list is complete.
+
+When a download fails, the message says at which step.
+
+An alphabet on a card has no stitches of its own. Downloading one now says so,
+instead of saving an empty file.
+
 ### New: burning the V5.04 application firmware
 
 **Firmware > Burn v5.04 Application Firmware** downloads the firmware and writes

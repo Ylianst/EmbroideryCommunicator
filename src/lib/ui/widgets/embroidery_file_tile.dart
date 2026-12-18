@@ -7,15 +7,25 @@ import 'preview_thumbnail.dart';
 enum FileAction { view, download, delete }
 
 /// Menu entries shared by the list-row menu button and the right-click menu.
+/// All of them need the machine, so none can be chosen unless it is [enabled].
 List<PopupMenuEntry<FileAction>> fileMenuItems(
   EmbroideryFile file,
-  AppLocalizations l10n,
-) => [
-  PopupMenuItem(value: FileAction.view, child: Text(l10n.dialogsView)),
-  PopupMenuItem(value: FileAction.download, child: Text(l10n.dialogsDownloadEllipsis)),
+  AppLocalizations l10n, {
+  bool enabled = true,
+}) => [
+  PopupMenuItem(
+    value: FileAction.view,
+    enabled: enabled,
+    child: Text(l10n.dialogsView),
+  ),
+  PopupMenuItem(
+    value: FileAction.download,
+    enabled: enabled,
+    child: Text(l10n.dialogsDownloadEllipsis),
+  ),
   PopupMenuItem(
     value: FileAction.delete,
-    enabled: !file.isReadOnly,
+    enabled: enabled && !file.isReadOnly,
     child: Text(l10n.dialogsDelete),
   ),
 ];
@@ -26,6 +36,7 @@ Future<void> showFileContextMenu({
   required Offset globalPosition,
   required EmbroideryFile file,
   required void Function(FileAction) onAction,
+  bool enabled = true,
 }) async {
   final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
   if (overlay == null) return;
@@ -35,7 +46,11 @@ Future<void> showFileContextMenu({
       Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 0, 0),
       Offset.zero & overlay.size,
     ),
-    items: fileMenuItems(file, AppLocalizations.of(context)),
+    items: fileMenuItems(
+      file,
+      AppLocalizations.of(context),
+      enabled: enabled,
+    ),
   );
   if (action != null) onAction(action);
 }
@@ -47,10 +62,14 @@ class EmbroideryFileTile extends StatelessWidget {
     super.key,
     required this.file,
     required this.onAction,
+    this.enabled = true,
   });
 
   final EmbroideryFile file;
   final void Function(FileAction) onAction;
+
+  /// When false, nothing in the menu can be chosen (the machine is busy).
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +84,7 @@ class EmbroideryFileTile extends StatelessWidget {
         globalPosition: details.globalPosition,
         file: file,
         onAction: onAction,
+        enabled: enabled,
       ),
       child: ListTile(
         leading: PreviewThumbnail(data: file.previewImageData),
@@ -76,7 +96,11 @@ class EmbroideryFileTile extends StatelessWidget {
         ),
         trailing: PopupMenuButton<FileAction>(
           onSelected: onAction,
-          itemBuilder: (context) => fileMenuItems(file, AppLocalizations.of(context)),
+          itemBuilder: (context) => fileMenuItems(
+            file,
+            AppLocalizations.of(context),
+            enabled: enabled,
+          ),
         ),
       ),
     );
@@ -97,7 +121,8 @@ class EmbroideryFileCard extends StatefulWidget {
   final EmbroideryFile file;
   final void Function(FileAction) onAction;
 
-  /// When false, tapping the card does nothing (e.g. a download is in flight).
+  /// When false, tapping the card does nothing and nothing in its menu can be
+  /// chosen (e.g. a download is in flight).
   final bool tappable;
 
   @override
@@ -112,6 +137,7 @@ class _EmbroideryFileCardState extends State<EmbroideryFileCard> {
     globalPosition: _lastPointer,
     file: widget.file,
     onAction: widget.onAction,
+    enabled: widget.tappable,
   );
 
   @override

@@ -78,6 +78,7 @@
   "tileView": "Vista de mosaico",
   "readFileError": "No se pudo leer {name}",
   "downloadFailed": "Error en la descarga",
+  "nothingToDownload": "{name} no tiene puntadas que descargar",
   "deletedFile": "Se eliminó {name}",
   "deleteFailed": "Error al eliminar",
   "uploadedFile": "Se subió {name}",

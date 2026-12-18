@@ -116,6 +116,14 @@
     }
   },
   "downloadFailed": "Download failed",
+  "nothingToDownload": "{name} has no stitches to download",
+  "@nothingToDownload": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "deletedFile": "Deleted {name}",
   "@deletedFile": {
     "placeholders": {

@@ -546,21 +546,39 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     }
   }
 
-  /// Downloads a file's full contents (main + extra data).
+  /// Why the last [download] failed, for reports. In English.
+  String? downloadError;
+
+  /// Downloads a file's full contents (main + extra data). Null if it could
+  /// not be read, or if the machine is busy: the names are shown long before
+  /// the last thumbnail is in, and a file cannot be read until then.
   Future<EmbroideryFile?> download(
     StorageLocation location,
     EmbroideryFile file,
   ) async {
     if (_blockedByApi) return null;
     if (_portHeld) return null;
+    // Whatever is running clears the flag when it is done, not this.
+    if (state.busy) return null;
     final controller = _controller;
     if (controller == null) return null;
     state = state.copyWith(
       busy: true,
       message: _l10n.downloadingFile(file.fileName),
     );
-    final result = await controller.readEmbroideryFile(location, file.fileId);
-    state = state.copyWith(busy: false, message: _l10n.ready);
+    downloadError = null;
+    EmbroideryFile? result;
+    try {
+      result = await controller.readEmbroideryFile(location, file.fileId);
+      downloadError = controller.readFileError;
+    } catch (error) {
+      // The port went away in the middle of a command.
+      downloadError = '$error';
+    }
+    // Not if it was disconnected meanwhile.
+    if (identical(_controller, controller)) {
+      state = state.copyWith(busy: false, message: _l10n.ready);
+    }
     return result;
   }
 
@@ -611,6 +629,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   Future<bool> delete(StorageLocation location, EmbroideryFile file) async {
     if (_blockedByApi) return false;
     if (_portHeld) return false;
+    if (state.busy) return false;
     final controller = _controller;
     if (controller == null) return false;
     state = state.copyWith(

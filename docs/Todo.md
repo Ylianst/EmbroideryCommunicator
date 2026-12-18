@@ -57,10 +57,11 @@ Worked out from SRMV01.48 — see [HighLevel.md §10](HighLevel.md#10-module-fir
 - [x] **P1 — Listing the PC card on 1.xx.** `0x0031`, `0x0021`, then count at
   `0x024000`, attributes at `0x024039`, names at `0x024055`. Confirmed in EC on
   a real 180 with NMMV01.47 / SRMV01.48: the card's designs are listed.
-- [ ] **P1 — Download on 1.xx.** Lengths are read from `0x028E70` and the body
-  from `0x028E78` after `0x0401`. The addresses come from the firmware; a
-  download has not been run. Also unknown: whether the firmware will stage a
-  read-only card design at all.
+- [x] **P1 — Download on 1.xx.** Lengths are read from `0x028E70` and the body
+  from `0x028E78` after `0x0401`. Run in EC against the two firmwares simulated
+  together (NMMV05.04 and SRMV01.48, joined at their serial ports): the module
+  stages designs from a read-only card, and what EC downloads is what it staged.
+  Confirmed on a real 180 with NMMV05.04 / SRMV01.48.
 - [ ] **P1 — Upload and delete on 1.xx.** Refused by EC. The functions exist
   (`0x0011`/`0x0201`, `0x0041`/`0x0801`) and the blocks would go to `0x028DC8`
   and `0x024400`, but the header layout has not been checked against 1.48.

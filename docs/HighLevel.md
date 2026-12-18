@@ -167,6 +167,12 @@ The sewing machine opens the bridge only while it has a working module: if it
 echoes `TrMEYQ` and no `O` follows, it does not see one. EC then shows the
 module as not attached.
 
+**Send `RF?` after the `O`, before anything else.** On a real 180 with a 1.48
+module, downloads failed at the first read after the session was opened until
+the reset was sent there. The simulated pair does not need it, and what goes
+wrong on the wire has not been captured. `_enterEmbroideryMode` does it for
+every flow.
+
 ---
 
 ## 5. Memory map (module RAM / registers)
@@ -399,8 +405,19 @@ wrong one would be written to the user's card.
 EC on a real 180 (sewing machine NMMV01.47, module SRMV01.48): the card's
 designs are shown. The directory and preview addresses also match a memory dump
 of that module, entry for entry. The rest of the function handler was read
-from the firmware, not exercised command by command. Download, and anything on
-a second page, have not been run; see [Todo.md](Todo.md).
+from the firmware, not exercised command by command. Download works on a real
+180 with NMMV05.04 / SRMV01.48. Against the same two firmwares simulated
+together, what EC reads is byte for byte what the module staged. Anything on a
+second page has not been run; see [Todo.md](Todo.md).
+
+**While the list is being read** the names are up well before the last
+thumbnail: with 17 designs at 19200 baud, about 20 and 57 seconds after
+connecting, in the simulation. The module does one thing at a time, so until the
+list is complete nothing in a file's menu can be chosen.
+
+**Alphabets** (attribute `0xAC` on the card examined) are listed like designs,
+but staging one gives a stitch length of 0. EC says there is nothing to
+download rather than save an empty file.
 
 ---
 
