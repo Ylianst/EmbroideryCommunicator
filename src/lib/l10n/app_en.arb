@@ -881,6 +881,9 @@
   "remoteFullSize": "Set the size to 100%",
   "remoteLarger": "Increase the size by 10%",
   "remoteSmaller": "Decrease the size by 10%",
+  "remoteDensity": "Density",
+  "remoteDensityOff": "Density Fix: add or remove stitches so that they are as close together as at 100%",
+  "remoteDensityOn": "Density Fix is on: the stitches are as close together as at 100%. Press to scale them with the pattern.",
   "remoteNextHoop": "Change the hoop (now {hoop})",
   "@remoteNextHoop": {
     "placeholders": {

@@ -16,6 +16,15 @@ The machine sews each thread without stopping, and waits for the thread to be
 changed before the next one. It also waits between one design and the next, even
 if both use the same thread.
 
+Resizing a design moves its stitches apart or together. The **Density** button
+(Density Fix) adds or removes stitches in the selected design instead, so that
+satin, fills and lines are as dense as they were at 100%. It stays on while the
+size is changed. Press it again for plain scaling.
+
+- A satin stitch still goes all the way across, so it gets longer as the design
+  gets larger. It is not split.
+- A resized design has been sewn with it on a real machine, and it worked well.
+
 The **1 color** button puts everything in the hoop into one color, the first, so
 that it is sewn in one go. Press it again for the separate colors. **Save as**
 saves what is shown.

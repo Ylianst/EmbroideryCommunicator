@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/sewing/density.dart';
 import '../domain/sewing/design_format.dart';
 import '../domain/sewing/design_reader.dart';
 import '../domain/sewing/hoop.dart';
@@ -24,6 +25,10 @@ class HoopPattern {
   final int degrees;
   final int percent;
 
+  /// Whether the stitches are as close at this size as they were in the file,
+  /// rather than moved apart or together with it.
+  final bool densityFixed;
+
   /// Where its middle is from the middle of the hoop, in 0.1 mm: [x] to the
   /// right, [y] away from the person sewing.
   final int x;
@@ -34,31 +39,45 @@ class HoopPattern {
     required this.design,
     this.degrees = 0,
     this.percent = 100,
+    this.densityFixed = false,
     this.x = 0,
     this.y = 0,
   });
 
   String get name => design.name;
 
+  /// [design] at its size with the stitches as close as they were. Turning and
+  /// moving a pattern leave it as it is, so they pass it on.
+  late SewingDesign _resized = resizeKeepingDensity(design, percent / 100);
+
   /// [design] turned, sized and moved: what is drawn and what is sewn.
-  late final SewingDesign placed = design.placed(
-    degrees: degrees,
-    percent: percent,
-    x: x,
-    y: y,
-  );
+  late final SewingDesign placed = densityFixed
+      ? _resized.placed(degrees: degrees, x: x, y: y)
+      : design.placed(degrees: degrees, percent: percent, x: x, y: y);
 
   bool fits(Hoop hoop) => placed.fits(hoop.width, hoop.height);
 
-  HoopPattern _with({int? degrees, int? percent, int? x, int? y}) =>
-      HoopPattern(
-        id: id,
-        design: design,
-        degrees: degrees ?? this.degrees,
-        percent: percent ?? this.percent,
-        x: x ?? this.x,
-        y: y ?? this.y,
-      );
+  HoopPattern _with({
+    int? degrees,
+    int? percent,
+    bool? densityFixed,
+    int? x,
+    int? y,
+  }) {
+    final changed = HoopPattern(
+      id: id,
+      design: design,
+      degrees: degrees ?? this.degrees,
+      percent: percent ?? this.percent,
+      densityFixed: densityFixed ?? this.densityFixed,
+      x: x ?? this.x,
+      y: y ?? this.y,
+    );
+    if (this.densityFixed && changed.percent == this.percent) {
+      changed._resized = _resized;
+    }
+    return changed;
+  }
 }
 
 /// What the Remote Control Embroidery tab shows. It is kept here so that the
@@ -269,6 +288,12 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
       percent: (p.percent + change).clamp(minPercent, maxPercent),
     ),
   );
+
+  /// Puts stitches into the selected pattern or takes some out, so that they
+  /// are as close at its size as at 100%, or goes back to moving them apart
+  /// and together. It stays so when the size changes again.
+  void toggleDensityFix() =>
+      _change((p) => p._with(densityFixed: !p.densityFixed));
 
   /// Moves the selected pattern one step: [right] and [up] are -1, 0 or 1. Its
   /// middle stays inside the hoop, so that it cannot be lost.

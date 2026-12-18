@@ -47,6 +47,7 @@ class RemoteEmbroideryTab extends ConsumerWidget {
     );
     final canSew = ref.read(machineSessionProvider.notifier).canSew;
     final editable = remote.selected != null && !remote.sewing;
+    final densityFixed = remote.selected?.densityFixed ?? false;
     final step = remote.coarse ? '1 cm' : '1 mm';
 
     final String? notice;
@@ -202,6 +203,15 @@ class RemoteEmbroideryTab extends ConsumerWidget {
                     : l10n.remoteOneColorOff,
                 selected: remote.oneColor,
                 onPressed: editable ? notifier.toggleOneColor : null,
+              ),
+              _SquareButton(
+                icon: Icons.density_medium,
+                caption: l10n.remoteDensity,
+                tooltip: densityFixed
+                    ? l10n.remoteDensityOn
+                    : l10n.remoteDensityOff,
+                selected: densityFixed,
+                onPressed: editable ? notifier.toggleDensityFix : null,
               ),
             ],
           ),

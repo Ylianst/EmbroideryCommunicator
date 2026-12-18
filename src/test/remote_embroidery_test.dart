@@ -25,6 +25,11 @@ final Uint8List _exp = Uint8List.fromList([
   0, 100, 0, 100, 0, 100, 0, 100,
 ]);
 
+/// Satin 4 mm wide and 10 mm long, with 0.4 mm between the stitches.
+final Uint8List _satin = Uint8List.fromList([
+  for (var i = 0; i < 50; i++) ...[i.isEven ? 40 : 256 - 40, 2],
+]);
+
 /// One stitch, in a file that is no EXP.
 final Uint8List _pes = Uint8List.fromList([
   ...'#PES0001'.codeUnits, 12, 0, 0, 0, //
@@ -273,6 +278,55 @@ void main() {
       expect(state().together.threads, hasLength(6));
     });
 
+    test('the density fix puts stitches in and takes them out again', () {
+      HoopPattern selected() => state().selected!;
+      notifier
+        ..addFile(_satin, 'a.exp')
+        ..addFile(_satin, 'b.exp');
+      final stitches = selected().placed.stitchCount;
+      notifier.toggleDensityFix();
+      expect(selected().densityFixed, isTrue);
+      // It is as close as it was.
+      expect(selected().placed.stitchCount, stitches);
+
+      for (var i = 0; i < 10; i++) {
+        notifier.resize(10);
+      }
+      final plain = selected().design.placed(percent: 200);
+      expect(selected().placed.stitchCount, closeTo(2 * stitches, 2));
+      expect(
+        selected().placed.bounds.width,
+        closeTo(plain.bounds.width, 2),
+      );
+      expect(
+        selected().placed.bounds.height,
+        closeTo(plain.bounds.height, 2),
+      );
+      // Turning and moving it leave the stitches as they are, and it is what
+      // is saved and sewn.
+      final sized = selected().placed.stitchCount;
+      notifier
+        ..rotate(45)
+        ..rotate(45)
+        ..move(right: 1);
+      expect(selected().placed.stitchCount, sized);
+      expect(selected().placed.bounds.center.dx, closeTo(10, 1));
+      expect(
+        selected().placed.bounds.height,
+        closeTo(plain.bounds.width, 2),
+      );
+      expect(state().together.stitchCount, stitches + sized);
+
+      // The other pattern has its own.
+      notifier.select(state().patterns.first.id);
+      expect(selected().densityFixed, isFalse);
+      notifier
+        ..select(state().patterns.last.id)
+        ..toggleDensityFix();
+      expect(selected().placed.stitchCount, stitches);
+      expect(selected().percent, 200);
+    });
+
     test('is over when there is nothing left in the hoop', () {
       notifier.toggleOneColor();
       expect(state().oneColor, isFalse);
@@ -517,6 +571,11 @@ void main() {
         .single;
 
     testWidgets('lays the buttons out in the order asked for', (tester) async {
+      // The size the window opens with. They are on one line there.
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(900, 720);
+      addTearDown(tester.view.reset);
       await open(tester);
       final labels = ['Add File', 'Save as', 'Embroider'];
       final top = [for (final l in labels) tester.getRect(find.text(l))];
@@ -543,10 +602,12 @@ void main() {
           'Move right',
           'The arrows move 1 mm. Press for 1 cm.',
           'Sew everything in one color, without stopping to change the thread',
+          'Density Fix: add or remove stitches so that they are as close '
+              'together as at 100%',
         ],
       );
       final squares = [
-        for (var i = 0; i < 13; i++) tester.getRect(buttons.at(i)),
+        for (var i = 0; i < 14; i++) tester.getRect(buttons.at(i)),
       ];
       for (final (i, r) in squares.indexed) {
         expect(r.width, r.height);
@@ -620,6 +681,34 @@ void main() {
       await tester.pump();
       expect(find.text('Colors: 2'), findsOneWidget);
       expect(painter(tester).oneColor, isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('one button keeps the stitches as close', (tester) async {
+      await open(tester);
+      final button = find.widgetWithText(OutlinedButton, 'Density');
+      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+      container.read(remoteEmbroideryProvider.notifier)
+        ..addFile(_satin, 'a.exp')
+        ..resize(100);
+      await tester.pump();
+      final stitches = painter(tester).designs.single.stitchCount;
+
+      await tester.tap(button);
+      await tester.pump();
+      expect(tester.getSemantics(button), isSemantics(isToggled: true));
+      expect(
+        painter(tester).designs.single.stitchCount,
+        closeTo(2 * stitches, 2),
+      );
+      await tester.tap(
+        find.byTooltip(
+          'Density Fix is on: the stitches are as close together as at 100%. '
+          'Press to scale them with the pattern.',
+        ),
+      );
+      await tester.pump();
+      expect(painter(tester).designs.single.stitchCount, stitches);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
