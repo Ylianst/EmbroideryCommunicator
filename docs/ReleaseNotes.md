@@ -43,11 +43,13 @@ both sewn correctly.
 
 **Firmware > Burn v5.04 Application Firmware** downloads the firmware and writes
 it to the sewing machine, which has to be switched off and on when the
-application asks. It takes several minutes and is checked at the end.
+application asks. It takes about 7.5 minutes and is checked at the end.
 
 - The machine must have V3 firmware first. Later V5 firmware can be replaced
   too. Anything else is turned down before anything is written.
 - It needs a direct serial connection and an Internet connection.
 - If it is interrupted the machine will not start, but the burn can be repeated.
 
-It has been tested against a simulated machine, and not yet on a real one.
+It has been used on one real machine, an Artista 180 that already had firmware
+5.04, which was written again. Going from V3 to 5.04 has been tested on a
+simulated machine only.

@@ -1200,4 +1200,6 @@ unless the server allows it to with an `Access-Control-Allow-Origin` header.
 
 The sequence has been run against a simulated Artista 180 executing the original
 boot ROM code, which accepted the burn from V3 and refused it from V1 and V2
-without changing the flash. It has not yet been used on a real machine.
+without changing the flash. It has also been used on a real Artista 180, writing
+V5.04 over V5.04, which took about 7.5 minutes. An upgrade from V3 has not yet
+been done on a real machine with it.
