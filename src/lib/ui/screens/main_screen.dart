@@ -13,6 +13,7 @@ import '../../domain/models/enums.dart';
 import '../../domain/models/firmware_info.dart';
 import '../../l10n/app_localizations.dart';
 import '../../protocol/machine_controller.dart';
+import '../../services/application_firmware.dart';
 import '../../services/update_service.dart';
 import '../../services/debug_window_bridge.dart';
 import '../../services/hosted_config.dart';
@@ -21,6 +22,7 @@ import '../../state/preferences.dart';
 import '../../state/session.dart';
 import '../about.dart';
 import '../app_exit.dart';
+import '../burn_firmware_dialog.dart';
 import '../firmware_dialog.dart';
 import '../save_exp_file.dart';
 import '../settings_dialog.dart';
@@ -471,6 +473,17 @@ class _MainScreenState extends ConsumerState<MainScreen> {
             label: l10n.memoryTraceMenu,
             onPressed: session.isConnected
                 ? () => _openTool(context, 'trace')
+                : null,
+          ),
+        ],
+      ),
+      AppSubmenu(
+        label: l10n.burnMenu,
+        children: [
+          AppMenuAction(
+            label: l10n.burnMenuItem(ApplicationFirmware.version),
+            onPressed: !session.busy && !session.isConnecting
+                ? () => showBurnFirmwareDialog(context)
                 : null,
           ),
         ],

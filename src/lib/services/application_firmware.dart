@@ -1,0 +1,104 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+
+import '../protocol/application_burner.dart';
+
+/// The application firmware the Firmware menu installs.
+class ApplicationFirmware {
+  static const String version = '5.04';
+
+  static final Uri url = Uri.parse(
+    'https://deadhat.com/artista180firmware/v5.04_app_on_v3.bin',
+  );
+
+  /// A picture of the machine's whole 16 MiB address space.
+  static const int size = 0x1000000;
+
+  /// What the file has to be. Half a download, or an error page in its place,
+  /// must never reach the machine.
+  static const String sha256Hex =
+      '0005920ba91fd52c2d4f582874095986bf85c0f324769d8287af882b9fa4ae13';
+
+  /// Downloads the file, checks it, and returns the application flash in it.
+  static Future<Uint8List> fetch({
+    http.Client? client,
+    String expected = sha256Hex,
+    Duration stall = const Duration(seconds: 30),
+    void Function(int done, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    final connection = client ?? http.Client();
+    try {
+      final response = await connection
+          .send(http.Request('GET', url))
+          .timeout(stall);
+      if (response.statusCode != 200) {
+        throw BurnException(
+          BurnFailure.download,
+          'HTTP ${response.statusCode}',
+        );
+      }
+      final data = Uint8List(size);
+      var done = 0;
+      onProgress?.call(0, size);
+      await for (final chunk in response.stream.timeout(stall)) {
+        if (cancelled?.call() ?? false) {
+          throw const BurnException(BurnFailure.cancelled);
+        }
+        if (done + chunk.length > size) {
+          throw const BurnException(
+            BurnFailure.download,
+            'the file is too long',
+          );
+        }
+        data.setAll(done, chunk);
+        done += chunk.length;
+        onProgress?.call(done, size);
+      }
+      if (done != size) {
+        throw BurnException(
+          BurnFailure.download,
+          '$done of $size bytes arrived',
+        );
+      }
+      if (await compute(_digest, data) != expected) {
+        throw const BurnException(
+          BurnFailure.download,
+          'the file is not the one expected (SHA-256)',
+        );
+      }
+      return Uint8List.sublistView(
+        data,
+        ApplicationBurner.first,
+        ApplicationBurner.first + ApplicationBurner.length,
+      );
+    } on BurnException {
+      rethrow;
+    } catch (error) {
+      throw BurnException(BurnFailure.download, '$error');
+    } finally {
+      connection.close();
+    }
+  }
+
+  static String _digest(Uint8List data) => sha256.convert(data).toString();
+}
+
+typedef FirmwareFetcher =
+    Future<Uint8List> Function({
+      void Function(int done, int total)? onProgress,
+      bool Function()? cancelled,
+    });
+
+final applicationFirmwareProvider = Provider<FirmwareFetcher>(
+  (ref) =>
+      ({onProgress, cancelled}) => ApplicationFirmware.fetch(
+        onProgress: onProgress,
+        cancelled: cancelled,
+      ),
+);

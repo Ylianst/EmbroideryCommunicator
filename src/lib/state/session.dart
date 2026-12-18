@@ -12,6 +12,7 @@ import '../domain/models/stitch.dart';
 import '../domain/sewing/sewing_design.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/platform_localizations.dart';
+import '../protocol/application_burner.dart';
 import '../protocol/command_result.dart';
 import '../protocol/firmware_transfer.dart';
 import '../protocol/machine_controller.dart';
@@ -23,11 +24,13 @@ import '../protocol/relay/traffic_tap_connection.dart';
 import '../protocol/serial_protocol_engine.dart';
 import '../protocol/xystitch/xystitch_job.dart';
 import '../protocol/xystitch/xystitch_link.dart';
+import '../services/application_firmware.dart';
 import '../services/traffic_log.dart';
 import '../server/machine_connection.dart';
 import '../transport/serial_transport.dart';
 import '../transport/traffic_tap.dart';
 import '../transport/transport.dart';
+import 'port_providers.dart';
 import 'preferences.dart';
 
 /// Creates a serial [Transport] for a port. Overridable in tests.
@@ -139,6 +142,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   MachineController? _controller;
   Future<void> Function()? _cleanup;
+
+  /// The serial port of the connection; null for a relay.
+  String? _port;
   bool _firmwareActive = false;
   bool _firmwareCancelled = false;
   bool _sewing = false;
@@ -215,6 +221,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// Connects to [port], detecting the baud rate, then loads info and files.
   Future<void> connect(String port) async {
     if (state.status == ConnectionState.connecting || state.isConnected) return;
+    if (_portHeld) return;
     state = state.copyWith(
       status: ConnectionState.connecting,
       message: _l10n.connecting,
@@ -247,6 +254,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
           engine,
           timing: ref.read(controllerTimingProvider),
         );
+        _port = port;
         state = state.copyWith(
           status: ConnectionState.connected,
           message: _l10n.connectedAtBaud(baud),
@@ -294,6 +302,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
 
   Future<void> _connectRelay(RelayConnection base, String label) async {
     if (state.status == ConnectionState.connecting || state.isConnected) return;
+    if (_portHeld) return;
     state = state.copyWith(
       status: ConnectionState.connecting,
       message: _l10n.connectingTo(label),
@@ -851,6 +860,91 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     return result;
   }
 
+  /// The serial port to burn firmware over: that of the connection, or the one
+  /// last chosen if there is none, because a machine whose application is
+  /// damaged cannot be connected to. Null over a relay.
+  String? get burnPort =>
+      state.isConnected ? _port : ref.read(selectedPortProvider);
+
+  /// Burns the application flash with what [fetch] returns, through the boot
+  /// ROM. Throws [BurnException] if it fails.
+  ///
+  /// The connection is given up for it, since the machine has to be switched
+  /// off and on, and is not made again.
+  Future<void> burnApplication(
+    FirmwareFetcher fetch, {
+    bool resume = false,
+    void Function(BurnStage stage)? onStage,
+    void Function(int done, int total)? onProgress,
+    bool Function()? cancelled,
+  }) async {
+    final name = burnPort;
+    if (name == null) throw const BurnException(BurnFailure.port);
+    if (state.busy ||
+        state.isConnecting ||
+        _apiActive ||
+        _memoryOperations > 0 ||
+        _portHeld) {
+      throw StateError('The machine is not free');
+    }
+    // For another burn, or connecting again, once the connection has gone.
+    ref.read(selectedPortProvider.notifier).select(name);
+    _firmwareActive = true;
+    state = state.copyWith(busy: true, message: _l10n.burnTitle);
+    final log = ref.read(trafficLogProvider);
+    final wasRecording = log.recordEvents;
+    log.recordEvents = false;
+    try {
+      // The boot ROM is asked again before anything is written. Asking here
+      // first spares the download and the switching off and on.
+      onStage?.call(BurnStage.checking);
+      final info = await _controller?.readFirmwareInfo();
+      if (info != null &&
+          info.mode == SessionMode.sewingMachine &&
+          !ApplicationBurner.accepts(info.version)) {
+        throw BurnException(BurnFailure.incompatible, info.version);
+      }
+      onStage?.call(BurnStage.downloading);
+      final image = await fetch(onProgress: onProgress, cancelled: cancelled);
+      if (cancelled?.call() ?? false) {
+        throw const BurnException(BurnFailure.cancelled);
+      }
+      await _teardown();
+      state = MachineSessionState(busy: true, message: _l10n.burnTitle);
+      final port = ref.read(transportFactoryProvider)(
+        name,
+        baudRate: ApplicationBurner.bootRate,
+      );
+      try {
+        await port.open();
+      } catch (error) {
+        throw BurnException(BurnFailure.port, '$error');
+      }
+      final burner = ApplicationBurner(port);
+      try {
+        await burner.burn(
+          image,
+          resume: resume,
+          onStage: onStage,
+          onProgress: onProgress,
+          cancelled: cancelled,
+        );
+      } finally {
+        await burner.dispose();
+        await port.close();
+      }
+    } finally {
+      log.recordEvents = wasRecording;
+      _firmwareActive = false;
+      if (ref.mounted) {
+        state = state.copyWith(
+          busy: false,
+          message: state.isConnected ? _l10n.ready : _l10n.disconnected,
+        );
+      }
+    }
+  }
+
   /// Whether designs can be sewn over this connection. The relay passes on
   /// commands of the old protocol and nothing else.
   bool get canSew => state.isConnected && _controller?.engine is SerialProtocolEngine;
@@ -960,6 +1054,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     final cleanup = _cleanup;
     _controller = null;
     _cleanup = null;
+    _port = null;
     try {
       await cleanup?.call();
     } catch (_) {

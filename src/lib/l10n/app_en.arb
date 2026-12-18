@@ -1096,5 +1096,78 @@
         "type": "String"
       }
     }
-  }
+  },
+  "burnMenu": "Firmware",
+  "burnMenuItem": "Burn v{version} Application Firmware",
+  "@burnMenuItem": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "burnTitle": "Burning firmware",
+  "burnIntro": "This will write new application code to your machine, which will add support for multiple versions of the embroidery module and for the remote control embroidery functions via the xystitch protocol. Be aware that the machine must have the V3 firmware installed before the v{version} firmware can be installed.",
+  "@burnIntro": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "burnProceed": "Proceed",
+  "burnDismiss": "Dismiss",
+  "burnTryAgain": "Try again",
+  "burnChecking": "Checking the machine's firmware…",
+  "burnDownloading": "Downloading the firmware…",
+  "burnPowerCycle": "Switch the sewing machine off and on again now. The burn starts by itself.",
+  "burnPreparing": "Checking the machine…",
+  "burnWriting": "Writing the firmware…",
+  "burnVerifying": "Verifying the firmware…",
+  "burnKeepOn": "Do not switch the machine off, unplug the cable or close this program.",
+  "burnProgress": "{percent}%",
+  "@burnProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "burnDone": "The v{version} firmware has been installed and verified. The machine is restarting. Connect to it again once it has started.",
+  "@burnDone": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "burnIncompatible": "The attached machine's installed image has data areas that are not compatible with this v{version} installation. It must be upgraded to V3 firmware before v{version} can be installed.",
+  "@burnIncompatible": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "burnInstalled": "Installed firmware: {version}",
+  "@burnInstalled": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "burnUnfinished": "The firmware in the machine is incomplete, and the machine will not start until it has been written in full. Its boot program is untouched, so this can be repeated: choose Try again and switch the machine off and on when asked.",
+  "burnNothingWritten": "Nothing was written to the machine.",
+  "burnErrorDownload": "The firmware could not be downloaded.",
+  "burnErrorPort": "The serial port could not be opened.",
+  "burnErrorNoPort": "No serial port has been chosen. Choose Connect, select the port the machine is on, and try again.",
+  "burnErrorRelay": "Firmware cannot be burned over a relay. Connect the machine directly with a serial cable.",
+  "burnErrorNoAnnouncement": "The machine was not seen starting. Check the cable, and switch the machine off and on when asked.",
+  "burnErrorMissedStart": "The machine started before it could be stopped. Try again.",
+  "burnErrorLink": "Communication with the machine failed.",
+  "burnErrorNotSewingMachine": "The embroidery module answered instead of the sewing machine.",
+  "burnErrorFlash": "The machine cannot write the type of flash memory it has.",
+  "burnErrorPage": "The machine reported that part of the firmware could not be written.",
+  "burnErrorChecksum": "The firmware in the machine does not match what was sent."
 }

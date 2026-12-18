@@ -1159,3 +1159,45 @@ continue updating.
 The codec was checked against all 45 supplied application images from V3.02
 and V4.04. Protocol, lifecycle, progress and dialog tests use fake machines;
 **no physical device was programmed during implementation validation**.
+
+---
+
+## 15. Burning the V5.04 application firmware
+
+**Firmware > Burn v5.04 Application Firmware** installs one particular image. It
+is a separate path from the dialog in section 14, and works as the
+`bernina180flashtool burnapp` command does: it takes the machine from its boot
+ROM rather than from the running application.
+
+1. If the application is connected, the running machine is asked for its version.
+   Only `NMMV03.xx` and `NMMV05.xx` go on: their data flash is laid out in the
+   way V5.04 expects.
+2. The image is downloaded from
+   `https://deadhat.com/artista180firmware/v5.04_app_on_v3.bin`, a 16 MiB picture
+   of the address space. Its size and SHA-256 must be the ones built into the
+   application. Only `0x200000`-`0x3FFFFF` of it is used.
+3. The connection is released, and the user switches the machine off and on. The
+   boot ROM's `BOS` at 19200 baud is answered with `EB`.
+4. `J02` moves the link to 115200 baud. If that fails the burn goes on at 19200.
+5. `H` halts the machine. Three things are then checked, with reads and the
+   flash's own identification command only: that the sewing machine and not the
+   module is answering (`0x57FF80` reads `B4`), the version again, and that the
+   ROM has a programmer for the flash. If one fails, `X` starts the machine again
+   as it was.
+6. `PB20` writes all 8192 pages in one download that runs on across the banks.
+   The ROM may erase a 64K sector before it echoes the `Y` for a page, so that
+   echo is given 10 seconds.
+7. `L` sums the 2 MiB and the result is compared with the image's. `X` then
+   restarts the machine.
+
+Cancel works until step 6 and not after. The boot ROM is in a flash device of its
+own and is never written, so a burn that was interrupted can be repeated, also
+after restarting the application: choose the serial port in **Connect**, which
+will not find a machine, and then start the burn again.
+
+It needs a direct serial connection. The web version cannot download the image
+unless the server allows it to with an `Access-Control-Allow-Origin` header.
+
+The sequence has been run against a simulated Artista 180 executing the original
+boot ROM code, which accepted the burn from V3 and refused it from V1 and V2
+without changing the flash. It has not yet been used on a real machine.

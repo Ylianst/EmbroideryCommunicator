@@ -25,6 +25,8 @@ if both use the same thread.
 | 5.02 | Not recommended. It stops about every 40 stitches and waits for the reverse button. |
 | Earlier | Not supported. |
 
+**Firmware > Burn v5.04 Application Firmware** installs it. See below.
+
 The rest of the application works with the same firmware as before.
 
 It also needs:
@@ -36,3 +38,16 @@ It also needs:
 It has been tested on one machine, an Artista 180 with firmware 5.04 and a V1.48
 embroidery module. Single designs and several designs in the hoop at once were
 both sewn correctly.
+
+### New: burning the V5.04 application firmware
+
+**Firmware > Burn v5.04 Application Firmware** downloads the firmware and writes
+it to the sewing machine, which has to be switched off and on when the
+application asks. It takes several minutes and is checked at the end.
+
+- The machine must have V3 firmware first. Later V5 firmware can be replaced
+  too. Anything else is turned down before anything is written.
+- It needs a direct serial connection and an Internet connection.
+- If it is interrupted the machine will not start, but the burn can be repeated.
+
+It has been tested against a simulated machine, and not yet on a real one.
