@@ -257,6 +257,29 @@ void main() {
     expect(preview, [0x80, ...List.filled(557, 0)]);
   });
 
+  test('a TCP relay may still send after it was closed here', () async {
+    final tcp = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(tcp.close);
+    final sent = Completer<void>();
+    tcp.listen((socket) {
+      socket.listen(
+        (_) {},
+        onDone: () async {
+          socket.write('too late');
+          await socket.close();
+          sent.complete();
+        },
+      );
+    });
+    final connection = createTcpRelayConnection('127.0.0.1', tcp.port);
+    await connection.connect();
+    await connection.close();
+    await sent.future;
+    // An error in the listener would fail the test here.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(connection.isConnected, isFalse);
+  });
+
   test('reports TCP and WebSocket busy responses', () async {
     await server.close(force: true);
     final tcp = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);

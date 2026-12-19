@@ -27,8 +27,14 @@ class TcpRelayConnection implements RelayConnection {
     _socket = socket;
     _connected = true;
     socket.listen(
-      (data) => _incoming.add(Uint8List.fromList(data)),
-      onError: _incoming.addError,
+      // Closing only ends our side: the relay may still send, or reset the
+      // connection, after that.
+      (data) {
+        if (!_incoming.isClosed) _incoming.add(Uint8List.fromList(data));
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!_incoming.isClosed) _incoming.addError(error, stack);
+      },
       onDone: () {
         _connected = false;
         if (!_incoming.isClosed) unawaited(_incoming.close());

@@ -267,7 +267,9 @@ void main() {
         await tester.tap(find.text('OK'));
         await Future.doWhile(() async {
           await Future<void>.delayed(const Duration(milliseconds: 10));
-          return !output.existsSync() || output.lengthSync() != 3146120;
+          await tester.pump();
+          // The file is complete a little before the dialog hears of it.
+          return find.textContaining('Saved firmware snapshot').evaluate().isEmpty;
         }).timeout(const Duration(seconds: 30));
       });
       await tester.pumpAndSettle();
