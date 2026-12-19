@@ -1,5 +1,32 @@
 # Release notes
 
+## Unreleased
+
+### Remote Control Embroidery: the colors in the file
+
+A PES design is drawn in the hoop in the colors its file gives the threads.
+Designs without any, such as EXP, are drawn in blue, red, green and so on, as
+before.
+
+The **Fabric** button chooses the color inside the hoop, to see what a design
+looks like on it. White and very pale threads need one that is darker. It is only
+for looking at: it is not saved with the design, and is white again the next time
+the application starts.
+
+### Remote Control Embroidery: editing the colors
+
+The button with the red, green and blue dots next to a design in the list opens
+its threads, from the first sewn to the last, each with the color it is drawn in,
+its number in Brother's palette and its name.
+
+- Typing a number from 1 to 64 also sets the color, and the name unless the
+  thread has one of its own.
+- Clicking the color opens a color picker. The number becomes the one in the
+  palette closest to the color chosen.
+- The names are shown when the machine waits for a thread.
+- **Save as** PES keeps the numbers. It does not keep the names, or a color that
+  is not in the palette. EXP has no room for any of them.
+
 ## v0.0.9
 
 ### New: Remote Control Embroidery

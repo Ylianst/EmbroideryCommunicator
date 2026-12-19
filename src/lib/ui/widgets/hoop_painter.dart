@@ -16,6 +16,7 @@ class HoopPainter extends CustomPainter {
     required this.fits,
     this.selected,
     this.oneColor = false,
+    this.fabric = Colors.white,
   });
 
   final Hoop hoop;
@@ -30,14 +31,37 @@ class HoopPainter extends CustomPainter {
   /// All of [designs] are sewn with one thread, which is not cut between them.
   final bool oneColor;
 
+  /// What is in the hoop.
+  final Color fabric;
+
   /// The frame round the sewing field, in 0.1 mm: wide enough for its rounded
   /// corners to clear the corners of the field.
   static const double _frame = 80;
   static const double _corner = 250;
 
+  /// The colour thread [i] of [design] is drawn in: its own if it has one, or
+  /// else one that tells it from those before and after.
+  static Color colorOf(SewingDesign design, int i) =>
+      design.shownColors[i] ??
+      switch (design.colors[i]) {
+        final number? => SewingDesign.paletteColor(number),
+        null =>
+          StitchPainter.threadColors[i % StitchPainter.threadColors.length],
+      };
+
   static const _outline = Color(0xFF616161);
   static const _tooBig = Color(0xFFC62828);
   static const _selection = Color(0xFF1565C0);
+  static const _selectionOnDark = Color(0xFF90CAF9);
+
+  late final bool _dark =
+      ThemeData.estimateBrightnessForColor(fabric) == Brightness.dark;
+
+  /// A little darker than the fabric, or lighter if that is dark.
+  late final Color _guide = Color.alphaBlend(
+    _dark ? const Color(0x59FFFFFF) : const Color(0x42000000),
+    fabric,
+  );
 
   /// Pixels per 0.1 mm for a view of [size].
   double scaleFor(Size size) => math.max(
@@ -65,15 +89,15 @@ class HoopPainter extends CustomPainter {
       field.inflate(_frame * scale),
       Radius.circular(_corner * scale),
     );
-    canvas.drawRRect(ring, Paint()..color = Colors.white);
+    canvas.drawRRect(ring, Paint()..color = fabric);
 
     final guide = Paint()
-      ..color = const Color(0xFFBDBDBD)
+      ..color = _guide
       ..strokeWidth = 1;
     canvas.drawLine(field.centerLeft, field.centerRight, guide);
     canvas.drawLine(field.topCenter, field.bottomCenter, guide);
     final edge = Paint()
-      ..color = fits ? const Color(0xFFBDBDBD) : _tooBig
+      ..color = fits ? _guide : _tooBig
       ..strokeWidth = 1
       ..style = PaintingStyle.stroke;
     canvas.drawRect(field, edge);
@@ -97,6 +121,7 @@ class HoopPainter extends CustomPainter {
 
   void _drawBox(Canvas canvas, double scale, SewingDesign design) {
     final bounds = design.bounds;
+    final color = _dark ? _selectionOnDark : _selection;
     final box = Rect.fromLTRB(
       bounds.left * scale,
       -bounds.bottom * scale, // the bottom of a Rect is the largest y
@@ -106,11 +131,11 @@ class HoopPainter extends CustomPainter {
     canvas.drawRect(
       box,
       Paint()
-        ..color = _selection
+        ..color = color
         ..strokeWidth = 1.5
         ..style = PaintingStyle.stroke,
     );
-    final corner = Paint()..color = _selection;
+    final corner = Paint()..color = color;
     for (final at in [
       box.topLeft,
       box.topRight,
@@ -151,9 +176,7 @@ class HoopPainter extends CustomPainter {
       canvas.drawPath(
         sewn,
         Paint()
-          ..color = StitchPainter.threadColors[oneColor
-              ? 0
-              : i % StitchPainter.threadColors.length]
+          ..color = oneColor ? colorOf(designs.first, 0) : colorOf(design, i)
           ..strokeWidth = 1.2
           ..style = PaintingStyle.stroke,
       );
@@ -173,5 +196,6 @@ class HoopPainter extends CustomPainter {
       !listEquals(old.designs, designs) ||
       old.selected != selected ||
       old.oneColor != oneColor ||
+      old.fabric != fabric ||
       old.fits != fits;
 }

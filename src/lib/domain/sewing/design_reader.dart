@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' show Color;
 
 import 'sewing_design.dart';
 
@@ -45,12 +46,14 @@ class _Builder {
     String name, {
     List<int?> colors = const [],
     List<String?> threadNames = const [],
+    List<Color?> shownColors = const [],
   }) {
     final design = SewingDesign(
       name,
       threads,
       colors: colors,
       threadNames: threadNames,
+      shownColors: shownColors,
     );
     if (design.stitchCount == 0) {
       throw const DesignFormatException(DesignError.noStitches);
@@ -138,6 +141,9 @@ SewingDesign readPesDesign(Uint8List data, String name) {
       out.stitch(dx, -dy);
     }
   }
+  final listed = magic == '#PES'
+      ? _pesThreads(data, pec)
+      : const <_PesThread>[];
   return out.build(
     name,
     colors: [
@@ -147,7 +153,8 @@ SewingDesign readPesDesign(Uint8List data, String name) {
           _ => null,
         },
     ],
-    threadNames: magic == '#PES' ? _pesThreadNames(data, pec) : const [],
+    threadNames: [for (final thread in listed) thread.name],
+    shownColors: [for (final thread in listed) thread.color],
   );
 }
 
@@ -165,11 +172,14 @@ const _pesHeaders = {
   '0100': (14, 38, 34),
 };
 
-/// The names in the list of threads in the header of a .PES from version 5
-/// on, one for each change of thread; null for one without. Its maker and
-/// number do for a thread with no name. Nothing if the header is not as
-/// expected.
-List<String?> _pesThreadNames(Uint8List data, int pec) {
+typedef _PesThread = ({String? name, Color color});
+
+/// The list of threads in the header of a .PES from version 5 on, one for each
+/// change of thread. Its maker and number do for a thread with no name; that
+/// is null if it has none of these. The colour is the thread's own, where the
+/// PEC block only has the number of one like it. Nothing if the header is not
+/// as expected.
+List<_PesThread> _pesThreads(Uint8List data, int pec) {
   final layout = _pesHeaders[String.fromCharCodes(data, 4, 8)];
   if (layout == null || pec > data.length) return const [];
   final (hoop, before, after) = layout;
@@ -214,13 +224,15 @@ List<String?> _pesThreadNames(Uint8List data, int pec) {
       for (var i = 0; i < count; i++)
         () {
           final number = text();
-          take(8); // red, green, blue and five others
+          final look = take(8); // red, green, blue and five others
           final name = text();
           final brand = text();
           text(); // the chart
-          if (name.isNotEmpty) return name;
-          final maker = '$brand $number'.trim();
-          return number.isEmpty ? null : maker;
+          final maker = number.isEmpty ? null : '$brand $number'.trim();
+          return (
+            name: name.isNotEmpty ? name : maker,
+            color: Color.fromARGB(0xFF, look[0], look[1], look[2]),
+          );
         }(),
     ];
   } on FormatException {

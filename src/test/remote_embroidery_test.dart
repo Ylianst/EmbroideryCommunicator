@@ -12,6 +12,7 @@ import 'package:embroidery_communicator/state/remote_embroidery.dart';
 import 'package:embroidery_communicator/state/session.dart';
 import 'package:embroidery_communicator/ui/widgets/hoop_painter.dart';
 import 'package:embroidery_communicator/ui/widgets/remote_embroidery_tab.dart';
+import 'package:embroidery_communicator/ui/widgets/stitch_painter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -551,7 +552,16 @@ void main() {
   group('tab', () {
     late ProviderContainer container;
 
-    Future<void> open(WidgetTester tester) async {
+    /// The letters of the font in tests are much wider than real ones, so this
+    /// is wider than the window is at first.
+    Future<void> open(
+      WidgetTester tester, {
+      Size size = const Size(1200, 720),
+    }) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = size;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         const ProviderScope(child: EmbroideryCommunicatorApp()),
       );
@@ -572,11 +582,7 @@ void main() {
 
     testWidgets('lays the buttons out in the order asked for', (tester) async {
       // The size the window opens with. They are on one line there.
-      tester.view
-        ..devicePixelRatio = 1
-        ..physicalSize = const Size(900, 720);
-      addTearDown(tester.view.reset);
-      await open(tester);
+      await open(tester, size: const Size(900, 720));
       final labels = ['Add File', 'Save as', 'Embroider'];
       final top = [for (final l in labels) tester.getRect(find.text(l))];
       expect(top[0].right, lessThan(top[1].left));
@@ -753,6 +759,175 @@ void main() {
       await tester.pump();
       expect(sizes(), [40, 65]);
       expect(shown(), '40');
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the fabric has a colour of its own', (tester) async {
+      await open(tester);
+      final button = find.widgetWithText(OutlinedButton, 'Fabric');
+      final scale = find.descendant(
+        of: find.byType(RemoteEmbroideryTab),
+        matching: find.byType(TextField),
+      );
+      expect(
+        tester.getRect(button).left,
+        greaterThan(tester.getRect(scale).right),
+      );
+      expect(tester.getRect(button).center.dy, tester.getRect(scale).center.dy);
+      expect(painter(tester).fabric, const Color(0xFFFFFFFF));
+
+      // It can be chosen before there is anything on it.
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('Choose the fabric color'), findsOneWidget);
+      expect(find.textContaining('Brother'), findsNothing);
+      await tester.tap(find.byTooltip('#1A2340'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(painter(tester).fabric, const Color(0xFFFFFFFF));
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('#1A2340'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      const navy = Color(0xFF1A2340);
+      expect(painter(tester).fabric, navy);
+
+      // It stays, whatever happens to the patterns.
+      final notifier = container.read(remoteEmbroideryProvider.notifier)
+        ..addFile(_exp, 'a.exp')
+        ..rotate(45)
+        ..nextHoop();
+      notifier.remove(container.read(remoteEmbroideryProvider).selectedId!);
+      await tester.pump();
+      expect(painter(tester).fabric, navy);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the colours of a pattern can be edited', (tester) async {
+      await open(tester);
+      final notifier = container.read(remoteEmbroideryProvider.notifier);
+      notifier
+        ..addFile(_exp, 'a.exp')
+        ..addFile(_exp, 'b.exp');
+      await tester.pump();
+      final blue = StitchPainter.threadColors[0];
+      final red = StitchPainter.threadColors[1];
+      SewingDesign a() =>
+          container.read(remoteEmbroideryProvider).patterns.first.placed;
+      Color block(int i) => tester
+          .widget<Material>(find.byKey(ValueKey('color block $i')))
+          .color!;
+      // The number and the name of each thread, after the scale.
+      final fields = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      );
+      String text(int i) =>
+          tester.widget<TextField>(fields.at(i)).controller!.text;
+      Future<void> edit() async {
+        await tester.tap(find.byTooltip('Edit the colors of a.exp'));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> press(String label) async {
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+      }
+
+      await edit();
+      expect(find.text('Edit the colors of a.exp'), findsOneWidget);
+      expect(fields, findsNWidgets(4));
+      expect([block(0), block(1)], [blue, red]);
+      // An EXP does not say.
+      expect([for (var i = 0; i < 4; i++) text(i)], ['', '', '', '']);
+
+      // A number brings its name and colour, and one there is not brings
+      // back what was there.
+      await tester.enterText(fields.at(0), '20');
+      await tester.pump();
+      expect(text(1), 'Black');
+      expect(block(0), const Color(0xFF000000));
+      for (final none in ['2', '65', '0', '']) {
+        await tester.enterText(fields.at(0), none);
+        await tester.pump();
+      }
+      expect(block(0), blue);
+      expect(text(1), '');
+      await tester.enterText(fields.at(0), '5');
+      await tester.enterText(fields.at(3), 'Madeira 1147');
+      await tester.pump();
+      expect(text(1), 'Red');
+      expect(block(1), red);
+      // Nothing has been done to the pattern yet, nor is it after Cancel.
+      expect(a().colors, [null, null]);
+      await press('Cancel');
+      expect(a().colors, [null, null]);
+
+      await edit();
+      expect(text(0), '');
+      await tester.enterText(fields.at(0), '5');
+      await tester.enterText(fields.at(3), 'Madeira 1147');
+      await press('OK');
+      expect(a().colors, [5, null]);
+      expect(a().threadNames, [null, 'Madeira 1147']);
+      final painted = painter(tester).designs;
+      expect(HoopPainter.colorOf(painted[0], 0), SewingDesign.paletteColor(5));
+      expect(HoopPainter.colorOf(painted[0], 1), red);
+      // The other pattern keeps its own.
+      expect(HoopPainter.colorOf(painted[1], 0), blue);
+
+      // The block opens a picker. A name that was typed stays.
+      await edit();
+      await tester.tap(find.byKey(const ValueKey('color block 1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Choose a color'), findsOneWidget);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(AlertDialog).last,
+          matching: find.byType(TextField),
+        ),
+        '0a0a0A',
+      );
+      await press('OK');
+      expect(block(1), const Color(0xFF0A0A0A));
+      expect([text(2), text(3)], ['20', 'Madeira 1147']);
+      await tester.tap(find.byKey(const ValueKey('color block 0')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('13 Yellow'));
+      await press('OK');
+      expect([text(0), text(1)], ['13', 'Yellow']);
+      // The shades and the hues can be pointed at.
+      await tester.tap(find.byKey(const ValueKey('color block 0')));
+      await tester.pumpAndSettle();
+      await tester.tapAt(
+        tester.getTopRight(find.byKey(const ValueKey('shade'))) +
+            const Offset(-1, 1),
+      );
+      await tester.tapAt(
+        tester.getCenter(find.byKey(const ValueKey('hue'))),
+      );
+      await press('OK');
+      expect(HSVColor.fromColor(block(0)).hue, closeTo(180, 1));
+      await press('OK');
+      expect(a().colors.last, 20);
+
+      // It is kept when the pattern is turned and resized, and is saved.
+      notifier
+        ..select(0)
+        ..toggleDensityFix()
+        ..resize(50)
+        ..rotate(45);
+      final shown = a().shownColors;
+      expect(shown.last, const Color(0xFF0A0A0A));
+      final together = container.read(remoteEmbroideryProvider).together;
+      expect(together.colors.sublist(0, 2), a().colors);
+      expect(together.threadNames[1], 'Madeira 1147');
+      notifier.recolor(0, [
+        (number: 5, name: null, shown: null),
+        (number: 20, name: null, shown: null),
+      ]);
+      expect(a().colors, [5, 20]);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -989,6 +1164,27 @@ void main() {
       expect(find.text('L.exp'), findsNWidgets(2));
       await tester.pumpWidget(const SizedBox.shrink());
     });
+  });
+
+  test('a thread is drawn in its own colour if it has one', () {
+    final design = SewingDesign(
+      'd',
+      const [
+        [NeedlePoint(0, 0)],
+        [NeedlePoint(1, 1)],
+        [NeedlePoint(2, 2)],
+      ],
+      colors: const [5, 5, null],
+      shownColors: const [null, Color(0xFF123456), null],
+    );
+    expect(
+      [for (var i = 0; i < 3; i++) HoopPainter.colorOf(design, i)],
+      [
+        SewingDesign.paletteColor(5),
+        const Color(0xFF123456),
+        StitchPainter.threadColors[2],
+      ],
+    );
   });
 
   test('one colour is drawn in one, with the thread between', () {

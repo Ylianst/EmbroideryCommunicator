@@ -14,7 +14,9 @@ import '../../l10n/app_localizations.dart';
 import '../../state/remote_embroidery.dart';
 import '../../state/session.dart';
 import '../save_design.dart';
+import 'color_picker_dialog.dart';
 import 'hoop_painter.dart';
+import 'thread_colors_dialog.dart';
 
 /// Opens designs from this computer, places them in a hoop, and has the machine
 /// sew them stitch by stitch with the xystitch protocol.
@@ -36,6 +38,15 @@ class RemoteEmbroideryTab extends ConsumerWidget {
     );
     if (file == null) return;
     notifier.addFile(await file.readAsBytes(), file.name);
+  }
+
+  Future<void> _pickFabric(
+    BuildContext context,
+    Color fabric,
+    RemoteEmbroideryNotifier notifier,
+  ) async {
+    final color = await showFabricPickerDialog(context, fabric);
+    if (color != null) notifier.setFabric(color);
   }
 
   @override
@@ -111,6 +122,25 @@ class RemoteEmbroideryTab extends ConsumerWidget {
               _ScaleField(
                 percent: remote.selected?.percent ?? 100,
                 onChanged: editable ? notifier.setPercent : null,
+              ),
+              OutlinedButton.icon(
+                icon: Container(
+                  width: 20,
+                  height: 20,
+                  decoration: BoxDecoration(
+                    color: remote.fabric,
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                label: Text(l10n.remoteFabric),
+                onPressed: remote.sewing
+                    ? null
+                    : () => unawaited(
+                        _pickFabric(context, remote.fabric, notifier),
+                      ),
               ),
             ],
           ),
@@ -290,6 +320,7 @@ class _HoopView extends StatelessWidget {
                 selected: remote.sewing ? null : remote.selected?.placed,
                 fits: remote.fits,
                 oneColor: remote.oneColor,
+                fabric: remote.fabric,
               ),
             ),
           ),
@@ -373,6 +404,11 @@ class _PatternTile extends StatelessWidget {
   final bool enabled;
   final RemoteEmbroideryNotifier notifier;
 
+  Future<void> _editColors(BuildContext context) async {
+    final threads = await showThreadColorsDialog(context, pattern.design);
+    if (threads != null) notifier.recolor(pattern.id, threads);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -422,6 +458,13 @@ class _PatternTile extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+          IconButton(
+            icon: ColorDotsIcon(enabled: enabled),
+            iconSize: 20,
+            visualDensity: VisualDensity.compact,
+            tooltip: l10n.remoteEditColors(pattern.name),
+            onPressed: enabled ? () => unawaited(_editColors(context)) : null,
           ),
           IconButton(
             icon: const Icon(Icons.close),

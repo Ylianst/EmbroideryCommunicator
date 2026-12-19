@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show Color;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -80,7 +81,30 @@ class HoopPattern {
     }
     return changed;
   }
+
+  HoopPattern _recolored(List<ThreadColor> threads) {
+    SewingDesign recolor(SewingDesign design) => design.recolored(
+      colors: [for (final t in threads) t.number],
+      threadNames: [for (final t in threads) t.name],
+      shownColors: [for (final t in threads) t.shown],
+    );
+    final changed = HoopPattern(
+      id: id,
+      design: recolor(design),
+      degrees: degrees,
+      percent: percent,
+      densityFixed: densityFixed,
+      x: x,
+      y: y,
+    );
+    if (densityFixed) changed._resized = recolor(_resized);
+    return changed;
+  }
 }
+
+/// A thread's number in Brother's palette, its own name, and the colour to
+/// draw it in. Null is for what the file did not say and nobody chose.
+typedef ThreadColor = ({int? number, String? name, Color? shown});
 
 /// What the Remote Control Embroidery tab shows. It is kept here so that the
 /// patterns and the job are still there after looking at another tab.
@@ -92,6 +116,9 @@ class RemoteEmbroideryState {
   /// are none.
   final int? selectedId;
   final Hoop hoop;
+
+  /// What to draw the patterns on. It is in no file and not sent.
+  final Color fabric;
 
   /// Whether the arrows move a pattern by a lot or by a little.
   final bool coarse;
@@ -112,6 +139,7 @@ class RemoteEmbroideryState {
     this.patterns = const [],
     this.selectedId,
     this.hoop = Hoop.large,
+    this.fabric = const Color(0xFFFFFFFF),
     this.coarse = false,
     this.oneColor = false,
     this.sewing = false,
@@ -142,6 +170,7 @@ class RemoteEmbroideryState {
         for (var i = 0; i < p.placed.threads.length; i++) p.placed.colorOf(i),
     ],
     threadNames: [for (final p in patterns) ...p.placed.threadNames],
+    shownColors: [for (final p in patterns) ...p.placed.shownColors],
   );
 
   /// What the files call the threads of [together], or null where they do
@@ -167,6 +196,7 @@ class RemoteEmbroideryState {
     List<HoopPattern>? patterns,
     int? selectedId,
     Hoop? hoop,
+    Color? fabric,
     bool? coarse,
     bool? oneColor,
     String? message,
@@ -175,6 +205,7 @@ class RemoteEmbroideryState {
     patterns: patterns ?? this.patterns,
     selectedId: selectedId ?? this.selectedId,
     hoop: hoop ?? this.hoop,
+    fabric: fabric ?? this.fabric,
     coarse: coarse ?? this.coarse,
     oneColor: oneColor ?? this.oneColor,
     message: message,
@@ -189,6 +220,7 @@ class RemoteEmbroideryState {
     patterns: patterns,
     selectedId: selectedId,
     hoop: hoop,
+    fabric: fabric,
     coarse: coarse,
     oneColor: oneColor,
     sewing: true,
@@ -268,6 +300,7 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
           ? left[math.min(at, left.length - 1)].id
           : state.selectedId,
       hoop: state.hoop,
+      fabric: state.fabric,
       coarse: state.coarse,
       // It was about the patterns there were.
       oneColor: left.isNotEmpty && state.oneColor,
@@ -338,6 +371,16 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
     );
   }
 
+  /// Gives the threads of a pattern other colours, one for each of them.
+  void recolor(int id, List<ThreadColor> threads) {
+    if (state.sewing) return;
+    state = state._idle(
+      patterns: [
+        for (final p in state.patterns) p.id == id ? p._recolored(threads) : p,
+      ],
+    );
+  }
+
   void toggleCoarse() {
     if (!state.sewing) state = state._idle(coarse: !state.coarse);
   }
@@ -351,6 +394,10 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
 
   void nextHoop() {
     if (!state.sewing) state = state._idle(hoop: state.hoop.next);
+  }
+
+  void setFabric(Color fabric) {
+    if (!state.sewing) state = state._idle(fabric: fabric);
   }
 
   /// Ends the job, as soon as the machine's firmware can.

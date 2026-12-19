@@ -28,13 +28,18 @@ class SewingDesign {
   /// What the file calls each thread, or null where it did not say.
   final List<String?> threadNames;
 
-  /// Threads with nothing to sew are dropped, and their [colors] and
-  /// [threadNames] with them.
+  /// What each thread looks like, or null where neither the file nor the user
+  /// said more than its number in [colors].
+  final List<Color?> shownColors;
+
+  /// Threads with nothing to sew are dropped, and their [colors],
+  /// [threadNames] and [shownColors] with them.
   SewingDesign(
     this.name,
     List<List<NeedlePoint>> threads, {
     List<int?> colors = const [],
     List<String?> threadNames = const [],
+    List<Color?> shownColors = const [],
   }) : threads = [
          for (final thread in threads)
            if (thread.isNotEmpty) List.unmodifiable(thread),
@@ -47,6 +52,11 @@ class SewingDesign {
          for (final (i, thread) in threads.indexed)
            if (thread.isNotEmpty)
              i < threadNames.length ? threadNames[i] : null,
+       ],
+       shownColors = [
+         for (final (i, thread) in threads.indexed)
+           if (thread.isNotEmpty)
+             i < shownColors.length ? shownColors[i] : null,
        ];
 
   /// Those in Brother's palette closest to `StitchPainter.threadColors`, which
@@ -127,6 +137,65 @@ class SewingDesign {
   'Applique',
   ];
 
+  /// How many colours there are in Brother's palette, numbered from 1.
+  static const paletteSize = 64;
+
+  /// The last three stand for steps in sewing an appliqué, not for thread.
+  static const paletteThreads = 61;
+
+  /// What colour [number] in Brother's palette looks like, for a number from 1
+  /// to [paletteSize].
+  static Color paletteColor(int number) =>
+      Color(0xFF000000 | _paletteRgb[number - 1]);
+
+  static const _paletteRgb = [
+    0x0E1F7C, 0x0A55A3, 0x008777, 0x4B6BAF, 0xED171F, 0xD15C00,
+    0x913697, 0xE49ACB, 0x915FAC, 0x9ED67D, 0xE8A900, 0xFEBA35,
+    0xFFFF00, 0x70BC1F, 0xBA9800, 0xA8A8A8, 0x7D6F00, 0xFFFFB3,
+    0x4F5556, 0x000000, 0x0B3D91, 0x770176, 0x293133, 0x2A1301,
+    0xF64A8A, 0xB27624, 0xFCBBC5, 0xFE370F, 0xF0F0F0, 0x6A1C8A,
+    0xA8DDC4, 0x2584BB, 0xFEB343, 0xFFF36B, 0xD0A660, 0xD15400,
+    0x66BA49, 0x134A46, 0x878787, 0xD8CCC6, 0x435607, 0xFDD9DE,
+    0xF993BC, 0x003822, 0xB2AFD4, 0x686AB0, 0xEFE3B9, 0xF73866,
+    0xB54B64, 0x132B1A, 0xC70156, 0xFE9E32, 0xA8DEEB, 0x00673E,
+    0x4E2990, 0x2F7E20, 0xFFCCCC, 0xFFD911, 0x095BA6, 0xF0F970,
+    0xE3F35B, 0xFF9900, 0xFFF08D, 0xFFC8C8,
+  ];
+
+  /// The number of the thread in Brother's palette that looks most like
+  /// [color].
+  static int nearestPaletteColor(Color color) {
+    double distance(int number) {
+      final other = paletteColor(number);
+      // The eye tells greens apart best. How well it does reds and blues
+      // depends on how much red there is.
+      final red = (color.r + other.r) / 2;
+      num square(double v) => v * v;
+      return (2 + red) * square(color.r - other.r) +
+          4 * square(color.g - other.g) +
+          (3 - red) * square(color.b - other.b);
+    }
+
+    var nearest = 1;
+    for (var n = 2; n <= paletteThreads; n++) {
+      if (distance(n) < distance(nearest)) nearest = n;
+    }
+    return nearest;
+  }
+
+  /// The same stitches in other colours, one of each for every thread.
+  SewingDesign recolored({
+    required List<int?> colors,
+    required List<String?> threadNames,
+    required List<Color?> shownColors,
+  }) => SewingDesign(
+    name,
+    threads,
+    colors: colors,
+    threadNames: threadNames,
+    shownColors: shownColors,
+  );
+
   /// The colour to save thread [i] with.
   int colorOf(int i) => colors[i] ?? _drawnColors[i % _drawnColors.length];
 
@@ -186,7 +255,7 @@ class SewingDesign {
               afterMove: p.afterMove,
             ),
         ],
-    ], colors: colors, threadNames: threadNames);
+    ], colors: colors, threadNames: threadNames, shownColors: shownColors);
   }
 
   /// This design sewn all in its first thread. Where the thread was changed
@@ -206,6 +275,7 @@ class SewingDesign {
           ],
           colors: [colors.first],
           threadNames: [threadNames.first],
+          shownColors: [shownColors.first],
         );
 
   /// Halves always go the same way. Away from nought would part the stitches

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:ui' show Color;
 
 import 'package:embroidery_communicator/domain/sewing/design_reader.dart';
 import 'package:embroidery_communicator/domain/sewing/hoop.dart';
@@ -23,6 +24,20 @@ Matcher failsWith(DesignError error) => throwsA(
 );
 
 void main() {
+  test('the palette has a colour for every name, and finds the nearest', () {
+    for (var n = 1; n <= SewingDesign.paletteSize; n++) {
+      expect(SewingDesign.paletteName(n), isNotNull);
+      final color = SewingDesign.paletteColor(n);
+      if (n <= SewingDesign.paletteThreads) {
+        expect(SewingDesign.nearestPaletteColor(color), n);
+      }
+    }
+    expect(SewingDesign.paletteName(SewingDesign.paletteSize + 1), isNull);
+    expect(SewingDesign.nearestPaletteColor(const Color(0xFFE01020)), 5);
+    expect(SewingDesign.nearestPaletteColor(const Color(0xFF080808)), 20);
+    expect(SewingDesign.nearestPaletteColor(const Color(0xFFFFFFFF)), 29);
+  });
+
   group('EXP', () {
     test('follows stitches, jumps, trims and thread changes', () {
       final design = readExpDesign(
@@ -121,7 +136,7 @@ void main() {
         threads.length, 0,
         for (final (number, name, brand) in threads) ...[
           ...text(number),
-          ...List.filled(8, 0),
+          10, 20, 30, 0, 0, 0, 0, 0,
           ...text(name),
           ...text(brand),
           ...text('chart'),
@@ -151,6 +166,11 @@ void main() {
         'Grüne Wiese',
       ]);
       expect(design.placed(degrees: 90).threadNames, design.threadNames);
+      // Their colours are there too.
+      expect(
+        design.placed(degrees: 90).shownColors,
+        List.filled(3, const Color(0xFF0A141E)),
+      );
     });
 
     test('are left out where they cannot be', () {
@@ -162,7 +182,9 @@ void main() {
       final short = v6([('1', 'Red', 'x')]);
       short.setRange(8, 12, [60, 0, 0, 0]);
       expect(() => readPesDesign(short, 'c.pes'), returnsNormally);
-      expect(readPesDesign(pes([1, 1, 0xFF]), 'd.pes').threadNames, [null]);
+      final old = readPesDesign(pes([1, 1, 0xFF]), 'd.pes');
+      expect(old.threadNames, [null]);
+      expect(old.shownColors, [null]);
     });
 
     test('stay with their thread when an empty one is dropped', () {

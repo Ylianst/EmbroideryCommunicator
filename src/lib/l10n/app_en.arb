@@ -912,6 +912,19 @@
       }
     }
   },
+  "remoteEditColors": "Edit the colors of {name}",
+  "@remoteEditColors": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteColorNumber": "Number",
+  "remoteColorName": "Name",
+  "remotePickColor": "Choose a color",
+  "remoteFabric": "Fabric",
+  "remotePickFabric": "Choose the fabric color",
   "remoteDrag": "Drag to change the order",
   "remotePosition": "Position: {x}, {y} mm",
   "@remotePosition": {

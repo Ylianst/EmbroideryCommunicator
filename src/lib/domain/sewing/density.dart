@@ -29,6 +29,7 @@ SewingDesign resizeKeepingDensity(SewingDesign design, double scale) {
     [for (final thread in design.threads) _resizeThread(thread, scale)],
     colors: design.colors,
     threadNames: design.threadNames,
+    shownColors: design.shownColors,
   );
 }
 
