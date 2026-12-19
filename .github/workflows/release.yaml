@@ -156,7 +156,19 @@ jobs:
       - name: Set up Flutter (arm64)
         if: matrix.arch == 'arm64'
         run: |
-          git clone https://github.com/flutter/flutter.git --depth 1 --branch stable "$HOME/flutter"
+          for attempt in 1 2 3; do
+            if git clone https://github.com/flutter/flutter.git --depth 1 --branch stable "$HOME/flutter"; then
+              break
+            else
+              status=$?
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Failed to clone Flutter after $attempt attempts."
+              exit "$status"
+            fi
+            echo "::warning::Flutter clone failed (attempt $attempt of 3); retrying."
+            sleep "$((attempt * 10))"
+          done
           git config --global --add safe.directory "$HOME/flutter"
           echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
           "$HOME/flutter/bin/flutter" --version
