@@ -41,7 +41,8 @@ gray. It has been tested on one real machine, an Artista 180.
 
 **Firmware > Burn v5.05 Application Firmware** installs the firmware that pausing
 needs, in the same way as V5.04, which is still in the menu. The machine must
-have V3 or V5 firmware already.
+have V3 or V5 firmware already. It has been used on one real machine, an Artista
+180, including an upgrade from V3 to V5.
 
 ### Fixed
 
