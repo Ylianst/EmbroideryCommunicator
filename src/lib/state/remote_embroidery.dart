@@ -129,6 +129,12 @@ class RemoteEmbroideryState {
 
   final bool sewing;
   final bool stopping;
+
+  /// Whether the machine's firmware can pause, once a job has found out.
+  final bool? canPause;
+
+  /// Whether the machine is to stand still, which it may not do at once.
+  final bool paused;
   final SewingProgress? progress;
 
   /// What the machine is waiting for, or how the last job ended.
@@ -144,6 +150,8 @@ class RemoteEmbroideryState {
     this.oneColor = false,
     this.sewing = false,
     this.stopping = false,
+    this.canPause,
+    this.paused = false,
     this.progress,
     this.message,
     this.failed = false,
@@ -214,6 +222,8 @@ class RemoteEmbroideryState {
 
   RemoteEmbroideryState _job({
     bool? stopping,
+    bool? canPause,
+    bool? paused,
     SewingProgress? progress,
     String? message,
   }) => RemoteEmbroideryState(
@@ -225,6 +235,8 @@ class RemoteEmbroideryState {
     oneColor: oneColor,
     sewing: true,
     stopping: stopping ?? this.stopping,
+    canPause: canPause ?? this.canPause,
+    paused: paused ?? this.paused,
     progress: progress ?? this.progress,
     message: message,
   );
@@ -406,6 +418,15 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
     state = state._job(stopping: true, message: _l10n.remoteStopping);
   }
 
+  /// Has the machine stand still after the stitch it is making, or go on.
+  void togglePause() {
+    if (!state.sewing || state.stopping || state.canPause != true) return;
+    state = state._job(
+      paused: !state.paused,
+      message: state.paused ? _l10n.remoteUnpausing : _l10n.remotePausing,
+    );
+  }
+
   Future<void> embroider() async {
     if (state.patterns.isEmpty || state.sewing || !state.fits) return;
     // One job, so that the machine counts the threads of them all.
@@ -426,17 +447,28 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
           .sew(
             design,
             stopRequested: () => !ref.mounted || state.stopping,
+            onStarted: ({required canPause}) {
+              if (!ref.mounted) return;
+              state = state._job(canPause: canPause, message: state.message);
+            },
+            pauseRequested: () => ref.mounted && state.paused,
+            onPaused: () {
+              if (!ref.mounted || state.stopping || !state.paused) return;
+              state = state._job(message: _l10n.remotePaused);
+            },
             onWaiting: (text) {
               if (!ref.mounted) return;
               // What to press is still worth knowing once Stop was pressed,
-              // but not instead of what that leaves to do.
-              if (!state.stopping) state = state._job(message: text);
+              // but not instead of what that leaves to do. After a pause the
+              // machine says it again.
+              if (state.stopping || state.paused) return;
+              state = state._job(message: text);
             },
             onProgress: (progress) {
               if (!ref.mounted) return;
               state = state._job(
                 progress: progress,
-                message: state.stopping ? state.message : null,
+                message: state.stopping || state.paused ? state.message : null,
               );
             },
           );

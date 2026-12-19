@@ -491,6 +491,59 @@ void main() {
       expect(session().baudRate, 115200);
     });
 
+    test('pauses and goes on', () async {
+      final pressed = Completer<void>();
+      machine.button = (thread) => thread == 2 ? pressed.future : Future.value();
+      final said = <String?>[];
+      container.listen(remoteEmbroideryProvider, (_, next) {
+        if (said.lastOrNull != next.message) said.add(next.message);
+      });
+      notifier.togglePause(); // nothing to pause
+      expect(state().paused, isFalse);
+      final job = notifier.embroider();
+      notifier.togglePause(); // not known yet whether it can
+      expect(state().paused, isFalse);
+      Future<void> until(bool Function() ready) async {
+        while (!ready()) {
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+      }
+
+      await until(() => machine.stops.length == 2);
+      expect(state().canPause, isTrue);
+      notifier.togglePause();
+      expect(state().paused, isTrue);
+      expect(state().message, 'Pausing after this stitch');
+      await until(() => state().message!.startsWith('Paused.'));
+      expect(machine.paused, isTrue);
+
+      notifier.togglePause();
+      expect(state().paused, isFalse);
+      expect(state().message, startsWith('Going on.'));
+      await until(() => !machine.paused);
+      pressed.complete();
+      await job;
+      expect(state().message, 'Finished: 7 stitches');
+      expect(state().paused, isFalse);
+      expect(state().canPause, isNull);
+    });
+
+    test('a machine that cannot pause is not asked to', () async {
+      machine.canPause = false;
+      final pressed = Completer<void>();
+      machine.button = (_) => pressed.future;
+      final job = notifier.embroider();
+      while (state().canPause == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      expect(state().canPause, isFalse);
+      notifier.togglePause();
+      expect(state().paused, isFalse);
+      pressed.complete();
+      await job;
+      expect(state().message, 'Finished: 7 stitches');
+    });
+
     test('knows that the presser foot is up, until it sews', () async {
       final raised = Completer<void>();
       final lowered = Completer<void>();
@@ -1118,6 +1171,53 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Thread 1 of 1, stitch 0 of 1'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('there is a pause button next to Stop', (tester) async {
+      await open(tester);
+      final notifier = container.read(remoteEmbroideryProvider.notifier);
+      Finder button(String label) => find.ancestor(
+        of: find.text(label),
+        matching: find.bySubtype<FilledButton>(),
+      );
+      bool works(String label) =>
+          tester.widget<FilledButton>(button(label)).onPressed != null;
+      Future<void> show(RemoteEmbroideryState state) async {
+        // ignore: invalid_use_of_protected_member
+        notifier.state = state;
+        await tester.pump();
+      }
+
+      expect(works('Pause'), isFalse);
+      await show(const RemoteEmbroideryState(sewing: true));
+      expect(works('Pause'), isFalse);
+      await show(const RemoteEmbroideryState(sewing: true, canPause: false));
+      expect(works('Pause'), isFalse);
+      expect(
+        find.byTooltip('Pausing needs sewing machine firmware 5.05'),
+        findsOneWidget,
+      );
+
+      await show(const RemoteEmbroideryState(sewing: true, canPause: true));
+      expect(
+        tester.getRect(button('Pause')).left - tester.getRect(button('Stop')).right,
+        inInclusiveRange(1, 12),
+      );
+      await tester.tap(button('Pause'));
+      await tester.pump();
+      expect(find.text('Pause'), findsNothing);
+      expect(container.read(remoteEmbroideryProvider).paused, isTrue);
+      expect(find.text('Pausing after this stitch'), findsOneWidget);
+      await tester.tap(button('Unpause'));
+      await tester.pump();
+      expect(container.read(remoteEmbroideryProvider).paused, isFalse);
+      expect(works('Pause'), isTrue);
+
+      await show(
+        const RemoteEmbroideryState(sewing: true, canPause: true, stopping: true),
+      );
+      expect(works('Pause'), isFalse);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

@@ -8,26 +8,36 @@ import 'package:http/http.dart' as http;
 
 import '../protocol/application_burner.dart';
 
-/// The application firmware the Firmware menu installs.
-class ApplicationFirmware {
-  static const String version = '5.04';
+/// The application firmware the Firmware menu can install, newest first.
+enum ApplicationFirmware {
+  v505(
+    '5.05',
+    'd22eabb80c72c8f0c2396a07c987d370328a583d3d7d426580624536ea4a4c4f',
+  ),
+  v504(
+    '5.04',
+    '0005920ba91fd52c2d4f582874095986bf85c0f324769d8287af882b9fa4ae13',
+  );
 
-  static final Uri url = Uri.parse(
-    'https://deadhat.com/artista180firmware/v5.04_app_on_v3.bin',
+  const ApplicationFirmware(this.version, this.sha256Hex);
+
+  final String version;
+
+  /// What the file has to be. Half a download, or an error page in its place,
+  /// must never reach the machine.
+  final String sha256Hex;
+
+  Uri get url => Uri.parse(
+    'https://deadhat.com/artista180firmware/v${version}_app_on_v3.bin',
   );
 
   /// A picture of the machine's whole 16 MiB address space.
   static const int size = 0x1000000;
 
-  /// What the file has to be. Half a download, or an error page in its place,
-  /// must never reach the machine.
-  static const String sha256Hex =
-      '0005920ba91fd52c2d4f582874095986bf85c0f324769d8287af882b9fa4ae13';
-
   /// Downloads the file, checks it, and returns the application flash in it.
-  static Future<Uint8List> fetch({
+  Future<Uint8List> fetch({
     http.Client? client,
-    String expected = sha256Hex,
+    String? expected,
     Duration stall = const Duration(seconds: 30),
     void Function(int done, int total)? onProgress,
     bool Function()? cancelled,
@@ -66,7 +76,7 @@ class ApplicationFirmware {
           '$done of $size bytes arrived',
         );
       }
-      if (await compute(_digest, data) != expected) {
+      if (await compute(_digest, data) != (expected ?? sha256Hex)) {
         throw const BurnException(
           BurnFailure.download,
           'the file is not the one expected (SHA-256)',
@@ -95,10 +105,9 @@ typedef FirmwareFetcher =
       bool Function()? cancelled,
     });
 
-final applicationFirmwareProvider = Provider<FirmwareFetcher>(
-  (ref) =>
-      ({onProgress, cancelled}) => ApplicationFirmware.fetch(
-        onProgress: onProgress,
-        cancelled: cancelled,
-      ),
-);
+final applicationFirmwareProvider =
+    Provider.family<FirmwareFetcher, ApplicationFirmware>(
+      (ref, firmware) =>
+          ({onProgress, cancelled}) =>
+              firmware.fetch(onProgress: onProgress, cancelled: cancelled),
+    );

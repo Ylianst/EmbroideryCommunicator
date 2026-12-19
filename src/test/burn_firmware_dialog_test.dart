@@ -22,11 +22,11 @@ void main() {
   late FakeBootRom rom;
   late ProviderContainer container;
   late List<String> opened;
-  late int downloads;
+  late List<ApplicationFirmware> downloads;
   Object? downloadError;
   final image = Uint8List(ApplicationBurner.length)
     ..fillRange(0, ApplicationBurner.length, 0x5A)
-    ..setAll(0x100, 'NMMV05.04'.codeUnits);
+    ..setAll(0x100, 'NMMV05.05'.codeUnits);
 
   void setVersion(String version) {
     machine.memory.addAll({
@@ -42,7 +42,7 @@ void main() {
     machine = FakeMachine();
     rom = FakeBootRom();
     opened = [];
-    downloads = 0;
+    downloads = [];
     downloadError = null;
     setVersion('NMMV03.01');
     container = ProviderContainer(
@@ -58,21 +58,24 @@ void main() {
         }),
         protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
         controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
-        applicationFirmwareProvider.overrideWithValue(({
-          onProgress,
-          cancelled,
-        }) async {
-          downloads++;
-          if (downloadError case final error?) throw error;
-          onProgress?.call(1, 2);
-          return image;
-        }),
+        applicationFirmwareProvider.overrideWith(
+          (ref, firmware) => ({onProgress, cancelled}) async {
+            downloads.add(firmware);
+            if (downloadError case final error?) throw error;
+            onProgress?.call(1, 2);
+            return image;
+          },
+        ),
       ],
     );
   });
   tearDown(() => container.dispose());
 
-  Future<void> openDialog(WidgetTester tester, {bool connect = true}) async {
+  Future<void> openDialog(
+    WidgetTester tester, {
+    bool connect = true,
+    ApplicationFirmware firmware = ApplicationFirmware.v505,
+  }) async {
     if (connect) {
       await tester.runAsync(
         () => container.read(machineSessionProvider.notifier).connect('COM9'),
@@ -87,7 +90,7 @@ void main() {
           supportedLocales: AppLocalizations.supportedLocales,
           home: Builder(
             builder: (context) => TextButton(
-              onPressed: () => showBurnFirmwareDialog(context),
+              onPressed: () => showBurnFirmwareDialog(context, firmware),
               child: const Text('Open'),
             ),
           ),
@@ -124,7 +127,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(BurnFirmwareDialog), findsNothing);
     expect(machine.commandLog.length, before);
-    expect(downloads, 0);
+    expect(downloads, isEmpty);
     expect(container.read(machineSessionProvider).isConnected, isTrue);
   });
 
@@ -151,6 +154,7 @@ void main() {
     await press(tester, 'Cancel', 'installed and verified');
     expect(rom.application, image);
     expect(rom.log.last, 'X');
+    expect(downloads, [ApplicationFirmware.v505]);
     expect(opened.last, 'COM9 19200');
     final session = container.read(machineSessionProvider);
     expect((session.isConnected, session.busy), (false, false));
@@ -169,14 +173,21 @@ void main() {
     setVersion('NMMV02.08');
     await openDialog(tester);
     await press(tester, 'Proceed', 'must be upgraded to V3 firmware');
-    expect(find.textContaining('not compatible with this v5.04'), findsOne);
+    expect(find.textContaining('not compatible with this v5.05'), findsOne);
     expect(find.textContaining('NMMV02.08'), findsOneWidget);
     expect(find.text('Dismiss'), findsOneWidget);
     expect(find.text('Try again'), findsNothing);
-    expect(downloads, 0);
+    expect(downloads, isEmpty);
     expect(opened.length, 1);
     final session = container.read(machineSessionProvider);
     expect((session.isConnected, session.busy), (true, false));
+  });
+
+  testWidgets('installs the version that was chosen', (tester) async {
+    await openDialog(tester, firmware: ApplicationFirmware.v504);
+    expect(find.text('Burn v5.04 Application Firmware'), findsOneWidget);
+    await press(tester, 'Proceed', 'v5.04 firmware has been installed');
+    expect(downloads, [ApplicationFirmware.v504]);
   });
 
   testWidgets('a failed download touches nothing and can be tried again', (

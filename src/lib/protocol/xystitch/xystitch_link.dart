@@ -45,8 +45,11 @@ class XystitchTiming {
   /// person at it, who can take any time.
   final Duration askEvery;
 
-  /// How soon a request to stop is noticed.
+  /// How soon a request to stop or to pause is noticed.
   final Duration lookEvery;
+
+  /// For the rest of a reply that has begun to come in.
+  final Duration rest;
 
   /// Between tries while the machine says it is busy, and for how long.
   final Duration busyAgain;
@@ -57,6 +60,7 @@ class XystitchTiming {
     this.straggler = const Duration(milliseconds: 500),
     this.askEvery = const Duration(seconds: 5),
     this.lookEvery = const Duration(milliseconds: 100),
+    this.rest = const Duration(milliseconds: 100),
     this.busyAgain = const Duration(milliseconds: 500),
     this.busyLimit = const Duration(seconds: 20),
   });
@@ -66,6 +70,7 @@ class XystitchTiming {
     straggler: Duration(milliseconds: 20),
     askEvery: Duration(milliseconds: 60),
     lookEvery: Duration(milliseconds: 5),
+    rest: Duration(milliseconds: 10),
     busyAgain: Duration(milliseconds: 5),
     busyLimit: Duration(milliseconds: 300),
   );
@@ -110,6 +115,12 @@ class XystitchLink {
   /// Called with how many blocks after `start` have been carried out.
   void Function(int blocks)? onFinished;
 
+  /// Whether the machine is to stand still. Looked at while waiting for it.
+  bool Function()? pauseRequested;
+
+  /// Called when the machine has come to rest for [pauseRequested].
+  void Function()? onPaused;
+
   late final StreamSubscription<Uint8List> _sub;
   final List<int> _pending = [];
   Completer<void>? _arrival;
@@ -123,6 +134,13 @@ class XystitchLink {
   bool _takesAhead = false;
   bool _inSession = false;
   bool _started = false;
+
+  /// The last the machine was told about pausing, and what it has answered.
+  bool _canPause = false;
+  bool _toldToPause = false;
+  bool _pausing = false;
+  bool _paused = false;
+  final Stopwatch _sinceTold = Stopwatch();
   ({int width, int height})? _hoop;
 
   /// Bytes that came in and were not part of a reply.
@@ -132,6 +150,9 @@ class XystitchLink {
 
   /// Whether the machine takes blocks ahead of the sewing, and knows `halt`.
   bool get takesAhead => _takesAhead;
+
+  /// Whether the machine can be paused: V5.05 and later.
+  bool get canPause => _canPause;
 
   Future<void> dispose() => _sub.cancel();
 
@@ -174,11 +195,22 @@ class XystitchLink {
   /// One reply, or null if [timeout] passes without one.
   Future<_Reply?> _receive(Duration timeout) async {
     final clock = Stopwatch()..start();
+    final quiet = Stopwatch()..start();
+    var had = _pending.length;
     while (true) {
       final reply = _frame();
       if (reply != null) return reply;
       if (_closed) throw const XystitchException(XystitchFailure.lost);
-      final left = timeout - clock.elapsed;
+      if (_pending.length != had) {
+        had = _pending.length;
+        quiet.reset();
+      }
+      var left = timeout - clock.elapsed;
+      // One that is coming in is let finish: at 19200 baud that takes up to
+      // 35 ms, and what the machine says is said once.
+      if (_pending.isNotEmpty && left < timing.rest - quiet.elapsed) {
+        left = timing.rest - quiet.elapsed;
+      }
       if (left <= Duration.zero) {
         // Half a reply that never finished is of no further use.
         _strays.addAll(_pending);
@@ -205,7 +237,67 @@ class XystitchLink {
       _inSession = false;
       throw XystitchException(XystitchFailure.aborted, text);
     }
-    onWaiting?.call(text);
+    switch (body.isEmpty ? Xystitch.statusWaiting : body[0]) {
+      case Xystitch.statusPausing:
+        _pausing = true;
+      case Xystitch.statusPaused:
+        _pausing = true;
+        if (!_paused) {
+          _paused = true;
+          onPaused?.call();
+        }
+      case Xystitch.statusResumed:
+        _pausing = _paused = false;
+      default:
+        onWaiting?.call(text);
+    }
+  }
+
+  Future<void> _tellToPause(bool pause) async {
+    _toldToPause = pause;
+    _sinceTold
+      ..reset()
+      ..start();
+    await _send(
+      Xystitch.block([
+        [pause ? Xystitch.pause : Xystitch.resume],
+      ]),
+    );
+  }
+
+  /// Passes on what [pauseRequested] says, again if there was no answer. Being
+  /// told twice does the machine no harm.
+  Future<void> _steer() async {
+    if (!_canPause) return;
+    final wanted = pauseRequested?.call() ?? false;
+    final late = _sinceTold.elapsed;
+    if (wanted != _toldToPause ||
+        wanted != _pausing && late > timing.ack ||
+        wanted && !_paused && late > timing.askEvery) {
+      await _tellToPause(wanted);
+    }
+  }
+
+  /// Firmware that cannot pause does not know the command. This one changes
+  /// nothing in a machine that is not paused.
+  Future<bool> _asksToResume() async {
+    for (var tried = 0; tried < 2; tried++) {
+      await _tellToPause(false);
+      while (true) {
+        final reply = await _receive(timing.ack - _sinceTold.elapsed);
+        if (reply == null) break;
+        if (reply.code == Xystitch.nack) return false;
+        if (reply.code != Xystitch.status) {
+          _note(reply);
+        } else if (reply.body.isNotEmpty &&
+            reply.body[0] == Xystitch.statusResumed) {
+          return true;
+        } else {
+          _status(reply.body);
+        }
+      }
+    }
+    return false;
   }
 
   /// What a received-ack or a completed-ack says.
@@ -253,9 +345,12 @@ class XystitchLink {
     final clock = Stopwatch()..start();
     while (true) {
       if (stop?.call() ?? false) return false;
+      await _steer();
       if (ready()) return true;
       final reply = await _receive(
-        stop == null ? timing.askEvery : timing.lookEvery,
+        stop == null && pauseRequested == null
+            ? timing.askEvery
+            : timing.lookEvery,
       );
       if (reply == null) {
         if (clock.elapsed < timing.askEvery) continue;
@@ -362,6 +457,7 @@ class XystitchLink {
   Future<({int width, int height})?> start() async {
     _taken = _finished = 0;
     _room = _takesAhead = _started = false;
+    _canPause = _pausing = _paused = false;
     _hoop = null;
     await _deliver(
       Xystitch.block(const [
@@ -372,6 +468,7 @@ class XystitchLink {
     );
     _inSession = true;
     await _until(() => _started);
+    if (_takesAhead) _canPause = await _asksToResume();
     _room = true;
     return _hoop;
   }

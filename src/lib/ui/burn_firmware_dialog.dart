@@ -10,15 +10,20 @@ import '../services/application_firmware.dart';
 import '../services/transfer_eta.dart';
 import '../state/session.dart';
 
-/// Asks, and then burns [ApplicationFirmware] into the sewing machine.
-Future<void> showBurnFirmwareDialog(BuildContext context) => showDialog<void>(
+/// Asks, and then burns [firmware] into the sewing machine.
+Future<void> showBurnFirmwareDialog(
+  BuildContext context,
+  ApplicationFirmware firmware,
+) => showDialog<void>(
   context: context,
   barrierDismissible: false,
-  builder: (_) => const BurnFirmwareDialog(),
+  builder: (_) => BurnFirmwareDialog(firmware: firmware),
 );
 
 class BurnFirmwareDialog extends ConsumerStatefulWidget {
-  const BurnFirmwareDialog({super.key});
+  const BurnFirmwareDialog({required this.firmware, super.key});
+
+  final ApplicationFirmware firmware;
 
   @override
   ConsumerState<BurnFirmwareDialog> createState() => _BurnFirmwareDialogState();
@@ -90,7 +95,7 @@ class _BurnFirmwareDialogState extends ConsumerState<BurnFirmwareDialog> {
     var retry = true;
     try {
       await session.burnApplication(
-        ref.read(applicationFirmwareProvider),
+        ref.read(applicationFirmwareProvider(widget.firmware)),
         resume: _unfinished,
         cancelled: () => _cancelling,
         onStage: (stage) {
@@ -142,7 +147,7 @@ class _BurnFirmwareDialogState extends ConsumerState<BurnFirmwareDialog> {
     });
   }
 
-  static String _explain(AppLocalizations l10n, BurnException e) =>
+  String _explain(AppLocalizations l10n, BurnException e) =>
       switch (e.failure) {
         BurnFailure.download => l10n.burnErrorDownload,
         BurnFailure.port => l10n.burnErrorPort,
@@ -150,7 +155,7 @@ class _BurnFirmwareDialogState extends ConsumerState<BurnFirmwareDialog> {
         BurnFailure.missedStart => l10n.burnErrorMissedStart,
         BurnFailure.notSewingMachine => l10n.burnErrorNotSewingMachine,
         BurnFailure.incompatible => [
-          l10n.burnIncompatible(ApplicationFirmware.version),
+          l10n.burnIncompatible(widget.firmware.version),
           if (e.detail.isNotEmpty) l10n.burnInstalled(e.detail),
         ].join('\n\n'),
         BurnFailure.flash => l10n.burnErrorFlash,
@@ -165,7 +170,7 @@ class _BurnFirmwareDialogState extends ConsumerState<BurnFirmwareDialog> {
     return PopScope(
       canPop: !_running,
       child: AlertDialog(
-        title: Text(l10n.burnMenuItem(ApplicationFirmware.version)),
+        title: Text(l10n.burnMenuItem(widget.firmware.version)),
         content: SizedBox(
           width: 460,
           child: SingleChildScrollView(
@@ -179,8 +184,8 @@ class _BurnFirmwareDialogState extends ConsumerState<BurnFirmwareDialog> {
                   : [
                       Text(
                         _finished
-                            ? l10n.burnDone(ApplicationFirmware.version)
-                            : l10n.burnIntro(ApplicationFirmware.version),
+                            ? l10n.burnDone(widget.firmware.version)
+                            : l10n.burnIntro(widget.firmware.version),
                       ),
                     ],
             ),

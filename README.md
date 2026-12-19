@@ -36,9 +36,9 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
 - View machine information, including firmware version.
 - Select firmware from a vendor ZIP by model, version and language, or automatically match installed firmware against its images. Individual .BE images remain supported.
 - Upload firmware over direct serial or an updated network relay, with progress and a required restart.
-- Install the V5.04 application firmware, which Remote Control Embroidery needs,
-  from the **Firmware** menu. The machine must have V3 or V5 firmware already.
-  See [how it works](docs/FirmwareUpdate.md#15-burning-the-v504-application-firmware).
+- Install the V5.05 or V5.04 application firmware, which Remote Control Embroidery
+  needs, from the **Firmware** menu. The machine must have V3 or V5 firmware already.
+  See [how it works](docs/FirmwareUpdate.md#15-burning-the-v5-application-firmware).
 - List embroidery patterns stored in the embroidery module and PC card.
   Names and previews appear incrementally without rebuilding the menus or
   machine-information panels for each file. Decoded thumbnails are cached for
@@ -56,6 +56,7 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
   into a single color, to be sewn without stopping for thread changes. What is in
   the hoop can also be saved as one PES or EXP file. Sewing needs a direct serial connection and
   sewing machine firmware 5.04. Version 5.03 may work, but 5.04 is recommended.
+  Pausing needs 5.05.
   See the [release notes](docs/ReleaseNotes.md).
 
 ## Tested Machines

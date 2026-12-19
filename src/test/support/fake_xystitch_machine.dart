@@ -34,6 +34,9 @@ class FakeXystitchMachine extends FakeMachine {
   bool supported = true;
   bool takesAhead = true;
 
+  /// Whether it knows `pause` and `resume`, as V5.05 does.
+  bool canPause = true;
+
   /// How long V5.03 takes over each block it sews.
   Duration? sewing;
 
@@ -66,6 +69,11 @@ class FakeXystitchMachine extends FakeMachine {
   int sessions = 0;
   int enquiries = 0;
   int halts = 0;
+
+  /// The blocks it was told to pause or resume with, and whether it is paused.
+  final List<int> pauses = [];
+  Completer<void>? _pause;
+  bool get paused => _pause != null;
 
   bool inSession = false;
   int _sequence = 0;
@@ -124,6 +132,10 @@ class FakeXystitchMachine extends FakeMachine {
       );
       return;
     }
+    if (data[2] == Xystitch.pause || data[2] == Xystitch.resume) {
+      _steer(data[2]);
+      return;
+    }
     if (_busy) {
       _reply(Xystitch.nack, [Xystitch.nackBusy, _sequence]);
       return;
@@ -138,6 +150,23 @@ class FakeXystitchMachine extends FakeMachine {
       _lay(data);
     } else {
       await _take(data);
+    }
+  }
+
+  void _steer(int command) {
+    if (!takesAhead || !canPause) {
+      _reply(Xystitch.nack, [Xystitch.nackCommand, _sequence]);
+      return;
+    }
+    pauses.add(command);
+    if (command == Xystitch.pause) {
+      if (_pause == null) _say(Xystitch.statusPausing, 'Pausing');
+      _pause ??= Completer<void>();
+      _say(Xystitch.statusPaused, 'Paused by the computer');
+    } else {
+      _say(Xystitch.statusResumed, 'Going on');
+      _pause?.complete();
+      _pause = null;
     }
   }
 
@@ -182,6 +211,9 @@ class FakeXystitchMachine extends FakeMachine {
     final session = sessions;
     for (final block in _laid.toList()) {
       if (sewing != null) await Future<void>.delayed(sewing!);
+      while (_pause != null) {
+        await _pause!.future;
+      }
       if (!inSession || sessions != session) return;
       await _commands(block);
       _done++;
@@ -271,8 +303,10 @@ class FakeXystitchMachine extends FakeMachine {
   }
 
   /// Says what it is waiting for.
-  void ask(String text) =>
-      _reply(Xystitch.status, [Xystitch.statusWaiting, ...text.codeUnits]);
+  void ask(String text) => _say(Xystitch.statusWaiting, text);
+
+  void _say(int kind, String text) =>
+      _reply(Xystitch.status, [kind, ...text.codeUnits]);
 
   /// "menu" on the machine's screen.
   void pressMenu() {

@@ -134,7 +134,7 @@ class ApplicationBurner {
   Completer<void>? _waiting;
   String? _broken;
 
-  /// V3 and V5 firmware lay the data flash out in the way V5.04 expects.
+  /// V3 and V5 firmware lay the data flash out in the way V5 expects.
   static bool accepts(String version) {
     final match = RegExp(r'^NMMV(\d{2})\.\d{2}$').firstMatch(version.trim());
     final major = FirmwareInfo.parseVersionCode(match?[1] ?? '');

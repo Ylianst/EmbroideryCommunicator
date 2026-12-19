@@ -862,6 +862,12 @@
   },
   "remoteEmbroider": "Embroider",
   "remoteStop": "Stop",
+  "remotePause": "Pause",
+  "remoteUnpause": "Unpause",
+  "remotePausing": "Pausing after this stitch",
+  "remotePaused": "Paused. Press Unpause to go on. The machine then needs its reverse button held down until it sews.",
+  "remoteUnpausing": "Going on. Hold the machine's reverse button down until it sews.",
+  "remoteCannotPause": "Pausing needs sewing machine firmware 5.05",
   "remoteClockwise": "Rotate {degrees}° clockwise",
   "@remoteClockwise": {
     "placeholders": {

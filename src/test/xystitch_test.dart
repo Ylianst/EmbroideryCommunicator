@@ -282,6 +282,113 @@ void main() {
       expect(machine.inSession, isFalse);
     });
 
+    test('pauses in the middle of a thread and sews on', () async {
+      machine.sewing = const Duration(milliseconds: 10);
+      var pause = false;
+      final sewnAtRest = <int>[];
+      final complete = await sewDesign(
+        link,
+        design,
+        onStarted: ({required canPause}) => expect(canPause, isTrue),
+        onProgress: (p) {
+          if (p.sewn == 82 && sewnAtRest.isEmpty) pause = true;
+        },
+        pauseRequested: () => pause,
+        onPaused: () async {
+          // The block that was being sewn is let finish.
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+          sewnAtRest.add(machine.sewn.single.length);
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          sewnAtRest.add(machine.sewn.single.length);
+          pause = false;
+        },
+      );
+      expect(complete, isTrue);
+      expect(sewnAtRest, hasLength(2));
+      expect(sewnAtRest.first, sewnAtRest.last);
+      expect(sewnAtRest.last, lessThan(41 * 6));
+      expect(machine.sewn, [for (final t in design.threads) positions(t)]);
+      expect(machine.pauses, [
+        Xystitch.resume, // finding out whether it can
+        Xystitch.pause,
+        Xystitch.resume,
+      ]);
+    });
+
+    test('is told again to pause when its answers are lost', () async {
+      machine.sewing = const Duration(milliseconds: 10);
+      var pause = false;
+      var lost = 0;
+      final complete = await sewDesign(
+        link,
+        design,
+        onProgress: (p) {
+          if (p.sewn != 82 || pause || lost > 0) return;
+          pause = true;
+          machine.loseReply = (code) => code == Xystitch.status && ++lost <= 5;
+        },
+        pauseRequested: () => pause,
+        onPaused: () => pause = false,
+      );
+      expect(complete, isTrue);
+      expect(lost, greaterThan(5));
+      expect(machine.paused, isFalse);
+      expect(machine.sewn, [for (final t in design.threads) positions(t)]);
+    });
+
+    test('can be stopped while it is paused', () async {
+      machine.sewing = const Duration(milliseconds: 10);
+      var pause = false;
+      var stop = false;
+      final complete = await sewDesign(
+        link,
+        design,
+        onProgress: (p) => pause = p.sewn >= 82,
+        pauseRequested: () => pause,
+        onPaused: () => stop = true,
+        stopRequested: () => stop,
+      );
+      expect(complete, isFalse);
+      expect(machine.halts, 1);
+    });
+
+    test('is never told to pause if it does not know how', () async {
+      machine
+        ..canPause = false
+        ..sewing = const Duration(milliseconds: 5);
+      bool? can;
+      final complete = await sewDesign(
+        link,
+        design,
+        onStarted: ({required canPause}) => can = canPause,
+        pauseRequested: () => true,
+      );
+      expect(complete, isTrue);
+      expect(can, isFalse);
+      expect(machine.pauses, isEmpty);
+      expect(machine.sewn, [for (final t in design.threads) positions(t)]);
+    });
+
+    test('is heard out when it is slow to say something', () async {
+      // A text takes 35 ms at 19200 baud, and is said once. Looking whether
+      // to stop must not cut it in two.
+      final slow = _SlowMachine();
+      await slow.open();
+      final asked = <String>[];
+      final heard = XystitchLink(
+        slow,
+        timing: XystitchTiming.fast,
+        onWaiting: asked.add,
+      );
+      addTearDown(heard.dispose);
+      expect(
+        await sewDesign(heard, design, stopRequested: () => false),
+        isTrue,
+      );
+      expect(asked, hasLength(2));
+      expect(asked, everyElement(startsWith('Change the thread')));
+    });
+
     test('stops after all of the design has been sent', () async {
       machine.sewing = const Duration(milliseconds: 20);
       final one = SewingDesign('one', [design.threads.first]);
@@ -296,4 +403,19 @@ void main() {
       expect(machine.sewn.single.length, lessThan(one.stitchCount));
     });
   });
+}
+
+/// Says what it has to say a few bytes at a time.
+class _SlowMachine extends FakeXystitchMachine {
+  Future<void> _line = Future.value();
+
+  @override
+  void emitBytes(List<int> bytes) {
+    _line = _line.then((_) async {
+      for (var i = 0; i < bytes.length; i += 8) {
+        await Future<void>.delayed(const Duration(milliseconds: 3));
+        super.emitBytes(bytes.sublist(i, (i + 8).clamp(0, bytes.length)));
+      }
+    });
+  }
 }

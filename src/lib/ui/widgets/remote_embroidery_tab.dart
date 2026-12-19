@@ -119,6 +119,7 @@ class RemoteEmbroideryTab extends ConsumerWidget {
                       ? () => unawaited(notifier.embroider())
                       : null,
                 ),
+              _PauseButton(remote: remote, onPressed: notifier.togglePause),
               _ScaleField(
                 percent: remote.selected?.percent ?? 100,
                 onChanged: editable ? notifier.setPercent : null,
@@ -287,6 +288,27 @@ class RemoteEmbroideryTab extends ConsumerWidget {
         _Details(remote: remote),
       ],
     );
+  }
+}
+
+class _PauseButton extends StatelessWidget {
+  const _PauseButton({required this.remote, required this.onPressed});
+
+  final RemoteEmbroideryState remote;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final able = remote.sewing && !remote.stopping && remote.canPause == true;
+    final button = FilledButton.tonalIcon(
+      icon: Icon(remote.paused ? Icons.play_arrow : Icons.pause),
+      label: Text(remote.paused ? l10n.remoteUnpause : l10n.remotePause),
+      onPressed: able ? onPressed : null,
+    );
+    return remote.sewing && remote.canPause == false
+        ? Tooltip(message: l10n.remoteCannotPause, child: button)
+        : button;
   }
 }
 

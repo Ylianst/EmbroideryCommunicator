@@ -39,12 +39,19 @@ Iterable<({List<List<int>> commands, int stitches})> threadBlocks(
 ///
 /// Returns false if [stopRequested] ended it early. The machine stops sewing at
 /// once, except that V5.02 sews the block it has.
+///
+/// While [pauseRequested] says so the machine stands still, and [onPaused] is
+/// called once it does. To go on, somebody has to hold the button down again.
+/// [onStarted] is told whether the machine can do that.
 Future<bool> sewDesign(
   XystitchLink link,
   SewingDesign design, {
   int speedPercent = 50,
   void Function(SewingProgress progress)? onProgress,
   bool Function()? stopRequested,
+  void Function({required bool canPause})? onStarted,
+  bool Function()? pauseRequested,
+  void Function()? onPaused,
 }) async {
   final threads = design.threads;
   final total = design.stitchCount;
@@ -53,7 +60,10 @@ Future<bool> sewDesign(
   final marks = <SewingProgress>[
     (thread: 1, threads: threads.length, sewn: 0, total: total),
   ];
-  link.onFinished = (blocks) => onProgress?.call(marks[blocks]);
+  link
+    ..onFinished = ((blocks) => onProgress?.call(marks[blocks]))
+    ..pauseRequested = pauseRequested
+    ..onPaused = onPaused;
 
   Future<bool> put(int thread, int stitches, List<List<int>> commands) {
     marks.add((
@@ -99,6 +109,7 @@ Future<bool> sewDesign(
         '${hoop.width / 10} × ${hoop.height / 10}',
       );
     }
+    onStarted?.call(canPause: link.canPause);
     onProgress?.call(marks.first);
     if (await sewAll()) return true;
   } catch (_) {

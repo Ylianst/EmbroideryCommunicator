@@ -201,9 +201,12 @@ void main() {
       Uint8List body, {
       int status = 200,
       bool Function()? cancelled,
-    }) => ApplicationFirmware.fetch(
+    }) => ApplicationFirmware.v505.fetch(
       client: MockClient.streaming((request, _) async {
-        expect(request.url.toString(), startsWith('https://deadhat.com/'));
+        expect(
+          request.url.toString(),
+          'https://deadhat.com/artista180firmware/v5.05_app_on_v3.bin',
+        );
         return http.StreamedResponse(
           Stream.fromIterable([
             for (var i = 0; i < body.length; i += 0x100000)
@@ -233,6 +236,28 @@ void main() {
       final changed = Uint8List.fromList(file)..[0x345678] ^= 1;
       await expectLater(
         fetch(changed),
+        fails(BurnFailure.download, 'SHA-256'),
+      );
+    });
+
+    test('knows each version by its own file and checksum', () async {
+      expect(
+        [for (final f in ApplicationFirmware.values) f.version],
+        ['5.05', '5.04'],
+      );
+      for (final f in ApplicationFirmware.values) {
+        expect(f.url.path, '/artista180firmware/v${f.version}_app_on_v3.bin');
+        expect(f.sha256Hex, matches(RegExp(r'^[0-9a-f]{64}$')));
+      }
+      expect(
+        {for (final f in ApplicationFirmware.values) f.sha256Hex},
+        hasLength(ApplicationFirmware.values.length),
+      );
+      // Without being told otherwise it wants the real file.
+      await expectLater(
+        ApplicationFirmware.v505.fetch(
+          client: MockClient((_) async => http.Response.bytes(file, 200)),
+        ),
         fails(BurnFailure.download, 'SHA-256'),
       );
     });

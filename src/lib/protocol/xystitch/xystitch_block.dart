@@ -17,15 +17,24 @@ class Xystitch {
   /// block.
   static const int halt = 0x70;
 
+  /// Stand still after the stitch being made, and sew on. From V5.05, alone in
+  /// their blocks, and answered with a status.
+  static const int pause = 0x80;
+  static const int resume = 0x90;
+
   // Replies.
   static const int done = 0x04;
   static const int received = 0x06;
   static const int nack = 0x15;
   static const int status = 0x53;
 
+  static const int nackCommand = 3;
   static const int nackBusy = 7;
   static const int statusWaiting = 0;
   static const int statusAborted = 1;
+  static const int statusPausing = 2;
+  static const int statusPaused = 3;
+  static const int statusResumed = 4;
 
   /// How the status begins that says the presser foot is up. The protocol has
   /// no other sign of it.

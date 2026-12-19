@@ -27,6 +27,28 @@ its number in Brother's palette and its name.
 - **Save as** PES keeps the numbers. It does not keep the names, or a color that
   is not in the palette. EXP has no room for any of them.
 
+### Remote Control Embroidery: pausing
+
+**Pause**, next to **Stop**, makes the machine stand still with the needle up
+once it has finished the stitch it is making. The button then says **Unpause**.
+After pressing that, hold the reverse button on the machine until it sews: the
+machine does not let its motor be started any other way.
+
+This needs sewing machine firmware 5.05. With older firmware the button stays
+gray. It has been tested on one real machine, an Artista 180.
+
+### Burning the V5.05 application firmware
+
+**Firmware > Burn v5.05 Application Firmware** installs the firmware that pausing
+needs, in the same way as V5.04, which is still in the menu. The machine must
+have V3 or V5 firmware already.
+
+### Fixed
+
+- A message from the machine, such as the one asking for a change of thread,
+  could be lost if it was still coming in when the application looked for
+  **Stop**.
+
 ## v0.0.9
 
 ### New: Remote Control Embroidery

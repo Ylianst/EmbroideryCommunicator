@@ -480,12 +480,13 @@ class _MainScreenState extends ConsumerState<MainScreen> {
       AppSubmenu(
         label: l10n.burnMenu,
         children: [
-          AppMenuAction(
-            label: l10n.burnMenuItem(ApplicationFirmware.version),
-            onPressed: !session.busy && !session.isConnecting
-                ? () => showBurnFirmwareDialog(context)
-                : null,
-          ),
+          for (final firmware in ApplicationFirmware.values)
+            AppMenuAction(
+              label: l10n.burnMenuItem(firmware.version),
+              onPressed: !session.busy && !session.isConnecting
+                  ? () => showBurnFirmwareDialog(context, firmware)
+                  : null,
+            ),
         ],
       ),
       // On macOS the "About" item lives in the application menu, so this whole
