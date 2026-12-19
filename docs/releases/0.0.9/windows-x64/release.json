@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 3,
+  "packageId": "com.ylianst.embroideryCommunicator",
+  "appName": "embroidery_communicator",
+  "version": "0.0.9",
+  "buildNumber": 9,
+  "platform": "windows",
+  "channel": "stable",
+  "artifact": {
+    "kind": "zip",
+    "url": "https://github.com/Ylianst/EmbroideryCommunicator/releases/download/v0.0.9/embroidery_communicator-0.0.9-windows-x64.zip",
+    "sha256": "b014f58d6ac058a85434d63c0b8bc23eb0b46f73c39324b00697b3d4620dd389",
+    "length": 15924492
+  },
+  "install": {
+    "strategy": "wholeDirectoryReplace"
+  },
+  "minimumUpdaterVersion": "2.0.0",
+  "generatedAt": "2026-12-18T22:55:04.988165Z"
+}
