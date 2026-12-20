@@ -59,6 +59,7 @@ class RemoteEmbroideryTab extends ConsumerWidget {
     );
     final canSew = ref.read(machineSessionProvider.notifier).canSew;
     final editable = remote.selected != null && !remote.sewing;
+    final canStart = editable && remote.fits && canSew && !busy;
     final densityFixed = remote.selected?.densityFixed ?? false;
     final step = remote.coarse ? '1 cm' : '1 mm';
 
@@ -115,33 +116,60 @@ class RemoteEmbroideryTab extends ConsumerWidget {
                 FilledButton.icon(
                   icon: const Icon(Icons.play_arrow),
                   label: Text(l10n.remoteEmbroider),
-                  onPressed: editable && remote.fits && canSew && !busy
+                  onPressed: canStart
                       ? () => unawaited(notifier.embroider())
                       : null,
                 ),
               _PauseButton(remote: remote, onPressed: notifier.togglePause),
-              _ScaleField(
-                percent: remote.selected?.percent ?? 100,
-                onChanged: editable ? notifier.setPercent : null,
-              ),
-              OutlinedButton.icon(
-                icon: Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    color: remote.fabric,
-                    border: Border.all(
-                      color: Theme.of(context).colorScheme.outline,
-                    ),
-                    borderRadius: BorderRadius.circular(4),
+              if (remote.sewing && remote.paused)
+                for (final (label, by) in [
+                  (l10n.remoteFwd10, 10),
+                  (l10n.remoteFwd, 1),
+                  (l10n.remoteBk, -1),
+                  (l10n.remoteBk10, -10),
+                ])
+                  _StitchButton(
+                    remote: remote,
+                    label: label,
+                    by: by,
+                    onPressed: () => notifier.moveStitch(by),
                   ),
-                ),
-                label: Text(l10n.remoteFabric),
-                onPressed: remote.sewing
-                    ? null
-                    : () => unawaited(
-                        _pickFabric(context, remote.fabric, notifier),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.gps_fixed),
+                label: Text(l10n.remoteStartFrom),
+                onPressed: canStart
+                    ? () => unawaited(notifier.startFrom())
+                    : null,
+              ),
+              // Side by side, however narrow the window is.
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _ScaleField(
+                    percent: remote.selected?.percent ?? 100,
+                    onChanged: editable ? notifier.setPercent : null,
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    icon: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: remote.fabric,
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outline,
+                        ),
+                        borderRadius: BorderRadius.circular(4),
                       ),
+                    ),
+                    label: Text(l10n.remoteFabric),
+                    onPressed: remote.sewing
+                        ? null
+                        : () => unawaited(
+                            _pickFabric(context, remote.fabric, notifier),
+                          ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -285,7 +313,7 @@ class RemoteEmbroideryTab extends ConsumerWidget {
             ),
           ),
         ),
-        _Details(remote: remote),
+        _Details(remote: remote, onStitch: notifier.goToStitch),
       ],
     );
   }
@@ -309,6 +337,40 @@ class _PauseButton extends StatelessWidget {
     return remote.sewing && remote.canPause == false
         ? Tooltip(message: l10n.remoteCannotPause, child: button)
         : button;
+  }
+}
+
+/// Goes forward or back through the stitches of a paused job.
+class _StitchButton extends StatelessWidget {
+  const _StitchButton({
+    required this.remote,
+    required this.label,
+    required this.by,
+    required this.onPressed,
+  });
+
+  final RemoteEmbroideryState remote;
+  final String label;
+  final int by;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final stitch = remote.stitch ?? 1;
+    final last = remote.progress?.total ?? 1;
+    final able = remote.canMoveStitch && (by < 0 ? stitch > 1 : stitch < last);
+    return Tooltip(
+      message: remote.canSeek == false
+          ? l10n.remoteCannotSeek
+          : by < 0
+          ? l10n.remoteBack(-by)
+          : l10n.remoteForward(by),
+      child: OutlinedButton(
+        onPressed: able ? onPressed : null,
+        child: Text(label),
+      ),
+    );
   }
 }
 
@@ -346,6 +408,10 @@ class _HoopView extends StatelessWidget {
               ),
             ),
           ),
+          if (remote.needle case final needle?)
+            CustomPaint(
+              painter: CrosshairPainter(hoop: remote.hoop, at: needle),
+            ),
           if (remote.patterns.isEmpty)
             Center(
               child: Text(
@@ -759,9 +825,12 @@ class _FootUpWarning extends StatelessWidget {
 
 /// The pattern selected, how it is placed, and how far the job has got.
 class _Details extends StatelessWidget {
-  const _Details({required this.remote});
+  const _Details({required this.remote, required this.onStitch});
 
   final RemoteEmbroideryState remote;
+
+  /// A stitch was typed to go to.
+  final ValueChanged<int> onStitch;
 
   @override
   Widget build(BuildContext context) {
@@ -771,11 +840,15 @@ class _Details extends StatelessWidget {
     final pattern = remote.selected;
     final placed = pattern?.placed;
     final progress = remote.progress;
+    final stitch = remote.paused ? remote.stitch : null;
     // What the file calls the thread being sewn, or the next one to put on,
     // or the name in Brother's palette of the colour it gives it.
     String? threadName;
-    if (progress != null && progress.thread >= 1) {
-      final thread = progress.thread - 1;
+    // In a pause it is the one at the stitch looked at.
+    final thread = stitch == null
+        ? (progress?.thread ?? 0) - 1
+        : remote.threadOf(stitch);
+    if (progress != null && thread >= 0) {
       final paletteName = switch (remote.threadColors.elementAtOrNull(thread)) {
         final number? => SewingDesign.paletteName(number),
         null => null,
@@ -790,23 +863,30 @@ class _Details extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (progress != null) ...[
-            Text(switch (threadName) {
-              final name? => l10n.remoteProgressNamed(
-                progress.thread,
-                progress.threads,
-                name,
-                progress.sewn,
-                progress.total,
-              ),
-              null => l10n.remoteProgress(
-                progress.thread,
-                progress.threads,
-                progress.sewn,
-                progress.total,
-              ),
-            }),
+            _Progress(
+              // Where the number goes depends on the language.
+              text: (sewn) => switch (threadName) {
+                final name? => l10n.remoteProgressNamed(
+                  thread + 1,
+                  progress.threads,
+                  name,
+                  sewn,
+                  progress.total,
+                ),
+                null => l10n.remoteProgress(
+                  thread + 1,
+                  progress.threads,
+                  sewn,
+                  progress.total,
+                ),
+              },
+              sewn: stitch ?? progress.sewn,
+              onStitch: remote.canMoveStitch ? onStitch : null,
+            ),
             const SizedBox(height: 4),
-            LinearProgressIndicator(value: progress.sewn / progress.total),
+            LinearProgressIndicator(
+              value: (stitch ?? progress.sewn) / progress.total,
+            ),
             const SizedBox(height: 8),
           ],
           Wrap(
@@ -845,4 +925,115 @@ class _Details extends StatelessWidget {
       ),
     );
   }
+}
+
+/// How far the job has got. In a pause the number of the stitch can be typed
+/// over, to go to another.
+class _Progress extends StatelessWidget {
+  const _Progress({
+    required this.text,
+    required this.sewn,
+    required this.onStitch,
+  });
+
+  final String Function(String sewn) text;
+  final int sewn;
+
+  /// Null when there is no going anywhere.
+  final ValueChanged<int>? onStitch;
+
+  /// Not in any name a thread can have.
+  static const _here = '\u0000';
+
+  @override
+  Widget build(BuildContext context) {
+    final go = onStitch;
+    if (go == null) return Text(text('$sewn'));
+    final parts = text(_here).split(_here);
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: parts.first),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: _StitchField(stitch: sewn, onChanged: go),
+          ),
+          TextSpan(text: parts.last),
+        ],
+      ),
+    );
+  }
+}
+
+/// What is typed counts on Enter or on leaving the field.
+class _StitchField extends StatefulWidget {
+  const _StitchField({required this.stitch, required this.onChanged});
+
+  final int stitch;
+  final ValueChanged<int> onChanged;
+
+  @override
+  State<_StitchField> createState() => _StitchFieldState();
+}
+
+class _StitchFieldState extends State<_StitchField> {
+  late final _text = TextEditingController(text: '${widget.stitch}');
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _enter();
+    });
+  }
+
+  @override
+  void didUpdateWidget(_StitchField old) {
+    super.didUpdateWidget(old);
+    if (old.stitch != widget.stitch) _text.text = '${widget.stitch}';
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _enter() {
+    final stitch = int.tryParse(_text.text);
+    // One past either end goes to that end, which may be where it is.
+    _text.text = '${widget.stitch}';
+    if (stitch != null && stitch != widget.stitch) widget.onChanged(stitch);
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: AppLocalizations.of(context).remoteStitchNumber,
+    child: SizedBox(
+      width: 84,
+      child: TextField(
+        controller: _text,
+        focusNode: _focus,
+        textAlign: TextAlign.right,
+        keyboardType: TextInputType.number,
+        inputFormatters: [
+          FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(7),
+        ],
+        decoration: const InputDecoration(
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          border: OutlineInputBorder(),
+        ),
+        onSubmitted: (_) => _enter(),
+        // Before the button that was pressed instead does its work.
+        onTapOutside: (_) {
+          _enter();
+          _focus.unfocus();
+        },
+      ),
+    ),
+  );
 }

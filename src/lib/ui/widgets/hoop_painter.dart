@@ -64,7 +64,9 @@ class HoopPainter extends CustomPainter {
   );
 
   /// Pixels per 0.1 mm for a view of [size].
-  double scaleFor(Size size) => math.max(
+  double scaleFor(Size size) => scaleOf(hoop, size);
+
+  static double scaleOf(Hoop hoop, Size size) => math.max(
     0,
     math.min(
       (size.width - 24) / (hoop.width + 2 * _frame),
@@ -198,4 +200,49 @@ class HoopPainter extends CustomPainter {
       old.oneColor != oneColor ||
       old.fabric != fabric ||
       old.fits != fits;
+}
+
+/// Marks one point in what a [HoopPainter] draws: lines across the whole hoop,
+/// which meet round it and leave it free.
+class CrosshairPainter extends CustomPainter {
+  const CrosshairPainter({required this.hoop, required this.at});
+
+  final Hoop hoop;
+  final NeedlePoint at;
+
+  static const _color = Color(0xFFD50000);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = HoopPainter.scaleOf(hoop, size);
+    if (scale <= 0) return;
+    final middle = size.center(Offset.zero);
+    final point = middle + Offset(at.x * scale, -at.y * scale);
+    final ends = Rect.fromCenter(
+      center: middle,
+      width: (hoop.width + 2 * HoopPainter._frame) * scale,
+      height: (hoop.height + 2 * HoopPainter._frame) * scale,
+    );
+    const radius = 8.0;
+    const gap = 3.0;
+    // A light edge shows it on dark fabric and among red stitches.
+    for (final (color, width) in const [
+      (Color(0xCCFFFFFF), 4.0),
+      (_color, 1.5),
+    ]) {
+      final pen = Paint()
+        ..color = color
+        ..strokeWidth = width
+        ..style = PaintingStyle.stroke;
+      canvas
+        ..drawLine(Offset(ends.left, point.dy), point.translate(-gap, 0), pen)
+        ..drawLine(point.translate(gap, 0), Offset(ends.right, point.dy), pen)
+        ..drawLine(Offset(point.dx, ends.top), point.translate(0, -gap), pen)
+        ..drawLine(point.translate(0, gap), Offset(point.dx, ends.bottom), pen)
+        ..drawCircle(point, radius, pen);
+    }
+  }
+
+  @override
+  bool shouldRepaint(CrosshairPainter old) => old.hoop != hoop || old.at != at;
 }

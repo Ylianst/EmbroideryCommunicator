@@ -974,10 +974,8 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     SewingDesign design, {
     void Function(SewingProgress progress)? onProgress,
     void Function(String text)? onWaiting,
-    bool Function()? stopRequested,
-    void Function({required bool canPause})? onStarted,
-    bool Function()? pauseRequested,
-    void Function()? onPaused,
+    JobControl control = const JobControl(),
+    bool startPaused = false,
   }) async {
     final controller = _controller;
     final engine = controller?.engine;
@@ -1002,10 +1000,8 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
             link,
             design,
             onProgress: onProgress,
-            stopRequested: stopRequested,
-            onStarted: onStarted,
-            pauseRequested: pauseRequested,
-            onPaused: onPaused,
+            control: control,
+            startPaused: startPaused,
           );
         } finally {
           await link.dispose();

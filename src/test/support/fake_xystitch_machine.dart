@@ -37,6 +37,12 @@ class FakeXystitchMachine extends FakeMachine {
   /// Whether it knows `pause` and `resume`, as V5.05 does.
   bool canPause = true;
 
+  /// Whether it knows `seek` and `where`, as V5.06 does.
+  bool canSeek = true;
+
+  /// How long it takes to move the hoop for a `seek`.
+  Duration moving = Duration.zero;
+
   /// How long V5.03 takes over each block it sews.
   Duration? sewing;
 
@@ -75,6 +81,18 @@ class FakeXystitchMachine extends FakeMachine {
   Completer<void>? _pause;
   bool get paused => _pause != null;
 
+  /// Where `seek` took the hoop, and the stitches sewn since the last.
+  final List<(int, int)> seeks = [];
+  int _sewnSince = 0;
+
+  /// Goes up when what was laid down is forgotten.
+  int _epoch = 0;
+
+  /// A block sent before the last one was answered spoils both on the real
+  /// machine.
+  bool tooSoon = false;
+  bool _unanswered = false;
+
   bool inSession = false;
   int _sequence = 0;
   bool _busy = false;
@@ -85,6 +103,7 @@ class FakeXystitchMachine extends FakeMachine {
   int _y = 0;
 
   void _reply(int code, List<int> body) {
+    _unanswered = false;
     if (!isOpen || (loseReply?.call(code) ?? false)) return;
     final out = [code, body.length + 4, ...body];
     final sum = Xystitch.crc(out);
@@ -124,6 +143,14 @@ class FakeXystitchMachine extends FakeMachine {
       return;
     }
     if (loseBlock?.call(data) ?? false) return;
+    if (takesAhead && data[2] >= Xystitch.pause) {
+      if (_unanswered) tooSoon = true;
+      _unanswered = true;
+      // Not before send() is over, like any answer on a real line.
+      unawaited(Future(() => _steer(data)));
+      return;
+    }
+    if (_unanswered) tooSoon = true;
     if (takesAhead && data[2] == Xystitch.halt) {
       halts++;
       _busy = false;
@@ -132,8 +159,8 @@ class FakeXystitchMachine extends FakeMachine {
       );
       return;
     }
-    if (data[2] == Xystitch.pause || data[2] == Xystitch.resume) {
-      _steer(data[2]);
+    if (data[2] >= Xystitch.pause) {
+      _reply(Xystitch.nack, [Xystitch.nackCommand, _sequence]);
       return;
     }
     if (_busy) {
@@ -153,9 +180,21 @@ class FakeXystitchMachine extends FakeMachine {
     }
   }
 
-  void _steer(int command) {
-    if (!takesAhead || !canPause) {
+  void _steer(Uint8List data) {
+    final command = data[2];
+    final newer = command == Xystitch.seek || command == Xystitch.where;
+    if (!canPause || newer && !canSeek) {
       _reply(Xystitch.nack, [Xystitch.nackCommand, _sequence]);
+      return;
+    }
+    if (command == Xystitch.where) {
+      _reply(Xystitch.whereabouts, [
+        for (var shift = 24; shift >= 0; shift -= 8) _sewnSince >> shift & 0xFF,
+      ]);
+      return;
+    }
+    if (command == Xystitch.seek) {
+      unawaited(_seek(ByteData.sublistView(data)));
       return;
     }
     pauses.add(command);
@@ -170,6 +209,25 @@ class FakeXystitchMachine extends FakeMachine {
     }
   }
 
+  Future<void> _seek(ByteData block) async {
+    if (_pause == null) {
+      _reply(Xystitch.nack, [Xystitch.nackBusy, _sequence]);
+      return;
+    }
+    _say(Xystitch.statusMoving, 'Moving the hoop');
+    _epoch++;
+    _laid.clear();
+    _busy = false;
+    _sewnSince = 0;
+    if (_done != _taken) {
+      _done = _taken;
+      _answer(Xystitch.done, room: false);
+    }
+    await Future<void>.delayed(moving);
+    seeks.add((block.getInt16(3), block.getInt16(5)));
+    if (inSession) _say(Xystitch.statusPaused, 'Paused by the computer');
+  }
+
   void _answer(int code, {required bool room}) => _reply(code, [
     (code == Xystitch.done ? _done : _taken) & 0xFF,
     room ? 1 : 0,
@@ -180,7 +238,9 @@ class FakeXystitchMachine extends FakeMachine {
   void _lay(Uint8List data) {
     final starting = data[2] == Xystitch.start;
     if (starting) {
-      _taken = _done = 0;
+      _taken = _done = _sewnSince = 0;
+      _pause = null;
+      _epoch++;
       _laid.clear();
     } else {
       if (!inSession) {
@@ -208,13 +268,13 @@ class FakeXystitchMachine extends FakeMachine {
   }
 
   Future<void> _sewLaid(Uint8List? then) async {
-    final session = sessions;
+    final epoch = _epoch;
     for (final block in _laid.toList()) {
       if (sewing != null) await Future<void>.delayed(sewing!);
       while (_pause != null) {
         await _pause!.future;
       }
-      if (!inSession || sessions != session) return;
+      if (!inSession || epoch != _epoch) return;
       await _commands(block);
       _done++;
       _answer(Xystitch.done, room: false);
@@ -226,7 +286,7 @@ class FakeXystitchMachine extends FakeMachine {
       return;
     }
     final hoop = await _commands(then);
-    if (hoop == null) return;
+    if (hoop == null || epoch != _epoch) return;
     _busy = false;
     if (hoop.isNotEmpty) {
       _reply(Xystitch.done, [0, ...hoop]);
@@ -286,6 +346,7 @@ class FakeXystitchMachine extends FakeMachine {
           _y = view.getInt16(at + 3);
         case Xystitch.stitch:
           sewn.last.add((_x, _y));
+          _sewnSince++;
         case Xystitch.setSpeed:
           speeds.add(data[at + 1]);
         case Xystitch.stop:

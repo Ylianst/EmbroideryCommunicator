@@ -172,7 +172,7 @@ void main() {
           link,
           design,
           onProgress: (p) => stop = p.sewn > 0,
-          stopRequested: () => stop,
+          control: JobControl(stopRequested: () => stop),
         );
         expect(complete, isFalse);
         expect(machine.sewn.single, hasLength(41));
@@ -275,7 +275,11 @@ void main() {
         return Completer<void>().future;
       };
       expect(
-        await sewDesign(link, design, stopRequested: () => stop),
+        await sewDesign(
+          link,
+          design,
+          control: JobControl(stopRequested: () => stop),
+        ),
         isFalse,
       );
       expect(machine.halts, 1);
@@ -289,19 +293,24 @@ void main() {
       final complete = await sewDesign(
         link,
         design,
-        onStarted: ({required canPause}) => expect(canPause, isTrue),
         onProgress: (p) {
           if (p.sewn == 82 && sewnAtRest.isEmpty) pause = true;
         },
-        pauseRequested: () => pause,
-        onPaused: () async {
-          // The block that was being sewn is let finish.
-          await Future<void>.delayed(const Duration(milliseconds: 30));
-          sewnAtRest.add(machine.sewn.single.length);
-          await Future<void>.delayed(const Duration(milliseconds: 100));
-          sewnAtRest.add(machine.sewn.single.length);
-          pause = false;
-        },
+        control: JobControl(
+          onStarted: ({required canPause, required canSeek}) {
+            expect(canPause, isTrue);
+            expect(canSeek, isTrue);
+          },
+          pauseRequested: () => pause,
+          onPaused: (sewn) async {
+            // The block that was being sewn is let finish.
+            await Future<void>.delayed(const Duration(milliseconds: 30));
+            sewnAtRest.add(machine.sewn.single.length);
+            await Future<void>.delayed(const Duration(milliseconds: 100));
+            sewnAtRest.add(machine.sewn.single.length);
+            pause = false;
+          },
+        ),
       );
       expect(complete, isTrue);
       expect(sewnAtRest, hasLength(2));
@@ -327,8 +336,10 @@ void main() {
           pause = true;
           machine.loseReply = (code) => code == Xystitch.status && ++lost <= 5;
         },
-        pauseRequested: () => pause,
-        onPaused: () => pause = false,
+        control: JobControl(
+          pauseRequested: () => pause,
+          onPaused: (_) => pause = false,
+        ),
       );
       expect(complete, isTrue);
       expect(lost, greaterThan(5));
@@ -344,9 +355,11 @@ void main() {
         link,
         design,
         onProgress: (p) => pause = p.sewn >= 82,
-        pauseRequested: () => pause,
-        onPaused: () => stop = true,
-        stopRequested: () => stop,
+        control: JobControl(
+          pauseRequested: () => pause,
+          onPaused: (_) => stop = true,
+          stopRequested: () => stop,
+        ),
       );
       expect(complete, isFalse);
       expect(machine.halts, 1);
@@ -360,8 +373,10 @@ void main() {
       final complete = await sewDesign(
         link,
         design,
-        onStarted: ({required canPause}) => can = canPause,
-        pauseRequested: () => true,
+        control: JobControl(
+          onStarted: ({required canPause, required canSeek}) => can = canPause,
+          pauseRequested: () => true,
+        ),
       );
       expect(complete, isTrue);
       expect(can, isFalse);
@@ -382,11 +397,232 @@ void main() {
       );
       addTearDown(heard.dispose);
       expect(
-        await sewDesign(heard, design, stopRequested: () => false),
+        await sewDesign(
+          heard,
+          design,
+          control: JobControl(stopRequested: () => false),
+        ),
         isTrue,
       );
       expect(asked, hasLength(2));
       expect(asked, everyElement(startsWith('Change the thread')));
+    });
+
+    group('going on from another stitch', () {
+      final flat = [for (final t in design.threads) ...positions(t)];
+      late bool pause;
+      late int? chosen;
+      late List<int?> rests;
+      late List<int> moves;
+      late void Function(int? sewn) atRest;
+      late void Function(int stitch) there;
+
+      setUp(() {
+        pause = false;
+        chosen = null;
+        rests = [];
+        moves = [];
+        atRest = (_) {};
+        there = (_) {};
+        machine.sewing = const Duration(milliseconds: 10);
+      });
+
+      Future<bool> sew({
+        bool startPaused = false,
+        bool Function()? stop,
+        void Function(SewingProgress)? onProgress,
+      }) => sewDesign(
+        link,
+        design,
+        startPaused: startPaused,
+        onProgress: onProgress,
+        control: JobControl(
+          stopRequested: stop,
+          pauseRequested: () => pause,
+          stitchRequested: () => chosen,
+          onPaused: (sewn) {
+            rests.add(sewn);
+            atRest(sewn);
+          },
+          onMoved: (stitch) {
+            moves.add(stitch);
+            there(stitch);
+          },
+          onResumed: () => chosen = null,
+        ),
+      );
+
+      test('sews a part again without another thread', () async {
+        atRest = (_) => chosen = 30;
+        there = (stitch) {
+          if (stitch == 30) {
+            chosen = 29;
+          } else {
+            pause = false;
+          }
+        };
+        final seen = <int>[];
+        final complete = await sew(
+          onProgress: (p) {
+            seen.add(p.sewn);
+            if (p.sewn == 82 && rests.isEmpty) pause = true;
+          },
+        );
+        expect(complete, isTrue);
+        final before = rests.single!;
+        expect(before, inInclusiveRange(82, 41 * 5));
+        expect(moves, [30, 29]);
+        expect(machine.seeks, [flat[29], flat[28]]);
+        expect(machine.sewn, [
+          [...flat.take(before), ...flat.sublist(28, 41 * 6)],
+          [flat.last],
+        ]);
+        expect(machine.stops, [(1, 2), (2, 2)]);
+        // The progress is that of the design, not of what was sent.
+        expect(seen.last, flat.length);
+        expect(seen, contains(28 + 41));
+        expect(machine.tooSoon, isFalse);
+      });
+
+      test('asks for the thread of another color, both ways', () async {
+        var first = true;
+        machine.button = (thread) async {
+          if (thread == 2 && first) {
+            first = false;
+            pause = true;
+            await Completer<void>().future;
+          }
+        };
+        atRest = (_) => chosen = flat.length;
+        there = (_) => pause = false;
+        expect(await sew(), isTrue);
+        // It was on the way to this one already, but nobody can say whether
+        // the thread had been changed.
+        expect(machine.stops, [(1, 2), (2, 2), (2, 2)]);
+        expect(rests, [41 * 6]);
+        expect(machine.sewn.last, [flat.last]);
+
+        machine
+          ..stops.clear()
+          ..sewn.clear()
+          ..seeks.clear();
+        first = true;
+        chosen = null;
+        atRest = (_) => chosen = 246;
+        expect(await sew(), isTrue);
+        // Back to the thread that sewed last, but it may be off by now.
+        expect(machine.stops, [(1, 2), (2, 2), (1, 2), (2, 2)]);
+        expect(machine.sewn.reversed.take(2), [
+          [flat.last],
+          [flat[245]],
+        ]);
+      });
+
+      test('starts from a chosen stitch', () async {
+        pause = true;
+        chosen = 1;
+        there = (stitch) {
+          if (stitch == 1) {
+            chosen = 200;
+          } else {
+            pause = false;
+          }
+        };
+        final seen = <(int, int)>[];
+        expect(
+          await sew(
+            startPaused: true,
+            onProgress: (p) => seen.add((p.thread, p.sewn)),
+          ),
+          isTrue,
+        );
+        expect(rests, [0]);
+        expect(moves, [1, 200]);
+        expect(seen.take(2), [(1, 0), (1, 199)]);
+        expect(machine.stops, [(1, 2), (2, 2)]);
+        expect(machine.sewn, [
+          flat.sublist(199, 41 * 6),
+          [flat.last],
+        ]);
+        expect(machine.tooSoon, isFalse);
+      });
+
+      test('starts from the last color', () async {
+        pause = true;
+        chosen = flat.length;
+        there = (_) => pause = false;
+        expect(await sew(startPaused: true), isTrue);
+        expect(machine.stops, [(2, 2)]);
+        expect(machine.sewn, [
+          [flat.last],
+        ]);
+      });
+
+      test('goes where it was last sent, though it was to go on', () async {
+        machine.moving = const Duration(milliseconds: 40);
+        pause = true;
+        chosen = 10;
+        there = (stitch) {
+          if (stitch != 10) return;
+          chosen = 50;
+          pause = false;
+        };
+        expect(await sew(startPaused: true), isTrue);
+        expect(moves, [10, 50]);
+        expect(machine.sewn.first, flat.sublist(49, 41 * 6));
+      });
+
+      test('gets there when answers are lost', () async {
+        var lost = 0;
+        pause = true;
+        chosen = 100;
+        machine.loseReply = (code) =>
+            machine.paused && code == Xystitch.status && ++lost % 3 == 1;
+        there = (_) => pause = false;
+        expect(await sew(startPaused: true), isTrue);
+        expect(machine.sewn.first, flat.sublist(99, 41 * 6));
+      });
+
+      test('can be stopped before anything is sewn', () async {
+        var stop = false;
+        pause = true;
+        chosen = 5;
+        there = (_) => stop = true;
+        expect(await sew(startPaused: true, stop: () => stop), isFalse);
+        expect(machine.halts, 1);
+        expect(machine.sewn, isEmpty);
+        expect(machine.inSession, isFalse);
+      });
+
+      test('needs V5.06, and lets go of an older machine', () async {
+        machine.canSeek = false;
+        pause = true;
+        chosen = 5;
+        await expectLater(
+          sew(startPaused: true),
+          failsWith(XystitchFailure.cannotSeek),
+        );
+        expect(machine.inSession, isFalse);
+      });
+
+      test('V5.05 still pauses, and says nothing of where', () async {
+        machine.canSeek = false;
+        atRest = (_) {
+          chosen = 3;
+          pause = false;
+        };
+        expect(
+          await sew(
+            onProgress: (p) {
+              if (p.sewn == 82 && rests.isEmpty) pause = true;
+            },
+          ),
+          isTrue,
+        );
+        expect(rests, [null]);
+        expect(moves, isEmpty);
+        expect(machine.sewn, [for (final t in design.threads) positions(t)]);
+      });
     });
 
     test('stops after all of the design has been sent', () async {
@@ -397,7 +633,7 @@ void main() {
         link,
         one,
         onProgress: (p) => stop = p.sewn >= 82,
-        stopRequested: () => stop,
+        control: JobControl(stopRequested: () => stop),
       );
       expect(complete, isFalse);
       expect(machine.sewn.single.length, lessThan(one.stitchCount));

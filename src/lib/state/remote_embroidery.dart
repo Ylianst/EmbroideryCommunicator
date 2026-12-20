@@ -135,6 +135,15 @@ class RemoteEmbroideryState {
 
   /// Whether the machine is to stand still, which it may not do at once.
   final bool paused;
+
+  /// Whether the firmware can go on from another stitch, once a job has found
+  /// out.
+  final bool? canSeek;
+
+  /// In a pause, the stitch the needle is at, or the one it is on its way to.
+  /// They count from 1 through everything in the hoop, in the order sewn. Null
+  /// until the machine has come to rest.
+  final int? stitch;
   final SewingProgress? progress;
 
   /// What the machine is waiting for, or how the last job ended.
@@ -152,6 +161,8 @@ class RemoteEmbroideryState {
     this.stopping = false,
     this.canPause,
     this.paused = false,
+    this.canSeek,
+    this.stitch,
     this.progress,
     this.message,
     this.failed = false,
@@ -194,10 +205,53 @@ class RemoteEmbroideryState {
     return oneColor ? all.take(1).toList() : all;
   }
 
+  /// The pattern [stitch] is in, counted from 1 through all of them.
+  HoopPattern? patternAt(int stitch) {
+    var left = stitch;
+    for (final p in patterns) {
+      left -= p.placed.stitchCount;
+      if (left <= 0) return p;
+    }
+    return patterns.lastOrNull;
+  }
+
+  /// The thread [stitch] is sewn with, counted from 0 as in [threadNames].
+  int threadOf(int stitch) {
+    if (oneColor) return 0;
+    var thread = 0;
+    var left = stitch;
+    for (final p in patterns) {
+      final placed = p.placed;
+      if (left <= placed.stitchCount) {
+        return thread + placed.threadAt(math.max(1, left) - 1);
+      }
+      left -= placed.stitchCount;
+      thread += placed.threads.length;
+    }
+    return math.max(0, thread - 1);
+  }
+
+  /// Where the needle is while the job is paused, or on its way to.
+  NeedlePoint? get needle {
+    final stitch = this.stitch;
+    if (!sewing || !paused || stitch == null) return null;
+    var left = stitch;
+    for (final p in patterns) {
+      final placed = p.placed;
+      if (left <= placed.stitchCount) return placed.stitchAt(left - 1);
+      left -= placed.stitchCount;
+    }
+    return null;
+  }
+
   /// The machine is waiting for its presser foot to be lowered. It does not
   /// say when that has been done, so this is true until it has begun to sew.
   bool get footUp =>
       sewing && !stopping && (message?.startsWith(Xystitch.footUp) ?? false);
+
+  /// Whether another stitch to go on from can be chosen now.
+  bool get canMoveStitch =>
+      sewing && paused && !stopping && canSeek == true && stitch != null;
 
   /// Nothing about a job is kept, nor what was said about the last one.
   RemoteEmbroideryState _idle({
@@ -224,11 +278,17 @@ class RemoteEmbroideryState {
     bool? stopping,
     bool? canPause,
     bool? paused,
+    bool? canSeek,
+    int? Function()? stitch,
     SewingProgress? progress,
     String? message,
   }) => RemoteEmbroideryState(
     patterns: patterns,
-    selectedId: selectedId,
+    // The pattern being looked at is the one selected.
+    selectedId: switch (stitch?.call()) {
+      final stitch? => patternAt(stitch)?.id,
+      null => selectedId,
+    },
     hoop: hoop,
     fabric: fabric,
     coarse: coarse,
@@ -237,6 +297,8 @@ class RemoteEmbroideryState {
     stopping: stopping ?? this.stopping,
     canPause: canPause ?? this.canPause,
     paused: paused ?? this.paused,
+    canSeek: canSeek ?? this.canSeek,
+    stitch: stitch == null ? this.stitch : stitch(),
     progress: progress ?? this.progress,
     message: message,
   );
@@ -258,6 +320,10 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
   static const coarseStep = 100;
 
   int _nextId = 0;
+
+  /// What is being sewn, and the stitch to go on from if one was chosen.
+  SewingDesign? _design;
+  int? _chosen;
 
   AppLocalizations get _l10n => resolveAppLocalizations(ref);
 
@@ -421,13 +487,41 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
   /// Has the machine stand still after the stitch it is making, or go on.
   void togglePause() {
     if (!state.sewing || state.stopping || state.canPause != true) return;
+    final from = _chosen;
     state = state._job(
       paused: !state.paused,
-      message: state.paused ? _l10n.remoteUnpausing : _l10n.remotePausing,
+      message: state.paused
+          ? from == null
+                ? _l10n.remoteUnpausing
+                : _l10n.remoteGoingOnFrom(from)
+          // It may not have gone on yet after the last one.
+          : state.stitch == null
+          ? _l10n.remotePausing
+          : from == null
+          ? _l10n.remotePausedChoose
+          : _l10n.remotePausedAt(from),
     );
   }
 
-  Future<void> embroider() async {
+  /// Takes the hoop to the stitch so many further on, or back.
+  void moveStitch(int by) {
+    if (state.stitch case final stitch?) goToStitch(stitch + by);
+  }
+
+  /// Takes the hoop to [stitch], or the nearest there is, to go on from there.
+  void goToStitch(int stitch) {
+    final design = _design;
+    if (design == null || !state.canMoveStitch) return;
+    final to = stitch.clamp(1, design.stitchCount);
+    if (to == state.stitch) return;
+    _chosen = to;
+    state = state._job(stitch: () => to, message: _l10n.remoteMovingHoop);
+  }
+
+  /// Opens a session that begins paused, to choose the stitch to start from.
+  Future<void> startFrom() => embroider(startPaused: true);
+
+  Future<void> embroider({bool startPaused = false}) async {
     if (state.patterns.isEmpty || state.sewing || !state.fits) return;
     // One job, so that the machine counts the threads of them all.
     final design = state.together;
@@ -438,7 +532,13 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
       );
       return;
     }
-    state = state._idle()._job(message: _l10n.remotePreparing);
+    _design = design;
+    // The hoop goes to the first stitch, until another is chosen.
+    _chosen = startPaused ? 1 : null;
+    state = state._idle()._job(
+      paused: startPaused,
+      message: _l10n.remotePreparing,
+    );
     String message;
     var failed = true;
     try {
@@ -446,22 +546,64 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
           .read(machineSessionProvider.notifier)
           .sew(
             design,
-            stopRequested: () => !ref.mounted || state.stopping,
-            onStarted: ({required canPause}) {
-              if (!ref.mounted) return;
-              state = state._job(canPause: canPause, message: state.message);
-            },
-            pauseRequested: () => ref.mounted && state.paused,
-            onPaused: () {
-              if (!ref.mounted || state.stopping || !state.paused) return;
-              state = state._job(message: _l10n.remotePaused);
-            },
+            startPaused: startPaused,
+            control: JobControl(
+              stopRequested: () => !ref.mounted || state.stopping,
+              onStarted: ({required canPause, required canSeek}) {
+                if (!ref.mounted) return;
+                state = state._job(
+                  canPause: canPause,
+                  canSeek: canSeek,
+                  message: state.message,
+                );
+              },
+              pauseRequested: () => ref.mounted && state.paused,
+              stitchRequested: () => _chosen,
+              onPaused: (sewn) {
+                if (!ref.mounted) return;
+                final progress = state.progress;
+                state = state._job(
+                  stitch: () =>
+                      sewn == null ? null : _chosen ?? math.max(1, sewn),
+                  progress: sewn == null || progress == null
+                      ? null
+                      : (
+                          thread: progress.thread,
+                          threads: progress.threads,
+                          sewn: sewn,
+                          total: progress.total,
+                        ),
+                  message: state.stopping || !state.paused || _chosen != null
+                      ? state.message
+                      : sewn == null
+                      ? _l10n.remotePaused
+                      : _l10n.remotePausedChoose,
+                );
+              },
+              onMoved: (stitch) {
+                if (!ref.mounted ||
+                    state.stopping ||
+                    !state.paused ||
+                    stitch != _chosen) {
+                  return;
+                }
+                state = state._job(message: _l10n.remotePausedAt(stitch));
+              },
+              onResumed: () {
+                _chosen = null;
+                if (!ref.mounted) return;
+                state = state._job(stitch: () => null, message: state.message);
+              },
+            ),
             onWaiting: (text) {
               if (!ref.mounted) return;
               // What to press is still worth knowing once Stop was pressed,
               // but not instead of what that leaves to do. After a pause the
               // machine says it again.
-              if (state.stopping || state.paused) return;
+              if (state.stopping ||
+                  state.paused && !text.startsWith(Xystitch.needleDown)) {
+                return;
+              }
               state = state._job(message: text);
             },
             onProgress: (progress) {
@@ -488,6 +630,7 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
         // The machine's own words, as the protocol asks.
         XystitchFailure.aborted => _l10n.remoteAborted(e.detail),
         XystitchFailure.doesNotFit => _l10n.remoteFittedHoopTooSmall(e.detail),
+        XystitchFailure.cannotSeek => _l10n.remoteCannotSeek,
       };
     } catch (_) {
       if (!ref.mounted) return;

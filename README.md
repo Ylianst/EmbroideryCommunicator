@@ -56,7 +56,7 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
   into a single color, to be sewn without stopping for thread changes. What is in
   the hoop can also be saved as one PES or EXP file. Sewing needs a direct serial connection and
   sewing machine firmware 5.04. Version 5.03 may work, but 5.04 is recommended.
-  Pausing needs 5.05.
+  Pausing needs 5.05, and going on from another stitch 5.06.
   See the [release notes](docs/ReleaseNotes.md).
 
 ## Tested Machines

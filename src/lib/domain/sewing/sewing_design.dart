@@ -201,6 +201,29 @@ class SewingDesign {
 
   late final int stitchCount = threads.fold(0, (n, t) => n + t.length);
 
+  late final List<int> _starts = [
+    for (var i = 0, n = 0; i < threads.length; n += threads[i++].length) n,
+  ];
+
+  /// How many stitches there are before the first of thread [thread].
+  int stitchesBefore(int thread) => _starts[thread];
+
+  /// The thread stitch [n] is sewn with. Both count from 0, the stitches
+  /// through all the threads. After the last stitch it is the last thread.
+  int threadAt(int n) {
+    var i = threads.length - 1;
+    while (i > 0 && _starts[i] > n) {
+      i--;
+    }
+    return i;
+  }
+
+  /// Where stitch [n] goes, counted as in [threadAt].
+  NeedlePoint stitchAt(int n) {
+    final thread = threadAt(n);
+    return threads[thread][n - _starts[thread]];
+  }
+
   /// The box round every needle position, in 0.1 mm. [Rect.top] is the
   /// smallest y, which is the side nearest the person sewing.
   late final Rect bounds = _bounds();

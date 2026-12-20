@@ -516,6 +516,10 @@ void main() {
       expect(state().message, 'Pausing after this stitch');
       await until(() => state().message!.startsWith('Paused.'));
       expect(machine.paused, isTrue);
+      // The needle is still at the last one of the first thread.
+      expect(state().stitch, 3);
+      expect(state().progress!.sewn, 3);
+      expect(state().needle, isNotNull);
 
       notifier.togglePause();
       expect(state().paused, isFalse);
@@ -526,6 +530,85 @@ void main() {
       expect(state().message, 'Finished: 7 stitches');
       expect(state().paused, isFalse);
       expect(state().canPause, isNull);
+    });
+
+    test(
+      'looks for a stitch in all the patterns and goes on from it',
+      () async {
+        Future<void> until(bool Function() ready) async {
+          while (!ready()) {
+            await Future<void>.delayed(const Duration(milliseconds: 1));
+          }
+        }
+
+        notifier.addFile(_exp, 'M.exp');
+        final [first, second] = state().patterns;
+        final design = state().together;
+        (int, int) at(int stitch) {
+          final p = design.stitchAt(stitch - 1);
+          return (p.x.round(), p.y.round());
+        }
+
+        expect(state().selectedId, second.id);
+        notifier.goToStitch(3); // there is no job
+        expect(state().stitch, isNull);
+
+        final job = notifier.startFrom();
+        expect(state().sewing, isTrue);
+        expect(state().paused, isTrue);
+        await until(
+          () =>
+              state().message ==
+              'Paused at stitch 1. Press Unpause '
+                  'to sew from this stitch on.',
+        );
+        expect(state().stitch, 1);
+        expect(state().selectedId, first.id);
+        expect(machine.seeks, [at(1)]);
+        expect(machine.sewn, isEmpty);
+
+        notifier.moveStitch(-1); // there is none
+        expect(state().stitch, 1);
+        notifier.moveStitch(10);
+        expect(state().stitch, 11);
+        expect(state().message, 'Moving the hoop…');
+        expect(state().selectedId, second.id);
+        expect((state().needle!.x.round(), state().needle!.y.round()), at(11));
+        await until(() => state().message!.startsWith('Paused at stitch 11'));
+        expect(machine.seeks.last, at(11));
+        notifier.goToStitch(5000);
+        expect(state().stitch, 14);
+        notifier.moveStitch(-10);
+        expect(state().stitch, 4);
+        expect(state().selectedId, first.id);
+
+        // At once, with the hoop still on its way, and after a second thought.
+        notifier
+          ..togglePause()
+          ..togglePause();
+        expect(state().message, startsWith('Paused at stitch 4.'));
+        notifier.togglePause();
+        expect(state().message, startsWith('Going on from stitch 4.'));
+        await job;
+        expect(state().message, 'Finished: 14 stitches');
+        expect(state().stitch, isNull);
+        expect(machine.seeks.last, at(4));
+        expect(
+          [for (final t in machine.sewn) ...t],
+          [for (var i = 4; i <= 14; i++) at(i)],
+        );
+        expect(machine.stops, [(2, 4), (3, 4), (4, 4)]);
+        expect(machine.tooSoon, isFalse);
+      },
+    );
+
+    test('older firmware cannot start from a stitch', () async {
+      machine.canSeek = false;
+      await notifier.startFrom();
+      expect(state().failed, isTrue);
+      expect(state().message, contains('5.06'));
+      expect(machine.inSession, isFalse);
+      expect(session().busy, isFalse);
     });
 
     test('a machine that cannot pause is not asked to', () async {
@@ -732,10 +815,10 @@ void main() {
       }
 
       expect(find.text('Scale:'), findsOneWidget);
-      expect(
-        tester.getRect(field).left,
-        greaterThan(tester.getRect(find.text('Embroider')).right),
-      );
+      // After the buttons, on a line of its own if the window is narrow.
+      final button = tester.getRect(find.text('Embroider'));
+      final scale = tester.getRect(field);
+      expect(scale.left > button.right || scale.top > button.bottom, isTrue);
       expect(tester.widget<TextField>(field).enabled, isFalse);
 
       notifier.addFile(_exp, 'a.exp');
@@ -1218,6 +1301,96 @@ void main() {
         const RemoteEmbroideryState(sewing: true, canPause: true, stopping: true),
       );
       expect(works('Pause'), isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a paused job can be moved through', (tester) async {
+      await open(tester);
+      final notifier = container.read(remoteEmbroideryProvider.notifier)
+        ..addFile(_exp, 'L.exp')
+        ..addFile(_exp, 'M.exp');
+      RemoteEmbroideryState state() => container.read(remoteEmbroideryProvider);
+      final patterns = state().patterns;
+      Future<void> show({
+        int? stitch,
+        bool paused = true,
+        bool can = true,
+      }) async {
+        // ignore: invalid_use_of_protected_member
+        notifier.state = RemoteEmbroideryState(
+          patterns: patterns,
+          selectedId: patterns.first.id,
+          sewing: true,
+          paused: paused,
+          canPause: true,
+          canSeek: can,
+          stitch: stitch,
+          progress: (thread: 1, threads: 4, sewn: 2, total: 14),
+        );
+        await tester.pump();
+      }
+
+      const labels = ['Fwd10', 'Fwd', 'Bk', 'Bk10'];
+      Finder button(String label) => find.ancestor(
+        of: find.text(label),
+        matching: find.bySubtype<ButtonStyleButton>(),
+      );
+      bool works(String label) =>
+          tester.widget<ButtonStyleButton>(button(label)).onPressed != null;
+      CrosshairPainter? cross() => tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.painter)
+          .whereType<CrosshairPainter>()
+          .firstOrNull;
+      final number = find.descendant(
+        of: find.textContaining('Thread 1 of 4'),
+        matching: find.byType(TextField),
+      );
+
+      for (final label in labels) {
+        expect(find.text(label), findsNothing);
+      }
+      expect(cross(), isNull);
+      await show(paused: false);
+      expect(works('Start From'), isFalse);
+      expect(find.text('Fwd'), findsNothing);
+      expect(find.text('Thread 1 of 4, stitch 2 of 14'), findsOneWidget);
+
+      await show(); // not at rest yet
+      expect([for (final l in labels) works(l)], everyElement(isFalse));
+      await show(stitch: 2, can: false);
+      expect([for (final l in labels) works(l)], everyElement(isFalse));
+      expect(
+        find.byTooltip(
+          'Starting from a chosen stitch needs sewing machine firmware 5.06',
+        ),
+        findsNWidgets(4),
+      );
+
+      await show(stitch: 2);
+      expect([for (final l in labels) works(l)], everyElement(isTrue));
+      final lefts = [
+        for (final l in ['Unpause', ...labels]) tester.getTopLeft(button(l)),
+      ];
+      for (var i = 1; i < lefts.length; i++) {
+        expect(
+          lefts[i].dy > lefts[i - 1].dy || lefts[i].dx > lefts[i - 1].dx,
+          isTrue,
+        );
+      }
+      expect(cross()!.at, same(patterns.first.placed.stitchAt(1)));
+
+      expect(tester.widget<TextField>(number).controller!.text, '2');
+      // Nothing is sewing, so this is only what the screen makes of it.
+      await tester.tap(number);
+      await tester.enterText(number, '12a');
+      expect(tester.widget<TextField>(number).controller!.text, '12');
+
+      await show(stitch: 14);
+      expect([for (final l in labels) works(l)], [false, false, true, true]);
+      expect(cross()!.at, same(patterns.last.placed.stitchAt(6)));
+      await show(stitch: 1);
+      expect([for (final l in labels) works(l)], [true, true, false, false]);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

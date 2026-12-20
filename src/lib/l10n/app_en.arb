@@ -868,6 +868,47 @@
   "remotePaused": "Paused. Press Unpause to go on. The machine then needs its reverse button held down until it sews.",
   "remoteUnpausing": "Going on. Hold the machine's reverse button down until it sews.",
   "remoteCannotPause": "Pausing needs sewing machine firmware 5.05",
+  "remoteStartFrom": "Start From",
+  "remoteFwd10": "Fwd10",
+  "remoteFwd": "Fwd",
+  "remoteBk": "Bk",
+  "remoteBk10": "Bk10",
+  "remoteForward": "{count, plural, =1{Forward 1 stitch} other{Forward {count} stitches}}",
+  "@remoteForward": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteBack": "{count, plural, =1{Back 1 stitch} other{Back {count} stitches}}",
+  "@remoteBack": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteStitchNumber": "Stitch number",
+  "remotePausedChoose": "Paused. Press Unpause to go on, or first choose another stitch to go on from.",
+  "remotePausedAt": "Paused at stitch {stitch}. Press Unpause to sew from this stitch on.",
+  "@remotePausedAt": {
+    "placeholders": {
+      "stitch": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteMovingHoop": "Moving the hoop…",
+  "remoteGoingOnFrom": "Going on from stitch {stitch}. When the machine asks for it, hold its reverse button down until it sews.",
+  "@remoteGoingOnFrom": {
+    "placeholders": {
+      "stitch": {
+        "type": "int"
+      }
+    }
+  },
+  "remoteCannotSeek": "Starting from a chosen stitch needs sewing machine firmware 5.06",
   "remoteClockwise": "Rotate {degrees}° clockwise",
   "@remoteClockwise": {
     "placeholders": {
@@ -1001,7 +1042,7 @@
         "type": "int"
       },
       "sewn": {
-        "type": "int"
+        "type": "String"
       },
       "total": {
         "type": "int"
@@ -1021,7 +1062,7 @@
         "type": "String"
       },
       "sewn": {
-        "type": "int"
+        "type": "String"
       },
       "total": {
         "type": "int"

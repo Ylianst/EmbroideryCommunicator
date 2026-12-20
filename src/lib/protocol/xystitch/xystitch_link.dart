@@ -22,6 +22,9 @@ enum XystitchFailure {
 
   /// The design is bigger than the hoop on the machine.
   doesNotFit,
+
+  /// The firmware cannot begin anywhere but at the first stitch.
+  cannotSeek,
 }
 
 class XystitchException implements Exception {
@@ -118,8 +121,13 @@ class XystitchLink {
   /// Whether the machine is to stand still. Looked at while waiting for it.
   bool Function()? pauseRequested;
 
-  /// Called when the machine has come to rest for [pauseRequested].
-  void Function()? onPaused;
+  /// Called when the machine has come to rest for [pauseRequested], with how
+  /// many stitches it has sewn since the session began or the last [seek], or
+  /// null if it cannot say.
+  void Function(int? sewn)? onPaused;
+
+  /// Called when it goes on after that.
+  void Function()? onResumed;
 
   late final StreamSubscription<Uint8List> _sub;
   final List<int> _pending = [];
@@ -135,12 +143,15 @@ class XystitchLink {
   bool _inSession = false;
   bool _started = false;
 
-  /// The last the machine was told about pausing, and what it has answered.
   bool _canPause = false;
-  bool _toldToPause = false;
+  bool _canSeek = false;
+
+  /// What the machine last said about pausing, and whether [onPaused] has been
+  /// told of it.
   bool _pausing = false;
   bool _paused = false;
-  final Stopwatch _sinceTold = Stopwatch();
+  bool _located = false;
+  final Stopwatch _sincePause = Stopwatch();
   ({int width, int height})? _hoop;
 
   /// Bytes that came in and were not part of a reply.
@@ -153,6 +164,15 @@ class XystitchLink {
 
   /// Whether the machine can be paused: V5.05 and later.
   bool get canPause => _canPause;
+
+  /// Whether it can go on from another stitch: V5.06 and later.
+  bool get canSeek => _canSeek;
+
+  /// Whether the machine stands still until it is told to go on.
+  bool get paused => _paused;
+
+  /// Blocks the machine has accepted since `start`, which is not one of them.
+  int get taken => _taken;
 
   Future<void> dispose() => _sub.cancel();
 
@@ -174,7 +194,8 @@ class XystitchLink {
       if (code == Xystitch.done ||
           code == Xystitch.received ||
           code == Xystitch.nack ||
-          code == Xystitch.status) {
+          code == Xystitch.status ||
+          code == Xystitch.whereabouts) {
         if (_pending.length < 2) return null;
         final length = _pending[1];
         if (length >= 4 && length <= Xystitch.maxReply) {
@@ -241,63 +262,118 @@ class XystitchLink {
       case Xystitch.statusPausing:
         _pausing = true;
       case Xystitch.statusPaused:
-        _pausing = true;
-        if (!_paused) {
-          _paused = true;
-          onPaused?.call();
-        }
+        _pausing = _paused = true;
+      case Xystitch.statusMoving:
+        _paused = false;
       case Xystitch.statusResumed:
-        _pausing = _paused = false;
+        final was = _pausing;
+        _pausing = _paused = _located = false;
+        if (was) onResumed?.call();
       default:
         onWaiting?.call(text);
     }
   }
 
-  Future<void> _tellToPause(bool pause) async {
-    _toldToPause = pause;
-    _sinceTold
-      ..reset()
-      ..start();
-    await _send(
-      Xystitch.block([
-        [pause ? Xystitch.pause : Xystitch.resume],
-      ]),
-    );
+  /// Sends one of the commands that are not numbered, and returns the answer
+  /// to it: the first reply [answers] takes. A nack is only an answer if the
+  /// command is not known. Returns null if there is none after [tries].
+  ///
+  /// Nothing else is sent before the answer has come, because the machine can
+  /// only take in one block at a time. All of these do no harm twice.
+  Future<_Reply?> _ask(
+    List<int> command,
+    bool Function(_Reply) answers, {
+    int tries = _tries,
+  }) async {
+    final block = Xystitch.block([command]);
+    for (var tried = 0; tried < tries; tried++) {
+      await _send(block);
+      final clock = Stopwatch()..start();
+      while (true) {
+        final reply = await _receive(timing.ack - clock.elapsed);
+        if (reply == null) break;
+        if (reply.code == Xystitch.status) {
+          _status(reply.body);
+        } else if (reply.code == Xystitch.received ||
+            reply.code == Xystitch.done) {
+          _note(reply);
+          if (reply.code == Xystitch.done) _started = true;
+        } else if (reply.code == Xystitch.nack) {
+          final why = reply.body.isEmpty ? 0 : reply.body[0];
+          if (why == Xystitch.nackCommand) return reply;
+          break; // it was damaged, or came too soon
+        }
+        if (answers(reply)) return reply;
+      }
+    }
+    return null;
   }
 
-  /// Passes on what [pauseRequested] says, again if there was no answer. Being
-  /// told twice does the machine no harm.
+  static bool Function(_Reply) _says(Set<int> kinds) =>
+      (reply) =>
+          reply.code == Xystitch.status &&
+          reply.body.isNotEmpty &&
+          kinds.contains(reply.body[0]);
+
+  /// Passes on what [pauseRequested] says.
   Future<void> _steer() async {
     if (!_canPause) return;
     final wanted = pauseRequested?.call() ?? false;
-    final late = _sinceTold.elapsed;
-    if (wanted != _toldToPause ||
-        wanted != _pausing && late > timing.ack ||
-        wanted && !_paused && late > timing.askEvery) {
-      await _tellToPause(wanted);
+    final overdue = _sincePause.elapsed > timing.askEvery;
+    if (wanted && (!_pausing || !_paused && overdue)) {
+      _sincePause
+        ..reset()
+        ..start();
+      final answer = await _ask(const [
+        Xystitch.pause,
+      ], _says({Xystitch.statusPausing, Xystitch.statusPaused}));
+      if (answer == null) throw const XystitchException(XystitchFailure.lost);
+    } else if (!wanted && _pausing) {
+      await _resume();
+    }
+    if (_paused && !_located) {
+      _located = true;
+      onPaused?.call(_canSeek ? await _where() : null);
     }
   }
 
-  /// Firmware that cannot pause does not know the command. This one changes
-  /// nothing in a machine that is not paused.
-  Future<bool> _asksToResume() async {
-    for (var tried = 0; tried < 2; tried++) {
-      await _tellToPause(false);
-      while (true) {
-        final reply = await _receive(timing.ack - _sinceTold.elapsed);
-        if (reply == null) break;
-        if (reply.code == Xystitch.nack) return false;
-        if (reply.code != Xystitch.status) {
-          _note(reply);
-        } else if (reply.body.isNotEmpty &&
-            reply.body[0] == Xystitch.statusResumed) {
-          return true;
-        } else {
-          _status(reply.body);
-        }
-      }
+  Future<void> _resume() async {
+    final answer = await _ask(const [
+      Xystitch.resume,
+    ], _says({Xystitch.statusResumed}));
+    if (answer == null) throw const XystitchException(XystitchFailure.lost);
+  }
+
+  Future<int?> _where({int tries = _tries}) async {
+    final answer = await _ask(
+      const [Xystitch.where],
+      (reply) => reply.code == Xystitch.whereabouts && reply.body.length >= 4,
+      tries: tries,
+    );
+    if (answer?.code != Xystitch.whereabouts) return null;
+    return ByteData.sublistView(answer!.body).getUint32(0);
+  }
+
+  /// Has a paused machine forget what it has not sewn and take the hoop to
+  /// [x], [y]. Returns once it stands there, or false if [stop] says so first.
+  Future<bool> seek(int x, int y, {bool Function()? stop}) async {
+    // What was sent before is over with, and says nothing about progress.
+    _finished = _taken;
+    _paused = false;
+    final answer = await _ask(
+      Xystitch.seekTo(x, y),
+      _says({Xystitch.statusMoving}),
+    );
+    if (answer == null || answer.code == Xystitch.nack) {
+      throw const XystitchException(XystitchFailure.lost);
     }
-    return false;
+    _pausing = true;
+    _sincePause
+      ..reset()
+      ..start();
+    if (!await _until(() => _paused, stop)) return false;
+    _room = true;
+    return true;
   }
 
   /// What a received-ack or a completed-ack says.
@@ -334,6 +410,9 @@ class XystitchLink {
     return true;
   }
 
+  /// Listens, and passes on what [pauseRequested] says, until [ready].
+  Future<void> listen(bool Function() ready) => _until(ready);
+
   /// Listens until [ready], asking now and then for a sign of life. Returns
   /// false if [stop] says so first.
   Future<bool> _until(
@@ -365,7 +444,8 @@ class XystitchLink {
       clock.reset();
       if (reply.code == Xystitch.status) {
         _status(reply.body);
-      } else if (reply.code != Xystitch.nack) {
+      } else if (reply.code == Xystitch.received ||
+          reply.code == Xystitch.done) {
         _note(reply);
         if (reply.code == Xystitch.done) _started = true;
       }
@@ -405,6 +485,8 @@ class XystitchLink {
         switch (reply.code) {
           case Xystitch.status:
             _status(body);
+          case Xystitch.whereabouts:
+            break; // an answer that was no longer waited for
           case Xystitch.nack:
             refusal = body.isEmpty ? 0 : body[0];
             if (refusal != Xystitch.nackBusy) break listening;
@@ -457,7 +539,7 @@ class XystitchLink {
   Future<({int width, int height})?> start() async {
     _taken = _finished = 0;
     _room = _takesAhead = _started = false;
-    _canPause = _pausing = _paused = false;
+    _canPause = _canSeek = _pausing = _paused = _located = false;
     _hoop = null;
     await _deliver(
       Xystitch.block(const [
@@ -468,7 +550,17 @@ class XystitchLink {
     );
     _inSession = true;
     await _until(() => _started);
-    if (_takesAhead) _canPause = await _asksToResume();
+    if (_takesAhead) {
+      // Firmware that cannot pause does not know the command. This one changes
+      // nothing in a machine that is not paused, and nor does the next.
+      final answer = await _ask(
+        const [Xystitch.resume],
+        _says({Xystitch.statusResumed}),
+        tries: 2,
+      );
+      _canPause = answer?.code == Xystitch.status;
+      if (_canPause) _canSeek = await _where(tries: 2) != null;
+    }
     _room = true;
     return _hoop;
   }
