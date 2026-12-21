@@ -1164,8 +1164,9 @@ and V4.04. Protocol, lifecycle, progress and dialog tests use fake machines;
 
 ## 15. Burning the V5 application firmware
 
-**Firmware > Burn v5.05 Application Firmware** and **Burn v5.04 Application
-Firmware** each install one particular image. This is a separate path from the dialog in section 14, and works as the
+**Firmware > Burn v5.06 Application Firmware**, **Burn v5.05 Application
+Firmware** and **Burn v5.04 Application Firmware** each install one particular
+image. This is a separate path from the dialog in section 14, and works as the
 `bernina180flashtool burnapp` command does: it takes the machine from its boot
 ROM rather than from the running application.
 
@@ -1173,8 +1174,8 @@ ROM rather than from the running application.
    Only `NMMV03.xx` and `NMMV05.xx` go on: their data flash is laid out in the
    way V5 expects.
 2. The image is downloaded from
-   `https://deadhat.com/artista180firmware/v5.05_app_on_v3.bin`, or
-   `v5.04_app_on_v3.bin` beside it, a 16 MiB picture of the address space. Its size and SHA-256 must be the ones built into the
+   `https://deadhat.com/artista180firmware/v5.06_app_on_v3.bin`, or
+   `v5.05_app_on_v3.bin` or `v5.04_app_on_v3.bin` beside it, a 16 MiB picture of the address space. Its size and SHA-256 must be the ones built into the
    application. Only `0x200000`-`0x3FFFFF` of it is used.
 3. The connection is released, and the user switches the machine off and on. The
    boot ROM's `BOS` at 19200 baud is answered with `EB`.

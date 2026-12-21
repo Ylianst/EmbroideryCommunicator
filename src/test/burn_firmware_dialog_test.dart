@@ -190,6 +190,13 @@ void main() {
     expect(downloads, [ApplicationFirmware.v504]);
   });
 
+  testWidgets('installs 5.06', (tester) async {
+    await openDialog(tester, firmware: ApplicationFirmware.v506);
+    expect(find.text('Burn v5.06 Application Firmware'), findsOneWidget);
+    await press(tester, 'Proceed', 'v5.06 firmware has been installed');
+    expect(downloads, [ApplicationFirmware.v506]);
+  });
+
   testWidgets('a failed download touches nothing and can be tried again', (
     tester,
   ) async {

@@ -243,7 +243,7 @@ void main() {
     test('knows each version by its own file and checksum', () async {
       expect(
         [for (final f in ApplicationFirmware.values) f.version],
-        ['5.05', '5.04'],
+        ['5.06', '5.05', '5.04'],
       );
       for (final f in ApplicationFirmware.values) {
         expect(f.url.path, '/artista180firmware/v${f.version}_app_on_v3.bin');
