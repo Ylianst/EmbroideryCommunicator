@@ -56,17 +56,16 @@ the thread if the stitch is in another color than the last one sewn.
 **Start From** opens a new session already paused at the first stitch, to choose
 where to begin. The presser foot has to be up for it, as for **Embroider**.
 
-All of this needs sewing machine firmware 5.06. It has only been tried in a
-simulator so far, not on a real machine.
+All of this needs sewing machine firmware 5.06. It has been tested on one real
+machine, an Artista 180.
 
 ### Burning the V5.06 and V5.05 application firmware
 
 **Firmware > Burn v5.06 Application Firmware** installs the firmware that going on
 from another stitch needs, and **Burn v5.05 Application Firmware** the one that
 pausing needs, in the same way as V5.04, which is still in the menu. The machine
-must have V3 or V5 firmware already. Burning V5.05 has been used on one real
-machine, an Artista 180, including an upgrade from V3 to V5. Burning V5.06 has not
-been tried on a real machine yet.
+must have V3 or V5 firmware already. Both have been used on one real machine, an
+Artista 180, including an upgrade from V3 to V5.
 
 ### Fixed
 
