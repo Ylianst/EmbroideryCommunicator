@@ -15,10 +15,9 @@ took 79 s with 20 ms more on each side, where it took 56 s without.
 
 The machine has to have the V5.07 application firmware, which **Firmware > Burn
 v5.07 Application Firmware** installs as it does the earlier ones; with an older
-one the dialog says so and **Apply** stays gray. Burning V5.07 has been tested
-on a real machine and works. Like the other settings it needs a direct serial
-connection. The guard times themselves have been tried in a simulator, not yet
-on a real machine.
+one the dialog says so and **Apply** stays gray. Like the other settings it
+needs a direct serial connection. Burning V5.07 and the guard times have both
+been tested on a real machine, and they work.
 
 ### Machine Settings: the motor speed, the beeper, the light and the Welcome screen
 
