@@ -8,7 +8,9 @@ import '../domain/models/enums.dart';
 import '../domain/models/firmware_info.dart';
 import '../domain/models/firmware_image.dart';
 import '../domain/models/firmware_package.dart';
+import '../domain/models/machine_settings.dart';
 import '../domain/models/stitch.dart';
+import '../domain/models/upper_tension.dart';
 import '../domain/sewing/sewing_design.dart';
 import '../l10n/app_localizations.dart';
 import '../l10n/platform_localizations.dart';
@@ -967,6 +969,150 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// Whether designs can be sewn over this connection. The relay passes on
   /// commands of the old protocol and nothing else.
   bool get canSew => state.isConnected && _controller?.engine is SerialProtocolEngine;
+
+  /// Whether the settings of the machine's setup menu can be read and set:
+  /// an Artista sewing machine (NMMV firmware, which keeps them in its flash
+  /// where [UpperTension], [MotorSpeed] and [GeneralSettings] say) on a
+  /// direct serial connection, with nothing else going on. Writing them takes
+  /// the `Z` command, which the relay does not pass.
+  bool get canChangeSettings =>
+      canSew &&
+      !state.busy &&
+      !_portHeld &&
+      !_apiActive &&
+      (state.sewing?.version.startsWith('NMMV') ?? false);
+
+  /// Reads the upper thread tension of the machine's setup menu, 0 to 16.
+  /// Null if it cannot be read.
+  Future<int?> readUpperTension() => _withSewingMachine((engine) async {
+    final result = await engine.readByte(UpperTension.address);
+    final data = result.binaryData;
+    if (!result.success || data == null || data.length != 1) return null;
+    return UpperTension.fromByte(data.single);
+  });
+
+  /// Sets the upper thread tension of the machine's setup menu to [value],
+  /// 0 to 16, as its own screen does: in flash, where it stays when the
+  /// machine is switched off. The byte is read back to make sure. A value it
+  /// has already is not written again.
+  Future<bool> writeUpperTension(int value) async {
+    if (value < 0 || value > UpperTension.max) return false;
+    return await _withSewingMachine((engine) async {
+          final before = await engine.readByte(UpperTension.address);
+          if (!before.success || before.binaryData?.length != 1) return false;
+          if (before.binaryData!.single != value) {
+            final written = await engine.flashByte(UpperTension.address, value);
+            if (!written.success) return false;
+          }
+          final after = await engine.readByte(UpperTension.address);
+          return after.success &&
+              after.binaryData?.length == 1 &&
+              after.binaryData!.single == value;
+        }) ??
+        false;
+  }
+
+  /// Reads [length] bytes, 32 at most, of the sewing machine's memory from
+  /// [address]. Null if they cannot be read.
+  Future<Uint8List?> readMachineSettings(int address, int length) {
+    assert(length > 0 && length <= 32);
+    return _withSewingMachine(
+      (engine) => _readSettings(engine, address, length),
+    );
+  }
+
+  /// Programs settings into the sewing machine's flash, one byte at a time
+  /// and in the order given, as `(address, byte)`. A byte that already has
+  /// its value is not written again, and afterwards they are all read back
+  /// to make sure. Only the bytes of [UpperTension], [MotorSpeed] and
+  /// [GeneralSettings] may be written, and those of [HoopGuard] up to its
+  /// most if the machine's firmware has them; anything else is refused
+  /// before anything is sent.
+  Future<bool> writeMachineSettings(List<(int, int)> writes) async {
+    if (writes.isEmpty) return true;
+    final addresses = [for (final (a, _) in writes) a];
+    final first = addresses.reduce((a, b) => a < b ? a : b);
+    final length = addresses.reduce((a, b) => a > b ? a : b) - first + 1;
+    if (length > 32 ||
+        !addresses.every(_isSetting) ||
+        writes.any((w) => w.$2 < 0 || w.$2 > 0xFF) ||
+        writes.any((w) => _isHoopGuard(w.$1) && w.$2 > HoopGuard.most) ||
+        (addresses.any(_isHoopGuard) && !hasHoopGuard)) {
+      return false;
+    }
+    return await _withSewingMachine((engine) async {
+          final before = await _readSettings(engine, first, length);
+          if (before == null) return false;
+          for (final (address, value) in writes) {
+            if (before[address - first] == value) continue;
+            final written = await engine.flashByte(address, value);
+            if (!written.success) return false;
+          }
+          final after = await _readSettings(engine, first, length);
+          return after != null &&
+              writes.every((w) => after[w.$1 - first] == w.$2);
+        }) ??
+        false;
+  }
+
+  /// The bytes [writeMachineSettings] may write. The first pair of the
+  /// beeper's, which its screen does not show, is not among them.
+  /// Whether the sewing machine's firmware has [HoopGuard]'s guard times.
+  bool get hasHoopGuard => HoopGuard.supportedBy(state.sewing?.version ?? '');
+
+  static bool _isHoopGuard(int address) =>
+      address == HoopGuard.beforeAddress || address == HoopGuard.afterAddress;
+
+  static bool _isSetting(int address) =>
+      _isHoopGuard(address) ||
+      address == UpperTension.address ||
+      address == MotorSpeed.address ||
+      address == MotorSpeed.address + 1 ||
+      (address >= GeneralSettings.address &&
+          address < GeneralSettings.address + 2) ||
+      (address >= GeneralSettings.address + 4 &&
+          address < GeneralSettings.address + GeneralSettings.length);
+
+  static Future<Uint8List?> _readSettings(
+    SerialProtocolEngine engine,
+    int address,
+    int length,
+  ) async {
+    final result = await engine.read(address);
+    final data = result.binaryData;
+    if (!result.success || data == null || data.length < length) return null;
+    return Uint8List.fromList(data.sublist(0, length));
+  }
+
+  /// Runs [body] with the link pointed at the sewing machine rather than the
+  /// embroidery module, and the machine marked busy meanwhile. Nothing is
+  /// done unless [canChangeSettings], or unless the marker at 0x57FF80 says the
+  /// sewing machine is answering: a byte written into the module's flash
+  /// instead would be a byte in the wrong place.
+  Future<T?> _withSewingMachine<T>(
+    Future<T?> Function(SerialProtocolEngine engine) body,
+  ) async {
+    final controller = _controller;
+    final engine = controller?.engine;
+    if (!canChangeSettings ||
+        controller == null ||
+        engine is! SerialProtocolEngine) {
+      return null;
+    }
+    _memoryOperations++;
+    state = state.copyWith(busy: true);
+    try {
+      await engine.sessionEnd();
+      if (await controller.getCurrentSessionMode() !=
+          SessionMode.sewingMachine) {
+        return null;
+      }
+      return await body(engine);
+    } finally {
+      _memoryOperations--;
+      if (ref.mounted) state = state.copyWith(busy: false);
+    }
+  }
 
   /// Sews [design] with the xystitch protocol. See [sewDesign] for the
   /// arguments and the result; throws [XystitchException] if it fails.

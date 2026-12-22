@@ -10,6 +10,10 @@ import '../protocol/application_burner.dart';
 
 /// The application firmware the Firmware menu can install, newest first.
 enum ApplicationFirmware {
+  v507(
+    '5.07',
+    'e3fdc30f111e0ea0fb15261d04bf9b71926895806503edc921746a8ef6dcb8cf',
+  ),
   v506(
     '5.06',
     '2cb2aa13f13e3a8fe4b2f0a766f22682f97addcad39dd16bb348ec038b615fe3',

@@ -24,8 +24,12 @@ import '../about.dart';
 import '../app_exit.dart';
 import '../burn_firmware_dialog.dart';
 import '../firmware_dialog.dart';
+import '../general_settings_dialog.dart';
+import '../hoop_guard_dialog.dart';
+import '../motor_dialog.dart';
 import '../save_exp_file.dart';
 import '../settings_dialog.dart';
+import '../tension_dialog.dart';
 import '../update_dialog.dart';
 import '../widgets/app_menu.dart';
 import '../widgets/debug_tab.dart';
@@ -487,6 +491,27 @@ class _MainScreenState extends ConsumerState<MainScreen> {
                   ? () => showBurnFirmwareDialog(context, firmware)
                   : null,
             ),
+        ],
+      ),
+      AppSubmenu(
+        label: l10n.machineSettingsMenu,
+        children: [
+          AppMenuAction(
+            label: l10n.tensionMenuItem,
+            onPressed: () => showTensionDialog(context),
+          ),
+          AppMenuAction(
+            label: l10n.motorMenuItem,
+            onPressed: () => showMotorDialog(context),
+          ),
+          AppMenuAction(
+            label: l10n.generalMenuItem,
+            onPressed: () => showGeneralSettingsDialog(context),
+          ),
+          AppMenuAction(
+            label: l10n.hoopGuardMenuItem,
+            onPressed: () => showHoopGuardDialog(context),
+          ),
         ],
       ),
       // On macOS the "About" item lives in the application menu, so this whole

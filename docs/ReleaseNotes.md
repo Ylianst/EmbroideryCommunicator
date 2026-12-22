@@ -2,6 +2,56 @@
 
 ## Unreleased
 
+### Machine Settings: the hoop guard time
+
+**Machine Settings > Hoop Guard Time** makes the machine wait longer on each
+side of every hoop move when it embroiders a design sent from this program:
+after the needle has come out of the cloth and before the hoop moves, and after
+the hoop has stopped and before the needle goes back in. It is for designs that
+pull or break needles. Each can be made up to 50 ms longer, in steps of 5, and
+not shorter than the machine's own; **Reset** puts both back to that. The
+machine sews more slowly to make room, so designs take longer: one test design
+took 79 s with 20 ms more on each side, where it took 56 s without.
+
+The machine has to have the V5.07 application firmware, which **Firmware > Burn
+v5.07 Application Firmware** installs as it does the earlier ones; with an older
+one the dialog says so and **Apply** stays gray. Burning V5.07 has been tested
+on a real machine and works. Like the other settings it needs a direct serial
+connection. The guard times themselves have been tried in a simulator, not yet
+on a real machine.
+
+### Machine Settings: the motor speed, the beeper, the light and the Welcome screen
+
+**Machine Settings > Motor** sets the sewing machine's top speed as the motor
+screen of its setup menu does: arrows that move it in tens from 100 to full
+speed, which is 880 on the machines seen so far, and **Reset** to put it back to
+full. The machine takes a change at once.
+
+**Machine Settings > General** has the rest of the setup menu's simple settings:
+for each thing the machine beeps for, whether it does and how many times; the
+sewing light; and the Welcome screen. The beeper takes a change at once, and the
+light and the Welcome screen the next time the machine is switched on.
+
+Both read the setting from the machine when they open, and **Apply** stays gray
+until they have; it writes back only what was changed, and reads it back to make
+sure. Like the tension, they need a direct serial connection to an Artista with
+NMMV firmware, are best applied while the machine is not sewing, and have been
+tried in a simulator, not yet on a real machine.
+
+### Machine Settings: the upper thread tension
+
+**Machine Settings > Tension Setting** shows the sewing machine's upper thread
+tension as the tension screen of its setup menu does: a bar from −2 to +2 in
+quarters, arrows to move it and **Reset** to put it back in the middle. It is
+read from the machine when the dialog opens. **Apply** writes it into the
+machine's flash, where the machine keeps it when it is switched off, and is gray
+unless a machine is connected.
+
+The setting is added to the tension of every stitch, + being more. It needs a
+direct serial connection to an Artista with NMMV firmware, and is best applied
+while the machine is not sewing. It has been tried in a simulator, not yet on a
+real machine.
+
 ### Remote Control Embroidery: the colors in the file
 
 A PES design is drawn in the hoop in the colors its file gives the threads.

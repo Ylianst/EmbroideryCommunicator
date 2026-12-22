@@ -1175,6 +1175,90 @@
     }
   },
   "burnMenu": "Firmware",
+  "machineSettingsMenu": "Machine Settings",
+  "tensionMenuItem": "Tension Setting",
+  "tensionTitle": "Upper Thread Tension",
+  "tensionMore": "More tension",
+  "tensionLess": "Less tension",
+  "settingsReset": "Reset",
+  "settingsApply": "Apply",
+  "tensionAbout": "The sewing machine's own setting, as on its tension screen in the setup menu. It is added to the tension of every stitch.",
+  "settingsReading": "Reading the setting from the machine…",
+  "settingsNotConnected": "Not connected. Connect to a machine to read and apply the setting.",
+  "settingsNeedsSerial": "Changing the machine's settings needs a direct serial connection.",
+  "settingsWrongMachine": "This needs an Artista sewing machine with NMMV firmware.",
+  "settingsUnreadable": "The setting could not be read from the machine.",
+  "settingsFailed": "The machine did not take the setting.",
+  "settingsNotSewing": "Apply it while the machine is not sewing.",
+  "tensionApplied": "Upper thread tension set to {value}",
+  "@tensionApplied": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "motorMenuItem": "Motor",
+  "generalMenuItem": "General",
+  "motorTitle": "Motor Speed",
+  "motorSlower": "Slower",
+  "motorFaster": "Faster",
+  "motorAbout": "The sewing machine's top speed, as on the motor screen of its setup menu: how fast it sews with the foot control pressed all the way. {max} is full speed. A change takes effect at once.",
+  "@motorAbout": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "motorApplied": "Motor speed set to {value}",
+  "@motorApplied": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "generalTitle": "General Settings",
+  "generalBeeper": "Beeper",
+  "generalBeepTimes": "Times",
+  "beepStitchPattern": "Stitch pattern",
+  "beepFunctions": "Functions",
+  "beepFeedDog": "Feed dog high/low",
+  "beepUpperThread": "Upper thread control",
+  "beepLowerThread": "Lower thread control",
+  "beepSewingFoot": "Sewing foot up/down",
+  "beepBobbinWinder": "Bobbin winder motor",
+  "beepEmbroideryEnd": "Embroidery end",
+  "generalLight": "Sewing light",
+  "generalStartScreen": "Welcome screen",
+  "generalAtSwitchOn": "The light and the Welcome screen take effect when the machine is next switched on, the beeper at once.",
+  "generalAbout": "The sewing machine's own settings, as on the beeper, sewing light and start screen screens of its setup menu.",
+  "generalApplied": "Settings applied",
+  "hoopGuardMenuItem": "Hoop Guard Time",
+  "hoopGuardTitle": "Hoop Guard Time",
+  "hoopGuardBefore": "Before the hoop moves",
+  "hoopGuardAfter": "After the hoop stops",
+  "hoopGuardShorter": "Shorter",
+  "hoopGuardLonger": "Longer",
+  "hoopGuardMs": "{value} ms",
+  "@hoopGuardMs": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "hoopGuardAbout": "Extra time on each side of every hoop move, in embroidery sent from this program: after the needle has come out of the cloth and before the hoop moves, and after the hoop has stopped and before the needle goes back in. +0 is how the machine has always sewn, and the times cannot be shorter than that; the most is +{most} ms. The machine sews more slowly to make room, so designs take longer. A change counts from the next stitch.",
+  "@hoopGuardAbout": {
+    "placeholders": {
+      "most": {
+        "type": "String"
+      }
+    }
+  },
+  "hoopGuardNeedsFirmware": "The guard times need sewing machine firmware 5.07 or later.",
+  "hoopGuardApplied": "Hoop guard times applied",
   "burnMenuItem": "Burn v{version} Application Firmware",
   "@burnMenuItem": {
     "placeholders": {
