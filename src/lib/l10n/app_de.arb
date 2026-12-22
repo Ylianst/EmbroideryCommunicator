@@ -312,6 +312,8 @@
   "remoteClockwise": "Um {degrees}° im Uhrzeigersinn drehen",
   "remoteAnticlockwise": "Um {degrees}° gegen den Uhrzeigersinn drehen",
   "remoteFullSize": "Größe auf 100 % setzen",
+  "remoteReset": "Zurücksetzen",
+  "remoteResetHint": "Zurück in die Mitte des Stickrahmens, nicht gedreht, auf 100 %",
   "remoteLarger": "Größe um 10 % erhöhen",
   "remoteSmaller": "Größe um 10 % verringern",
   "remoteDensity": "Dichte",

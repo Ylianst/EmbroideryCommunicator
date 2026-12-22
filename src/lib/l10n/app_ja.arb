@@ -312,6 +312,8 @@
   "remoteClockwise": "時計回りに {degrees}° 回転",
   "remoteAnticlockwise": "反時計回りに {degrees}° 回転",
   "remoteFullSize": "サイズを 100% に戻す",
+  "remoteReset": "リセット",
+  "remoteResetHint": "刺しゅう枠の中央に戻し、回転なし、100% にする",
   "remoteLarger": "サイズを 10% 拡大",
   "remoteSmaller": "サイズを 10% 縮小",
   "remoteDensity": "密度",

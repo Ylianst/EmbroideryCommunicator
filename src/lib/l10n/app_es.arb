@@ -312,6 +312,8 @@
   "remoteClockwise": "Girar {degrees}° en sentido horario",
   "remoteAnticlockwise": "Girar {degrees}° en sentido antihorario",
   "remoteFullSize": "Restablecer el tamaño al 100 %",
+  "remoteReset": "Restablecer",
+  "remoteResetHint": "Volver al centro del bastidor, sin girar, al 100 %",
   "remoteLarger": "Aumentar el tamaño un 10 %",
   "remoteSmaller": "Reducir el tamaño un 10 %",
   "remoteDensity": "Densidad",

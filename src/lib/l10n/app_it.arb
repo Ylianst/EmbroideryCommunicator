@@ -312,6 +312,8 @@
   "remoteClockwise": "Ruota di {degrees}° in senso orario",
   "remoteAnticlockwise": "Ruota di {degrees}° in senso antiorario",
   "remoteFullSize": "Imposta la dimensione al 100%",
+  "remoteReset": "Ripristina",
+  "remoteResetHint": "Riporta al centro del telaio, senza rotazione, al 100%",
   "remoteLarger": "Aumenta la dimensione del 10%",
   "remoteSmaller": "Riduci la dimensione del 10%",
   "remoteDensity": "Densità",

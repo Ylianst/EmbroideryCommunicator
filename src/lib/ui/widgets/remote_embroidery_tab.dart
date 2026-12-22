@@ -76,6 +76,116 @@ class RemoteEmbroideryTab extends ConsumerWidget {
       notice = null;
     }
 
+    // Three to a row down the left, so that the hoop can have the height.
+    // The arrows point the way they go from the middle of the first three.
+    final tools = <Widget>[
+      _SquareButton.blank,
+      _SquareButton(
+        icon: Icons.arrow_upward,
+        caption: step,
+        tooltip: l10n.remoteUp,
+        onPressed: editable ? () => notifier.move(up: 1) : null,
+      ),
+      _SquareButton.blank,
+      _SquareButton(
+        icon: Icons.arrow_back,
+        caption: step,
+        tooltip: l10n.remoteLeft,
+        onPressed: editable ? () => notifier.move(right: -1) : null,
+      ),
+      _SquareButton.blank,
+      _SquareButton(
+        icon: Icons.arrow_forward,
+        caption: step,
+        tooltip: l10n.remoteRight,
+        onPressed: editable ? () => notifier.move(right: 1) : null,
+      ),
+      _SquareButton.blank,
+      _SquareButton(
+        icon: Icons.arrow_downward,
+        caption: step,
+        tooltip: l10n.remoteDown,
+        onPressed: editable ? () => notifier.move(up: -1) : null,
+      ),
+      _SquareButton.blank,
+      _SquareButton(
+        icon: Icons.open_with,
+        iconSize: remote.coarse ? 26 : 14,
+        caption: remote.coarse ? l10n.remoteCoarse : l10n.remoteFine,
+        tooltip: remote.coarse ? l10n.remoteCoarseHint : l10n.remoteFineHint,
+        onPressed: remote.sewing ? null : notifier.toggleCoarse,
+      ),
+      _SquareButton(
+        icon: Icons.panorama_fish_eye,
+        iconSize: switch (remote.hoop) {
+          Hoop.large => 26,
+          Hoop.medium => 20,
+          Hoop.small => 14,
+        },
+        caption: _hoopName(l10n, remote.hoop),
+        tooltip: l10n.remoteNextHoop(_hoopName(l10n, remote.hoop)),
+        onPressed: remote.sewing ? null : notifier.nextHoop,
+      ),
+      _SquareButton(
+        icon: Icons.home_outlined,
+        caption: l10n.remoteReset,
+        tooltip: l10n.remoteResetHint,
+        onPressed: editable ? notifier.resetPlacement : null,
+      ),
+      _SquareButton(
+        icon: Icons.rotate_right,
+        caption: '45°',
+        tooltip: l10n.remoteClockwise(45),
+        onPressed: editable ? () => notifier.rotate(45) : null,
+      ),
+      _SquareButton(
+        icon: Icons.rotate_right,
+        caption: '1°',
+        tooltip: l10n.remoteClockwise(1),
+        onPressed: editable ? () => notifier.rotate(1) : null,
+      ),
+      _SquareButton(
+        icon: Icons.rotate_left,
+        caption: '1°',
+        tooltip: l10n.remoteAnticlockwise(1),
+        onPressed: editable ? () => notifier.rotate(-1) : null,
+      ),
+      _SquareButton(
+        icon: Icons.fit_screen,
+        caption: '100%',
+        tooltip: l10n.remoteFullSize,
+        onPressed: editable ? notifier.resetSize : null,
+      ),
+      _SquareButton(
+        icon: Icons.zoom_in,
+        caption: '+10%',
+        tooltip: l10n.remoteLarger,
+        onPressed: editable ? () => notifier.resize(10) : null,
+      ),
+      _SquareButton(
+        icon: Icons.zoom_out,
+        caption: '−10%',
+        tooltip: l10n.remoteSmaller,
+        onPressed: editable ? () => notifier.resize(-10) : null,
+      ),
+      _SquareButton(
+        icon: Icons.looks_one,
+        caption: l10n.remoteOneColor,
+        tooltip: remote.oneColor
+            ? l10n.remoteOneColorOn
+            : l10n.remoteOneColorOff,
+        selected: remote.oneColor,
+        onPressed: editable ? notifier.toggleOneColor : null,
+      ),
+      _SquareButton(
+        icon: Icons.density_medium,
+        caption: l10n.remoteDensity,
+        tooltip: densityFixed ? l10n.remoteDensityOn : l10n.remoteDensityOff,
+        selected: densityFixed,
+        onPressed: editable ? notifier.toggleDensityFix : null,
+      ),
+    ];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -174,114 +284,6 @@ class RemoteEmbroideryTab extends ConsumerWidget {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(
-            spacing: 5,
-            runSpacing: 5,
-            children: [
-              _SquareButton(
-                icon: Icons.rotate_right,
-                caption: '45°',
-                tooltip: l10n.remoteClockwise(45),
-                onPressed: editable ? () => notifier.rotate(45) : null,
-              ),
-              _SquareButton(
-                icon: Icons.rotate_right,
-                caption: '1°',
-                tooltip: l10n.remoteClockwise(1),
-                onPressed: editable ? () => notifier.rotate(1) : null,
-              ),
-              _SquareButton(
-                icon: Icons.rotate_left,
-                caption: '1°',
-                tooltip: l10n.remoteAnticlockwise(1),
-                onPressed: editable ? () => notifier.rotate(-1) : null,
-              ),
-              _SquareButton(
-                icon: Icons.fit_screen,
-                caption: '100%',
-                tooltip: l10n.remoteFullSize,
-                onPressed: editable ? notifier.resetSize : null,
-              ),
-              _SquareButton(
-                icon: Icons.zoom_in,
-                caption: '+10%',
-                tooltip: l10n.remoteLarger,
-                onPressed: editable ? () => notifier.resize(10) : null,
-              ),
-              _SquareButton(
-                icon: Icons.zoom_out,
-                caption: '−10%',
-                tooltip: l10n.remoteSmaller,
-                onPressed: editable ? () => notifier.resize(-10) : null,
-              ),
-              _SquareButton(
-                icon: Icons.panorama_fish_eye,
-                iconSize: switch (remote.hoop) {
-                  Hoop.large => 26,
-                  Hoop.medium => 20,
-                  Hoop.small => 14,
-                },
-                caption: _hoopName(l10n, remote.hoop),
-                tooltip: l10n.remoteNextHoop(_hoopName(l10n, remote.hoop)),
-                onPressed: remote.sewing ? null : notifier.nextHoop,
-              ),
-              _SquareButton(
-                icon: Icons.arrow_upward,
-                caption: step,
-                tooltip: l10n.remoteUp,
-                onPressed: editable ? () => notifier.move(up: 1) : null,
-              ),
-              _SquareButton(
-                icon: Icons.arrow_downward,
-                caption: step,
-                tooltip: l10n.remoteDown,
-                onPressed: editable ? () => notifier.move(up: -1) : null,
-              ),
-              _SquareButton(
-                icon: Icons.arrow_back,
-                caption: step,
-                tooltip: l10n.remoteLeft,
-                onPressed: editable ? () => notifier.move(right: -1) : null,
-              ),
-              _SquareButton(
-                icon: Icons.arrow_forward,
-                caption: step,
-                tooltip: l10n.remoteRight,
-                onPressed: editable ? () => notifier.move(right: 1) : null,
-              ),
-              _SquareButton(
-                icon: Icons.open_with,
-                iconSize: remote.coarse ? 26 : 14,
-                caption: remote.coarse ? l10n.remoteCoarse : l10n.remoteFine,
-                tooltip: remote.coarse
-                    ? l10n.remoteCoarseHint
-                    : l10n.remoteFineHint,
-                onPressed: remote.sewing ? null : notifier.toggleCoarse,
-              ),
-              _SquareButton(
-                icon: Icons.looks_one,
-                caption: l10n.remoteOneColor,
-                tooltip: remote.oneColor
-                    ? l10n.remoteOneColorOn
-                    : l10n.remoteOneColorOff,
-                selected: remote.oneColor,
-                onPressed: editable ? notifier.toggleOneColor : null,
-              ),
-              _SquareButton(
-                icon: Icons.density_medium,
-                caption: l10n.remoteDensity,
-                tooltip: densityFixed
-                    ? l10n.remoteDensityOn
-                    : l10n.remoteDensityOff,
-                selected: densityFixed,
-                onPressed: editable ? notifier.toggleDensityFix : null,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
         if (remote.footUp)
           const _FootUpWarning()
         else if (notice != null)
@@ -304,8 +306,18 @@ class RemoteEmbroideryTab extends ConsumerWidget {
             builder: (context, space) => Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 0, 8),
+                  child: SizedBox(
+                    width: _SquareButton.rowOfThree,
+                    child: Wrap(spacing: 5, runSpacing: 5, children: tools),
+                  ),
+                ),
                 SizedBox(
-                  width: math.min(300, space.maxWidth * 0.4),
+                  width: math.min(
+                    300,
+                    (space.maxWidth - _SquareButton.rowOfThree - 16) * 0.4,
+                  ),
                   child: _PatternList(remote: remote, notifier: notifier),
                 ),
                 Expanded(child: _HoopView(remote: remote)),
@@ -727,6 +739,12 @@ class _SquareButton extends StatelessWidget {
   final bool? selected;
 
   static const double _side = 54;
+
+  /// The width of three side by side, 5 apart.
+  static const double rowOfThree = 3 * _side + 2 * 5;
+
+  /// Keeps the place of a button where there is none.
+  static const Widget blank = SizedBox.square(dimension: _side);
 
   @override
   Widget build(BuildContext context) {

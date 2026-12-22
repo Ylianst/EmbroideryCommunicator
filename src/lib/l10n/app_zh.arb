@@ -312,6 +312,8 @@
   "remoteClockwise": "顺时针旋转 {degrees}°",
   "remoteAnticlockwise": "逆时针旋转 {degrees}°",
   "remoteFullSize": "将大小设为 100%",
+  "remoteReset": "重置",
+  "remoteResetHint": "移回绣框中央，不旋转，大小 100%",
   "remoteLarger": "放大 10%",
   "remoteSmaller": "缩小 10%",
   "remoteDensity": "密度",

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -114,6 +115,30 @@ void main() {
       notifier.rotate(45);
       notifier.addFile(_exp, 'again.exp');
       expect((selected().degrees, selected().percent), (0, 100));
+    });
+
+    test('Reset puts the selected one back as it was added', () {
+      notifier.addFile(_exp, 'first.exp');
+      notifier.rotate(45);
+      notifier.addFile(_exp, 'L.exp');
+      notifier
+        ..rotate(45)
+        ..rotate(1)
+        ..resize(10)
+        ..toggleDensityFix()
+        ..move(right: 1, up: -1);
+      expect(
+        (selected().degrees, selected().percent, selected().x, selected().y),
+        (46, 110, 10, -10),
+      );
+      notifier.resetPlacement();
+      expect(
+        (selected().degrees, selected().percent, selected().x, selected().y),
+        (0, 100, 0, 0),
+      );
+      // Only the one selected, and its density setting is its own.
+      expect(selected().densityFixed, isTrue);
+      expect(state().patterns.first.degrees, 45);
     });
 
     test('knows whether the design fits the hoop chosen', () {
@@ -692,7 +717,8 @@ void main() {
     /// is wider than the window is at first.
     Future<void> open(
       WidgetTester tester, {
-      Size size = const Size(1200, 720),
+      // High enough for all the buttons down the left.
+      Size size = const Size(1200, 800),
     }) async {
       tester.view
         ..devicePixelRatio = 1
@@ -717,7 +743,7 @@ void main() {
         .single;
 
     testWidgets('lays the buttons out in the order asked for', (tester) async {
-      // The size the window opens with. They are on one line there.
+      // The size the window opens with. The top ones are on one line there.
       await open(tester, size: const Size(900, 720));
       final labels = ['Add File', 'Save as', 'Embroider'];
       final top = [for (final l in labels) tester.getRect(find.text(l))];
@@ -731,31 +757,60 @@ void main() {
       expect(
         [for (final t in tester.widgetList<Tooltip>(buttons)) t.message],
         [
+          'Move up',
+          'Move left',
+          'Move right',
+          'Move down',
+          'The arrows move 1 mm. Press for 1 cm.',
+          'Change the hoop (now Large)',
+          'Put it back in the middle of the hoop, not rotated, at 100%',
           'Rotate 45° clockwise',
           'Rotate 1° clockwise',
           'Rotate 1° anticlockwise',
           'Set the size to 100%',
           'Increase the size by 10%',
           'Decrease the size by 10%',
-          'Change the hoop (now Large)',
-          'Move up',
-          'Move down',
-          'Move left',
-          'Move right',
-          'The arrows move 1 mm. Press for 1 cm.',
           'Sew everything in one color, without stopping to change the thread',
           'Density Fix: add or remove stitches so that they are as close '
               'together as at 100%',
         ],
       );
+      // Three to a row down the left, the arrows around an empty middle.
+      const cells = [1, 3, 5, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
       final squares = [
-        for (var i = 0; i < 14; i++) tester.getRect(buttons.at(i)),
+        for (var i = 0; i < cells.length; i++) tester.getRect(buttons.at(i)),
       ];
+      final origin = Offset(squares[1].left, squares[0].top);
+      // From the left arrow to the right one is two buttons.
+      final pitch = (squares[2].left - squares[1].left) / 2;
+      expect(pitch, greaterThan(squares[0].width));
       for (final (i, r) in squares.indexed) {
         expect(r.width, r.height);
         expect(r.top, greaterThan(top[0].bottom));
-        if (i > 0) expect(r.left, greaterThan(squares[i - 1].right));
+        expect(
+          r.topLeft,
+          origin + Offset(cells[i] % 3.0, (cells[i] ~/ 3).toDouble()) * pitch,
+        );
       }
+
+      // The list beside them, and the hoop beside that from the top down.
+      container.read(remoteEmbroideryProvider.notifier).addFile(_exp, 'L.exp');
+      await tester.pump();
+      final list = tester.getRect(find.text('Stitched from top to bottom'));
+      final drawn = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is HoopPainter,
+      );
+      final hoop = tester.getRect(drawn);
+      final right = squares.map((r) => r.right).reduce(math.max);
+      expect(list.left, greaterThan(right));
+      expect(hoop.left, greaterThan(list.right));
+      expect(hoop.top, lessThan(squares[1].top));
+      // Where the window is too low for them all, the buttons scroll.
+      expect(hoop.bottom, lessThan(squares.last.bottom));
+      await tester.ensureVisible(buttons.last);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(buttons.last).bottom, lessThan(hoop.bottom));
+      expect(tester.getRect(drawn), hoop);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

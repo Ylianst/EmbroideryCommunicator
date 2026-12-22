@@ -926,6 +926,8 @@
     }
   },
   "remoteFullSize": "Set the size to 100%",
+  "remoteReset": "Reset",
+  "remoteResetHint": "Put it back in the middle of the hoop, not rotated, at 100%",
   "remoteLarger": "Increase the size by 10%",
   "remoteSmaller": "Decrease the size by 10%",
   "remoteDensity": "Density",

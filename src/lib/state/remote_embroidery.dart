@@ -398,6 +398,11 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
 
   void resetSize() => _change((p) => p._with(percent: 100));
 
+  /// Puts the selected pattern back as it was added: in the middle of the
+  /// hoop, not turned, at 100%.
+  void resetPlacement() =>
+      _change((p) => p._with(degrees: 0, percent: 100, x: 0, y: 0));
+
   void resize(int change) => _change(
     (p) => p._with(
       percent: _hundredths(p.percent + change).clamp(

@@ -656,6 +656,8 @@
   "remoteClockwise": "Tourner de {degrees}° dans le sens horaire",
   "remoteAnticlockwise": "Tourner de {degrees}° dans le sens antihoraire",
   "remoteFullSize": "Remettre la taille à 100 %",
+  "remoteReset": "Réinitialiser",
+  "remoteResetHint": "Remettre au centre du cadre, sans rotation, à 100 %",
   "remoteLarger": "Augmenter la taille de 10 %",
   "remoteSmaller": "Réduire la taille de 10 %",
   "remoteDensity": "Densité",

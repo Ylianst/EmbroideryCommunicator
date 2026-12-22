@@ -27,6 +27,17 @@ its number in Brother's palette and its name.
 - **Save as** PES keeps the numbers. It does not keep the names, or a color that
   is not in the palette. EXP has no room for any of them.
 
+### Remote Control Embroidery: Reset, and the buttons down the left
+
+The small buttons for moving, turning and sizing a design are now three to a row
+down the left, beside the list, so that the hoop has the height of the window. The
+four arrows are around an empty middle, each on the side it moves to. In a window
+too low for all of them, they scroll.
+
+**Reset**, with a house on it, puts the selected design back as it was added: in
+the middle of the hoop, not rotated, at 100%. Its colors and **Density** stay as
+they are.
+
 ### Remote Control Embroidery: pausing
 
 **Pause**, next to **Stop**, makes the machine stand still with the needle up
