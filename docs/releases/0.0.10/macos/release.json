@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 3,
+  "packageId": "com.ylianst.embroideryCommunicator",
+  "appName": "embroidery_communicator.app",
+  "version": "0.0.10",
+  "buildNumber": 10,
+  "platform": "macos",
+  "channel": "stable",
+  "artifact": {
+    "kind": "zip",
+    "url": "https://github.com/Ylianst/EmbroideryCommunicator/releases/download/v0.0.10/embroidery_communicator-0.0.10-macos.zip",
+    "sha256": "1fdb959029d7473133331ff26a15773ff9f35438685d5ab069f6f7ee5389a6cf",
+    "length": 23169180
+  },
+  "install": {
+    "strategy": "wholeBundleReplace"
+  },
+  "minimumUpdaterVersion": "2.0.0",
+  "generatedAt": "2026-12-22T23:05:51.588814Z"
+}
