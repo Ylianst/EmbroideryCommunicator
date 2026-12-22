@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## v0.0.10
 
 ### Machine Settings: the hoop guard time
 
