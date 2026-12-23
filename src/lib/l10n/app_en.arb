@@ -1020,7 +1020,7 @@
     }
   },
   "remoteScaleLabel": "Scale:",
-  "remoteNoDesign": "Add a PES or EXP file to begin",
+  "remoteNoDesign": "Add a PES, EXP, DST or JEF file to begin",
   "remoteOutside": "{name} goes over the edge of this hoop",
   "@remoteOutside": {
     "placeholders": {
@@ -1107,7 +1107,7 @@
       }
     }
   },
-  "remoteUnknownFile": "{name} is not a PES or EXP file",
+  "remoteUnknownFile": "{name} is not a PES, EXP, DST or JEF file",
   "@remoteUnknownFile": {
     "placeholders": {
       "name": {
@@ -1125,6 +1125,22 @@
   },
   "remoteNotPes": "{name} is not a PES file",
   "@remoteNotPes": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteNotDst": "{name} is not a DST file",
+  "@remoteNotDst": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteNotJef": "{name} is not a JEF file this can read",
+  "@remoteNotJef": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -1330,5 +1346,202 @@
   "burnErrorNotSewingMachine": "The embroidery module answered instead of the sewing machine.",
   "burnErrorFlash": "The machine cannot write the type of flash memory it has.",
   "burnErrorPage": "The machine reported that part of the firmware could not be written.",
-  "burnErrorChecksum": "The firmware in the machine does not match what was sent."
+  "burnErrorChecksum": "The firmware in the machine does not match what was sent.",
+  "textTab": "Text",
+  "textFont": "Font",
+  "textFontFavorites": "Favorites",
+  "textFontRecent": "Recent",
+  "textFontAll": "All fonts",
+  "textFavoriteAdd": "Add {font} to the favorites",
+  "@textFavoriteAdd": {
+    "placeholders": {
+      "font": {
+        "type": "String"
+      }
+    }
+  },
+  "textFavoriteRemove": "Take {font} out of the favorites",
+  "@textFavoriteRemove": {
+    "placeholders": {
+      "font": {
+        "type": "String"
+      }
+    }
+  },
+  "textSize": "Size",
+  "textBold": "Bold",
+  "textItalic": "Italic",
+  "textUnderline": "Underline",
+  "textAlignLeft": "Left",
+  "textAlignCenter": "Center",
+  "textAlignRight": "Right",
+  "textAlignFill": "Fill",
+  "textRender": "Render",
+  "textRendering": "Rendering…",
+  "textRenderHint": "Make stitches of the text",
+  "textBigger": "Increase size",
+  "textBiggerHint": "Make all the text 10% larger",
+  "textSmaller": "Decrease size",
+  "textSmallerHint": "Make all the text 10% smaller",
+  "textOpen": "Open text…",
+  "textOpenHint": "Open text saved with Save text",
+  "textSave": "Save text…",
+  "textSaveHint": "Save the text with its fonts and hoop, to change later",
+  "textNoHoop": "No hoop",
+  "textHoopHint": "Show a hoop, and wrap the text to its width",
+  "textHoopOthers": "Other machines",
+  "textHoopCustom": "Another size…",
+  "textHoopTurn": "Turn the hoop",
+  "textHoopSize": "Hoop size",
+  "textHoopRange": "The part that can be sewn on, from {least} to {most} mm each way.",
+  "@textHoopRange": {
+    "placeholders": {
+      "least": {
+        "type": "String"
+      },
+      "most": {
+        "type": "String"
+      }
+    }
+  },
+  "textHoopWidth": "Width",
+  "textHoopHeight": "Height",
+  "textHoopUse": "Use this hoop",
+  "textNothing": "Nothing to sew yet",
+  "textDesignSize": "About {width} × {height} mm",
+  "@textDesignSize": {
+    "placeholders": {
+      "width": {
+        "type": "String"
+      },
+      "height": {
+        "type": "String"
+      }
+    }
+  },
+  "textTooWide": "{mm} mm too wide for the hoop",
+  "@textTooWide": {
+    "placeholders": {
+      "mm": {
+        "type": "String"
+      }
+    }
+  },
+  "textTooTall": "{mm} mm too tall for the hoop",
+  "@textTooTall": {
+    "placeholders": {
+      "mm": {
+        "type": "String"
+      }
+    }
+  },
+  "textFitsTurned": "it fits with the hoop turned",
+  "textSplitWord": "“{word}” is split, as it is too wide for a line",
+  "@textSplitWord": {
+    "placeholders": {
+      "word": {
+        "type": "String"
+      }
+    }
+  },
+  "textMissing": "no font here has {letters}, so it is not sewn",
+  "@textMissing": {
+    "placeholders": {
+      "letters": {
+        "type": "String"
+      }
+    }
+  },
+  "textTypeFirst": "Type some text first",
+  "textRenderError": "Could not make the stitches: {error}",
+  "@textRenderError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "textNotSavedText": "{name} is not text saved by this program",
+  "@textNotSavedText": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "textNewer": "{name} was saved by a newer version of this program",
+  "@textNewer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "textDamaged": "{name} is damaged",
+  "@textDamaged": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "textMissingFonts": "This computer does not have {fonts}, so that text is in another font",
+  "@textMissingFonts": {
+    "placeholders": {
+      "fonts": {
+        "type": "String"
+      }
+    }
+  },
+  "textStitches": "Stitches",
+  "textSummary": "{width} × {height} mm, stitches: {stitches}, jumps: {jumps} (the thread is not cut at a jump)",
+  "@textSummary": {
+    "placeholders": {
+      "width": {
+        "type": "String"
+      },
+      "height": {
+        "type": "String"
+      },
+      "stitches": {
+        "type": "String"
+      },
+      "jumps": {
+        "type": "String"
+      }
+    }
+  },
+  "textSewingTime": "Sewing time: about {time}, without cutting threads",
+  "@textSewingTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "textPlay": "Watch it being sewn",
+  "textPosition": "Stitch {stitch} of {total}",
+  "@textPosition": {
+    "placeholders": {
+      "stitch": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "textPlayAt": "Play at",
+  "textMachineSpeed": "Machine speed",
+  "textPerMinute": "{speed} stitches/min",
+  "@textPerMinute": {
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "textSend": "Send to embroidery hoop",
+  "textSendHint": "Add these stitches to the hoop in Remote Control Embroidery",
+  "textSendSewing": "The machine is sewing. Wait until it has finished."
 }

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:embroidery_communicator/app.dart';
+import 'package:embroidery_communicator/domain/sewing/design_format.dart';
 import 'package:embroidery_communicator/domain/sewing/hoop.dart';
 import 'package:embroidery_communicator/domain/sewing/sewing_design.dart';
 import 'package:embroidery_communicator/protocol/machine_controller.dart';
@@ -159,6 +160,10 @@ void main() {
       notifier.addFile(_exp, 'L.pes');
       expect(state().message, 'L.pes is not a PES file');
       expect(state().failed, isTrue);
+      notifier.addFile(_exp, 'L.dst');
+      expect(state().message, 'L.dst is not a DST file');
+      notifier.addFile(_exp, 'L.JEF');
+      expect(state().message, 'L.JEF is not a JEF file this can read');
       expect(names(), ['L.exp']);
       notifier.rotate(1);
       expect(state().message, isNull);
@@ -172,12 +177,18 @@ void main() {
         ..addFile(_pes, 'd.two.PES');
       expect(state().message, isNull);
       expect(names(), ['a.exp', 'b.EXP', 'c.pes', 'd.two.PES']);
-      for (final name in ['e.dst', 'pes.', 'exp', 'f']) {
+      final design = DesignFormat.pes.read(_pes, 'x');
+      notifier
+        ..addFile(DesignFormat.dst.write(design), 'e.dst')
+        ..addFile(DesignFormat.jef.write(design), 'f.JEF');
+      expect(state().message, isNull);
+      expect(names().skip(4), ['e.dst', 'f.JEF']);
+      for (final name in ['e.vp3', 'pes.', 'exp', 'f']) {
         notifier.addFile(_exp, name);
-        expect(state().message, '$name is not a PES or EXP file');
+        expect(state().message, '$name is not a PES, EXP, DST or JEF file');
         expect(state().failed, isTrue);
       }
-      expect(state().patterns, hasLength(4));
+      expect(state().patterns, hasLength(6));
     });
 
     test('the buttons change the selected pattern and no other', () {

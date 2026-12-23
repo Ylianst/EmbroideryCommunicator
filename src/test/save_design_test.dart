@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:embroidery_communicator/app.dart';
 import 'package:embroidery_communicator/domain/sewing/design_format.dart';
+import 'package:embroidery_communicator/domain/sewing/design_reader.dart';
 import 'package:embroidery_communicator/domain/sewing/sewing_design.dart';
 import 'package:embroidery_communicator/l10n/app_localizations.dart';
 import 'package:embroidery_communicator/state/remote_embroidery.dart';
@@ -79,6 +80,25 @@ void main() {
       expect(design.placed(degrees: 90).colors, design.colors);
     });
 
+    test('has the colours most like them of Janome’s in a JEF', () {
+      final again = DesignFormat.jef.read(
+        DesignFormat.jef.write(everyStep()),
+        'x',
+      );
+      // Shown as Janome's thread is, with the Brother number nearest to that.
+      expect(again.threadNames.take(2), ['Black', 'Burnt Orange']);
+      expect(again.colors, [20, 28, 28, 40]);
+      expect(again.shownColors[1], const Color(0xFFE3311F));
+    });
+
+    test('has no colours in a DST', () {
+      final again = DesignFormat.dst.read(
+        DesignFormat.dst.write(everyStep()),
+        'x',
+      );
+      expect(again.colors, [null, null, null, null]);
+    });
+
     test('keeps a colour with its thread when an empty one is dropped', () {
       final design = SewingDesign(
         'd',
@@ -112,6 +132,69 @@ void main() {
     expect(data.length, pec + 512 + length + 3 * 228);
     expect(view.getUint16(pec + 520, Endian.little), 200);
     expect(view.getUint16(pec + 522, Endian.little), 100);
+  });
+
+  /// 20 mm by 10 in two threads, with its middle in the middle.
+  final small = SewingDesign('Müller’s long name.pes', const [
+    [NeedlePoint(0, 0), NeedlePoint(200, 100)],
+    [NeedlePoint(0, 100), NeedlePoint(0, 50)],
+  ]);
+
+  test('a DST has the header other programs look for', () {
+    final data = DesignFormat.dst.write(small);
+    final header = String.fromCharCodes(data, 0, 512);
+    final fields = header.split('\x1A').first.split('\r');
+    expect(fields.take(9), [
+      'LA:M_ller_s long na',
+      'ST:     ${'${(data.length - 512) ~/ 3}'.padLeft(2)}',
+      'CO:  1',
+      '+X:  100',
+      '-X:  100',
+      '+Y:   50',
+      '-Y:   50',
+      'AX:-  100',
+      'AY:+    0',
+    ]);
+    expect(data.sublist(data.length - 3), [0, 0, 0xF3]);
+    // Every record has the two bits that are always set.
+    for (var i = 512; i < data.length; i += 3) {
+      expect(data[i + 2] & 3, 3);
+    }
+  });
+
+  test('a JEF has the header other programs look for', () {
+    final data = DesignFormat.jef.write(small);
+    final view = ByteData.sublistView(data);
+    int at(int offset) => view.getInt32(offset, Endian.little);
+    expect(at(0), 0x74 + 2 * 8);
+    expect(at(0x18), 2);
+    expect(at(0x1C), (data.length - at(0)) ~/ 2);
+    expect(at(0x20), 1, reason: 'the 50 x 50 mm hoop');
+    expect([for (var i = 0; i < 4; i++) at(0x24 + 4 * i)], [100, 50, 100, 50]);
+    expect(data.sublist(data.length - 2), [0x80, 0x10]);
+  });
+
+  test('what is not a DST or a JEF, or is cut short, is said to be', () {
+    Matcher fails(DesignError error) => throwsA(
+      isA<DesignFormatException>().having((e) => e.error, 'error', error),
+    );
+    final pes = DesignFormat.pes.write(small);
+    final dst = DesignFormat.dst.write(small);
+    final jef = DesignFormat.jef.write(small);
+    for (final data in [Uint8List(0), pes, jef]) {
+      expect(() => DesignFormat.dst.read(data, 'x'), fails(DesignError.notDst));
+    }
+    for (final data in [Uint8List(0), pes, dst]) {
+      expect(() => DesignFormat.jef.read(data, 'x'), fails(DesignError.notJef));
+    }
+    expect(
+      () => DesignFormat.jef.read(jef.sublist(0, 0x74 + 2 * 8), 'x'),
+      fails(DesignError.cutShort),
+    );
+    expect(
+      () => DesignFormat.dst.read(dst.sublist(0, 512), 'x'),
+      fails(DesignError.noStitches),
+    );
   });
 
   test('names get the extension of the format', () {

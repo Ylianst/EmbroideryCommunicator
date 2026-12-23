@@ -80,6 +80,19 @@ flutter:
   assets:
     - assets/images/sewing_machine.png
     - assets/images/app_icon.png
+    # The fonts of the Text tab, each with its license. They are not listed as
+    # fonts below because a browser would get them all before it starts.
+    - assets/fonts/Chewy/
+    - assets/fonts/DynaPuff/
+    - assets/fonts/Goldman/
+    - assets/fonts/Iceland/
+    - assets/fonts/Lilita_One/
+    - assets/fonts/Noto_Sans_JP/
+    - assets/fonts/Old_Standard_TT/
+    - assets/fonts/Orbitron/
+    - assets/fonts/PT_Serif/
+    - assets/fonts/Space_Grotesk/
+    - assets/fonts/Special_Elite/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

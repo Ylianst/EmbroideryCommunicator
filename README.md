@@ -55,16 +55,21 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
   Use the save icon in an opened pattern to save the already-downloaded design,
   or right-click a pattern and choose **Download**.
 - Delete embroidery patterns from the embroidery module and PC card.
-- **Remote Control Embroidery**: add one or more PES or EXP designs, put them in
+- **Remote Control Embroidery**: add one or more PES, EXP, DST or JEF designs, put them in
   the order to be sewn, edit their colors, move, rotate and resize each of them over an outline of
   the large, medium or small hoop, and have the machine sew them from the
   computer with the xystitch protocol. One button adds or removes stitches in a
   resized design, to keep it as dense as it was. Another puts everything in the hoop
   into a single color, to be sewn without stopping for thread changes. What is in
-  the hoop can also be saved as one PES or EXP file. Sewing needs a direct serial connection and
+  the hoop can also be saved as one PES, EXP, DST or JEF file. Sewing needs a direct serial connection and
   sewing machine firmware 5.04. Version 5.03 may work, but 5.04 is recommended.
   Pausing needs 5.05, and going on from another stitch 5.06.
   See the [release notes](docs/ReleaseNotes.md).
+- **Text**: type text in the fonts of the computer, or in the open ones that come
+  with the program, and turn it into stitches: a line round each letter, an open
+  zig-zag along it and a dense satin on top. **Send to embroidery hoop** puts it
+  straight into the hoop of Remote Control Embroidery, and it can also be saved as
+  a PES, EXP, DST or JEF file.
 
 ## Tested Machines
 

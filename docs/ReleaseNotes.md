@@ -1,5 +1,41 @@
 # Release notes
 
+## Next version
+
+### Text: lettering made into stitches
+
+The new **Text** tab turns text into embroidery. It has a font, a size, bold,
+italic, underline and alignment, which can be different for every letter or line,
+and shows the text in the outline of the hoop it is for. Lines wrap to the width
+of the hoop, and under the text is how big it will be, and what does not fit.
+
+**Render** makes the stitches, a line round each letter, an open zig-zag along it
+and a dense satin on top, and shows them, with how long they will take and a
+button to watch them being sewn. From there:
+
+- **Send to embroidery hoop** puts them in the hoop of the Remote Control
+  Embroidery tab, as adding a file with them does. The text stays in its tab, so
+  it can be changed and sent again. It can't be done while the machine is sewing.
+- **Save as** writes them to a file.
+
+The fonts are those of the computer and eleven that come with the program, which
+are all free to use; in a browser there are only those. Japanese and other letters
+that the font chosen lacks are taken from Noto Sans JP, and a letter that no font
+has is named under the text and not sewn. The program remembers the text, and
+**Open text** and **Save text** keep it in a file of its own, which the Embroidery
+Font Converter can open too, and the other way round.
+
+The stitches have been checked in tests and on the screen. Lettering from this
+tab has not been sewn yet.
+
+### Embroidery: DST and JEF files
+
+Remote Control Embroidery now adds, and saves, Tajima DST and Janome JEF files as
+well as PES and EXP. A DST file has no colors, so its threads get the colors that
+those of an EXP file do. A JEF file has Janome's own thread numbers: they are
+shown in Janome's colors, and saving picks the Janome thread most like each one.
+Files saved in these formats have not been tried in other programs or machines.
+
 ## v0.0.10
 
 ### Machine Settings: the hoop guard time

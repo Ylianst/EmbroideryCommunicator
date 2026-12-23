@@ -93,7 +93,6 @@ Future<DesignSaveTarget?> _askLinux(BuildContext context, String name) async {
 }
 
 /// True if there is no file at [path], or if it may be replaced.
-@visibleForTesting
 Future<bool> confirmReplacing(BuildContext context, String path) async {
   try {
     await XFile(path).length();

@@ -8,7 +8,9 @@ import 'sewing_design.dart';
 /// file name extensions.
 enum DesignFormat {
   pes(readPesDesign, writePesDesign),
-  exp(readExpDesign, writeExpDesign);
+  exp(readExpDesign, writeExpDesign),
+  dst(readDstDesign, writeDstDesign),
+  jef(readJefDesign, writeJefDesign);
 
   const DesignFormat(this.read, this.write);
 

@@ -26,6 +26,7 @@ import '../burn_firmware_dialog.dart';
 import '../firmware_dialog.dart';
 import '../general_settings_dialog.dart';
 import '../hoop_guard_dialog.dart';
+import '../lettering/text_tab.dart';
 import '../motor_dialog.dart';
 import '../save_exp_file.dart';
 import '../settings_dialog.dart';
@@ -685,6 +686,22 @@ class _ConnectDialog extends ConsumerWidget {
   }
 }
 
+/// Shows a tab when asked to, by its id.
+final shownTabProvider = NotifierProvider<ShownTabNotifier, String?>(
+  ShownTabNotifier.new,
+);
+
+class ShownTabNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void show(String id) => state = id;
+
+  /// The same one can be asked for again.
+  @override
+  bool updateShouldNotify(String? previous, String? next) => true;
+}
+
 class _ConnectedView extends ConsumerStatefulWidget {
   const _ConnectedView();
 
@@ -735,6 +752,10 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
       ),
     );
     final session = ref.read(machineSessionProvider);
+    ref.listen(shownTabProvider, (_, id) {
+      final index = _ids?.indexOf(id ?? '') ?? -1;
+      if (index >= 0) _controller?.animateTo(index);
+    });
     final showPcCard = session.pcCardPresent;
     final visible = ref.watch(visibleTabsProvider);
     final l10n = AppLocalizations.of(context);
@@ -780,6 +801,13 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
         ),
       );
     }
+    ids.add('text');
+    tabs.add(Tab(text: l10n.textTab));
+    views.add(
+      TextTab(
+        onSent: () => ref.read(shownTabProvider.notifier).show('remote'),
+      ),
+    );
     ids.add('remote');
     tabs.add(Tab(text: l10n.remoteTab));
     views.add(const RemoteEmbroideryTab());

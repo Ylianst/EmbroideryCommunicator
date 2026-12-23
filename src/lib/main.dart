@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app.dart';
+import 'services/letter_fonts.dart';
 import 'services/update_service.dart';
 import 'state/preferences.dart';
 import 'ui/screens/debug_window.dart';
@@ -47,6 +48,8 @@ Future<void> main(List<String> args) async {
   // Initialise the desktop self-update service (desktop only) so users can
   // check for and install application updates from the Help menu.
   await UpdateService.instance.init();
+
+  LicenseRegistry.addLicense(LetterFonts.licenses);
 
   final prefs = await SharedPreferences.getInstance();
   runApp(

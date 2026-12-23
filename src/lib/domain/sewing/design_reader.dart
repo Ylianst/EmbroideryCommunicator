@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show Color;
 
+import 'jef_threads.dart';
 import 'sewing_design.dart';
 
 /// Why a design file could not be read.
-enum DesignError { notExp, notPes, cutShort, noStitches }
+enum DesignError { notExp, notPes, notDst, notJef, cutShort, noStitches }
 
 class DesignFormatException implements Exception {
   final DesignError error;
@@ -155,6 +156,102 @@ SewingDesign readPesDesign(Uint8List data, String name) {
     ],
     threadNames: [for (final thread in listed) thread.name],
     shownColors: [for (final thread in listed) thread.color],
+  );
+}
+
+/// Reads a Tajima .DST file: 512 bytes of header, then three bytes a record,
+/// each a step of up to 12.1 mm made of 81, 27, 9, 3 and 1 tenths, +y upwards.
+/// It has no thread colours, only where to change the thread.
+SewingDesign readDstDesign(Uint8List data, String name) {
+  const header = 512;
+  if (data.length < header || String.fromCharCodes(data, 0, 3) != 'LA:') {
+    throw const DesignFormatException(DesignError.notDst);
+  }
+  final out = _Builder();
+  for (var i = header; i + 2 < data.length; i += 3) {
+    final [a, b, c] = Uint8List.sublistView(data, i, i + 3);
+    if (c & 0xF3 == 0xF3) break; // the end
+    int bit(int byte, int n) => byte >> n & 1;
+    final dx =
+        (bit(a, 0) - bit(a, 1)) +
+        (bit(b, 0) - bit(b, 1)) * 3 +
+        (bit(a, 2) - bit(a, 3)) * 9 +
+        (bit(b, 2) - bit(b, 3)) * 27 +
+        (bit(c, 2) - bit(c, 3)) * 81;
+    final dy =
+        (bit(a, 7) - bit(a, 6)) +
+        (bit(b, 7) - bit(b, 6)) * 3 +
+        (bit(a, 5) - bit(a, 4)) * 9 +
+        (bit(b, 5) - bit(b, 4)) * 27 +
+        (bit(c, 5) - bit(c, 4)) * 81;
+    switch (c & 0xC0) {
+      case 0:
+        out.stitch(dx, dy);
+      case 0xC0:
+        out
+          ..nextThread()
+          ..move(dx, dy);
+      default: // a jump, or a sequin
+        out.move(dx, dy);
+    }
+  }
+  return out.build(name);
+}
+
+/// Reads a Janome .JEF file: where the stitches start, how many threads there
+/// are and the number of each in Janome's palette, then signed pairs in
+/// 0.1 mm, +y upwards. 0x80 introduces a control pair: 01 changes the thread,
+/// 02 moves without a stitch, 10 is the end. The pair after 01 or 02 belongs
+/// to it.
+SewingDesign readJefDesign(Uint8List data, String name) {
+  const fixed = 0x74;
+  final view = ByteData.sublistView(data);
+  int u32(int at) => view.getUint32(at, Endian.little);
+  if (data.length < fixed) {
+    throw const DesignFormatException(DesignError.notJef);
+  }
+  final start = u32(0);
+  final count = u32(0x18);
+  if (start < fixed || count > 1000 || fixed + 4 * count > start) {
+    throw const DesignFormatException(DesignError.notJef);
+  }
+  if (start >= data.length) {
+    throw const DesignFormatException(DesignError.cutShort);
+  }
+  final out = _Builder();
+  var i = start;
+  while (i + 1 < data.length) {
+    final a = data[i];
+    final b = data[i + 1];
+    i += 2;
+    if (a != 0x80) {
+      out.stitch(_signed(a), _signed(b));
+      continue;
+    }
+    if (b == 0x10 || i + 1 >= data.length) break;
+    if (b == 0x01) {
+      out.nextThread();
+    } else if (b != 0x02) {
+      throw const DesignFormatException(DesignError.notJef);
+    }
+    out.move(_signed(data[i]), _signed(data[i + 1]));
+    i += 2;
+  }
+  final numbers = [
+    for (var t = 0; t < count; t++)
+      switch (u32(fixed + 4 * t)) {
+        final n when n >= 1 && n <= jefThreads.length => n,
+        _ => null,
+      },
+  ];
+  return out.build(
+    name,
+    colors: [
+      for (final n in numbers)
+        n == null ? null : SewingDesign.nearestPaletteColor(jefColor(n)),
+    ],
+    threadNames: [for (final n in numbers) n == null ? null : jefThreads[n - 1].$1],
+    shownColors: [for (final n in numbers) n == null ? null : jefColor(n)],
   );
 }
 

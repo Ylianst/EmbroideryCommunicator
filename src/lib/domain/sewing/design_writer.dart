@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'jef_threads.dart';
 import 'sewing_design.dart';
 
 /// [dx],[dy] in as few steps as possible with none over [limit] either way.
@@ -12,6 +13,16 @@ Iterable<(int, int)> _steps(int dx, int dy, int limit) sync* {
       dy * i ~/ n - dy * (i - 1) ~/ n,
     );
   }
+}
+
+/// [name] as a label inside a file: 16 characters, all ASCII. One with no
+/// letter that can be shown, such as a Japanese one, is only "design".
+String _label(String name) {
+  final ascii = String.fromCharCodes([
+    for (final c in name.codeUnits) c >= 0x20 && c < 0x7F ? c : 0x5F,
+  ]);
+  final label = ascii.contains(RegExp('[A-Za-z0-9]')) ? ascii : 'design';
+  return label.padRight(16).substring(0, 16);
 }
 
 /// Writes a Melco/Bernina .EXP file, as `readExpDesign` reads it, with the
@@ -50,6 +61,194 @@ Uint8List writeExpDesign(SewingDesign design) {
       pair(last.$1, last.$2);
     }
   }
+  return out.takeBytes();
+}
+
+/// One DST record: a step of at most 12.1 mm each way, made of 81, 27, 9, 3
+/// and 1 tenths, each added, taken away or left out. [kind] is the bits that
+/// tell a stitch from a jump and a change of thread.
+List<int> _dstRecord(int dx, int dy, int kind) {
+  // The byte, and the bits that add and take away, for x and for y.
+  const parts = [
+    (81, 2, (2, 3), (5, 4)),
+    (27, 1, (2, 3), (5, 4)),
+    (9, 0, (2, 3), (5, 4)),
+    (3, 1, (0, 1), (7, 6)),
+    (1, 0, (0, 1), (7, 6)),
+  ];
+  final out = [0, 0, kind];
+  var x = dx;
+  var y = dy;
+  for (final (size, byte, (addX, takeX), (addY, takeY)) in parts) {
+    final rest = (size - 1) ~/ 2; // what the smaller ones can still make up
+    if (x > rest) {
+      out[byte] |= 1 << addX;
+      x -= size;
+    } else if (x < -rest) {
+      out[byte] |= 1 << takeX;
+      x += size;
+    }
+    if (y > rest) {
+      out[byte] |= 1 << addY;
+      y -= size;
+    } else if (y < -rest) {
+      out[byte] |= 1 << takeY;
+      y += size;
+    }
+  }
+  assert(x == 0 && y == 0, 'a step too long for DST');
+  return out;
+}
+
+/// Writes a Tajima .DST file, as `readDstDesign` reads it, with the middle of
+/// the design at 0,0. DST has no thread colours, only where they change.
+Uint8List writeDstDesign(SewingDesign design) {
+  const limit = 121;
+  const stitched = 0x03;
+  const jumped = 0x83;
+  const changed = 0xC3;
+  final placed = design.placed();
+  final body = _Bytes();
+  var records = 0;
+  void record(int dx, int dy, int kind) {
+    body.add(_dstRecord(dx, dy, kind));
+    records++;
+  }
+
+  var x = 0;
+  var y = 0;
+  for (final (i, thread) in placed.threads.indexed) {
+    if (i > 0) record(0, 0, changed);
+    for (final (n, p) in thread.indexed) {
+      final steps = _steps(p.x.round() - x, p.y.round() - y, limit).toList();
+      x = p.x.round();
+      y = p.y.round();
+      final last = n == 0 || p.afterMove || steps.isEmpty
+          ? (0, 0)
+          : steps.removeLast();
+      for (final (dx, dy) in steps) {
+        record(dx, dy, jumped);
+      }
+      record(last.$1, last.$2, stitched);
+    }
+  }
+  body.add([0, 0, 0xF3]);
+  records++;
+
+  // How far it goes each way from where it starts, which is the middle.
+  final box = placed.bounds;
+  String field(num v, int width) => '${v.round().abs()}'.padLeft(width);
+  String signed(int v) => '${v < 0 ? '-' : '+'}${field(v, 5)}';
+  final header = StringBuffer()
+    ..write('LA:${_label(design.name)}\r')
+    ..write('ST:${field(records, 7)}\r')
+    ..write('CO:${field(placed.threads.length - 1, 3)}\r')
+    ..write('+X:${field(box.right, 5)}\r-X:${field(box.left, 5)}\r')
+    ..write('+Y:${field(box.bottom, 5)}\r-Y:${field(box.top, 5)}\r')
+    ..write('AX:${signed(x)}\rAY:${signed(y)}\r') // where it ends
+    ..write('MX:${signed(0)}\rMY:${signed(0)}\r')
+    ..write('PD:******\r\x1A');
+  return (_Bytes()
+        ..text(header.toString().padRight(512))
+        ..add(body.takeBytes()))
+      .takeBytes();
+}
+
+/// The number .JEF gives the smallest hoop a design fits, in 0.1 mm. These are
+/// as found in files from other programs.
+int _jefHoop(int width, int height) {
+  const hoops = [
+    (500, 500, 1),
+    (1100, 1100, 0),
+    (1260, 1100, 3),
+    (1400, 1400, 15),
+    (1400, 2000, 2),
+    (2000, 2000, 4),
+    (2400, 1500, 6),
+  ];
+  for (final (w, h, number) in hoops) {
+    if (width <= w && height <= h) return number;
+  }
+  return 4;
+}
+
+/// Writes a Janome .JEF file, as `readJefDesign` reads it, with the middle of
+/// the design at 0,0 and each thread in the colour of Janome's most like it.
+Uint8List writeJefDesign(SewingDesign design) {
+  const limit = 127; // -128 is the byte that introduces a control pair
+  const stitchType = 0x0D;
+  final placed = design.placed();
+  final palette = [for (var n = 1; n <= jefThreads.length; n++) jefColor(n)];
+
+  final body = _Bytes();
+  var x = 0;
+  var y = 0;
+  for (final (i, thread) in placed.threads.indexed) {
+    if (i > 0) body.add([0x80, 0x01, 0, 0]);
+    for (final (n, p) in thread.indexed) {
+      final steps = _steps(p.x.round() - x, p.y.round() - y, limit).toList();
+      x = p.x.round();
+      y = p.y.round();
+      final last = n == 0 || p.afterMove || steps.isEmpty
+          ? (0, 0)
+          : steps.removeLast();
+      for (final (dx, dy) in steps) {
+        body
+          ..add([0x80, 0x02])
+          ..u8(dx)
+          ..u8(dy);
+      }
+      body
+        ..u8(last.$1)
+        ..u8(last.$2);
+    }
+  }
+  body.add([0x80, 0x10]);
+  final stitches = body.takeBytes();
+
+  final box = placed.bounds;
+  final halfWidth = math.max(-box.left, box.right).round();
+  final halfHeight = math.max(-box.top, box.bottom).round();
+  final now = DateTime.now();
+  String two(int v) => '$v'.padLeft(2, '0');
+  final out = _Bytes()
+    ..u32(0x74 + 8 * placed.threads.length) // where the stitches start
+    ..u32(0x14)
+    ..text('${'${now.year}'.padLeft(4, '0')}${two(now.month)}${two(now.day)}')
+    ..text('${two(now.hour)}${two(now.minute)}${two(now.second)}')
+    ..u16(0)
+    ..u32(placed.threads.length)
+    ..u32(stitches.length ~/ 2)
+    ..u32(_jefHoop(2 * halfWidth, 2 * halfHeight));
+  for (final v in [halfWidth, halfHeight, halfWidth, halfHeight]) {
+    out.u32(v);
+  }
+  // The room left in each of these hoops, or -1 where it doesn't fit.
+  for (final (w, h) in const [
+    (1100, 1100),
+    (500, 500),
+    (1400, 2000),
+    (1400, 2000),
+  ]) {
+    final besideX = w ~/ 2 - halfWidth;
+    final besideY = h ~/ 2 - halfHeight;
+    final fits = besideX >= 0 && besideY >= 0;
+    for (final v in [besideX, besideY, besideX, besideY]) {
+      out.u32(fits ? v : -1);
+    }
+  }
+  for (var i = 0; i < placed.threads.length; i++) {
+    out.u32(
+      SewingDesign.nearestColor(
+        placed.shownColors[i] ?? SewingDesign.paletteColor(placed.colorOf(i)),
+        palette,
+      ),
+    );
+  }
+  for (var i = 0; i < placed.threads.length; i++) {
+    out.u32(stitchType);
+  }
+  out.add(stitches);
   return out.takeBytes();
 }
 
@@ -198,11 +397,8 @@ Uint8List _pecBlock(
   int right,
   int bottom,
 ) {
-  final label = String.fromCharCodes([
-    for (final c in design.name.codeUnits) c >= 0x20 && c < 0x7F ? c : 0x5F,
-  ]).padRight(16).substring(0, 16);
   final header = _Bytes()
-    ..text('LA:$label\r')
+    ..text('LA:${_label(design.name)}\r')
     ..text(' ' * 12)
     ..add([0xFF, 0x00, 0x06, 0x26])
     ..text(' ' * 12)

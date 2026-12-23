@@ -164,9 +164,15 @@ class SewingDesign {
 
   /// The number of the thread in Brother's palette that looks most like
   /// [color].
-  static int nearestPaletteColor(Color color) {
+  static int nearestPaletteColor(Color color) => nearestColor(color, [
+    for (var n = 1; n <= paletteThreads; n++) paletteColor(n),
+  ]);
+
+  /// The number of the one of [palette] that looks most like [color], the
+  /// first being 1.
+  static int nearestColor(Color color, List<Color> palette) {
     double distance(int number) {
-      final other = paletteColor(number);
+      final other = palette[number - 1];
       // The eye tells greens apart best. How well it does reds and blues
       // depends on how much red there is.
       final red = (color.r + other.r) / 2;
@@ -177,7 +183,7 @@ class SewingDesign {
     }
 
     var nearest = 1;
-    for (var n = 2; n <= paletteThreads; n++) {
+    for (var n = 2; n <= palette.length; n++) {
       if (distance(n) < distance(nearest)) nearest = n;
     }
     return nearest;

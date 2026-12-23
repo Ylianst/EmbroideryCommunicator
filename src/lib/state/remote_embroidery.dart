@@ -341,22 +341,31 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
       return;
     }
     try {
-      final pattern = HoopPattern(id: _nextId++, design: format.read(data, name));
-      state = state._idle(
-        patterns: [...state.patterns, pattern],
-        selectedId: pattern.id,
-      );
+      addDesign(format.read(data, name));
     } on DesignFormatException catch (e) {
       state = state._idle(
         message: switch (e.error) {
           DesignError.notExp => _l10n.remoteNotExp(name),
           DesignError.notPes => _l10n.remoteNotPes(name),
+          DesignError.notDst => _l10n.remoteNotDst(name),
+          DesignError.notJef => _l10n.remoteNotJef(name),
           DesignError.cutShort => _l10n.remoteCutShort(name),
           DesignError.noStitches => _l10n.remoteNoStitches(name),
         },
         failed: true,
       );
     }
+  }
+
+  /// Adds [design] to the end of the list and selects it, as if it had been
+  /// saved and that file added.
+  void addDesign(SewingDesign design) {
+    if (state.sewing) return;
+    final pattern = HoopPattern(id: _nextId++, design: design);
+    state = state._idle(
+      patterns: [...state.patterns, pattern],
+      selectedId: pattern.id,
+    );
   }
 
   void select(int id) {
