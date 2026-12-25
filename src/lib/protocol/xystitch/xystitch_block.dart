@@ -29,6 +29,11 @@ class Xystitch {
   static const int seek = 0xA4;
   static const int where = 0xB0;
 
+  /// Up to 255 stitches packed together, alone in their block. From V5.08. The
+  /// low four bits count only the byte that says how many: the rest is as long
+  /// as the block. See `packedBlocks`.
+  static const int stitches = 0xC1;
+
   // Replies.
   static const int done = 0x04;
   static const int received = 0x06;
@@ -37,6 +42,7 @@ class Xystitch {
   static const int whereabouts = 0x57;
 
   static const int nackCommand = 3;
+  static const int nackParameter = 4;
   static const int nackBusy = 7;
   static const int statusWaiting = 0;
   static const int statusAborted = 1;

@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:embroidery_communicator/domain/sewing/sewing_design.dart';
 import 'package:embroidery_communicator/protocol/xystitch/xystitch_block.dart';
 import 'package:embroidery_communicator/protocol/xystitch/xystitch_job.dart';
 import 'package:embroidery_communicator/protocol/xystitch/xystitch_link.dart';
+import 'package:embroidery_communicator/protocol/xystitch/xystitch_packing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_xystitch_machine.dart';
@@ -637,6 +639,189 @@ void main() {
       );
       expect(complete, isFalse);
       expect(machine.sewn.single.length, lessThan(one.stitchCount));
+    });
+  });
+
+  group('a machine that takes packed stitches', () {
+    late FakeXystitchMachine machine;
+    late XystitchLink link;
+    // Satin, with a jump in the middle, and a thread that goes on from there.
+    final design = SewingDesign('d', [
+      [
+        for (var i = 0; i < 600; i++)
+          NeedlePoint(
+            i.isEven ? -20 : 21 + i % 3,
+            i / 2 + (i < 300 ? -500 : 0),
+          ),
+      ],
+      const [NeedlePoint(-775, 1300), NeedlePoint(775, -1300)],
+      [for (var i = 0; i < 300; i++) const NeedlePoint(7, -8)],
+    ]);
+    final flat = [for (final t in design.threads) ...positions(t)];
+
+    setUp(() async {
+      machine = FakeXystitchMachine()..canPack = true;
+      await machine.open();
+      link = XystitchLink(machine, timing: XystitchTiming.fast);
+    });
+    tearDown(() => link.dispose());
+
+    void expectSewnOnce() {
+      expect(machine.sewn, [for (final t in design.threads) positions(t)]);
+      expect(machine.inSession, isFalse);
+      expect(machine.tooSoon, isFalse);
+    }
+
+    test('gets the bytes in the specification', () {
+      final block = packedBlocks(
+        const [
+          NeedlePoint(10, 0),
+          NeedlePoint(12, 30),
+          NeedlePoint(22, 1),
+          NeedlePoint(24, 31),
+        ],
+        from: (0, 0),
+      ).single;
+      expect(block.stitches, 4);
+      expect(
+        hex(Xystitch.block(block.commands)),
+        '01 0F C1 04 D0 13 FF C0 0F 03 F8 80 00 34 D4',
+      );
+      expect(
+        hex(
+          Xystitch.block([
+            [Xystitch.stitches, 0],
+          ]),
+        ),
+        '01 06 C1 00 65 B1',
+      );
+    });
+
+    test('sews every stitch, in few blocks', () async {
+      expect(await sewDesign(link, design), isTrue);
+      expectSewnOnce();
+      expect(machine.speeds, [50]);
+      expect(machine.stops, [(1, 3), (2, 3), (3, 3)]);
+      // 902 stitches, where 41 to a block would make 23 of them.
+      expect(machine.packedBlocks, lessThan(8));
+      expect(machine.enquiries, 0);
+    });
+
+    test('sews any stitches there can be', () async {
+      final random = Random(7);
+      for (final far in [0, 1, 9, 100, 1300]) {
+        int near(int v, int most) =>
+            (v + random.nextInt(2 * far + 1) - far).clamp(-most, most);
+        var x = 0, y = 0;
+        final one = SewingDesign('one', [
+          for (final count in [1, 255, 256, 700])
+            [
+              for (var i = 0; i < count; i++)
+                NeedlePoint(
+                  (x = near(x, 775)).toDouble(),
+                  (y = near(y, 1300)).toDouble(),
+                ),
+            ],
+        ]);
+        machine.sewn.clear();
+        machine.blockLengths.clear();
+        expect(await sewDesign(link, one), isTrue);
+        expect(machine.sewn, [for (final t in one.threads) positions(t)]);
+        expect(machine.blockLengths.reduce(max), lessThanOrEqualTo(255));
+      }
+    });
+
+    test('never sews a block twice, whatever gets lost', () async {
+      var n = 0;
+      bool sometimes(Object _) => ++n % 5 == 0;
+      machine.loseBlock = sometimes;
+      machine.loseReply = sometimes;
+      machine.damageReply = sometimes;
+      expect(await sewDesign(link, design), isTrue);
+      expectSewnOnce();
+    });
+
+    test('is found out about though the answer is damaged', () async {
+      var n = 0;
+      machine.damageReply = (code) => code == Xystitch.nack && ++n == 1;
+      expect(await sewDesign(link, design), isTrue);
+      expectSewnOnce();
+      expect(machine.packedBlocks, greaterThan(0));
+    });
+
+    test('says how far it is in the middle of a block', () async {
+      machine.stitching = const Duration(milliseconds: 2);
+      final seen = <int>[];
+      expect(
+        await sewDesign(link, design, onProgress: (p) => seen.add(p.sewn)),
+        isTrue,
+      );
+      expectSewnOnce();
+      expect(seen.length, greaterThan(machine.blockLengths.length));
+      expect(seen, orderedEquals([...seen]..sort()));
+      expect(seen.last, flat.length);
+    });
+
+    test('goes on from another stitch', () async {
+      machine.stitching = const Duration(milliseconds: 1);
+      var pause = false;
+      int? chosen;
+      final moves = [450, 602, 20];
+      final rests = <int>[];
+      final complete = await sewDesign(
+        link,
+        design,
+        onProgress: (p) {
+          if (p.sewn > 100 && rests.isEmpty) pause = true;
+        },
+        control: JobControl(
+          pauseRequested: () => pause,
+          stitchRequested: () => chosen,
+          onPaused: (sewn) {
+            if (chosen != null) return;
+            rests.add(sewn!);
+            chosen = moves.removeAt(0);
+          },
+          onMoved: (_) {
+            if (moves.isEmpty) {
+              pause = false;
+            } else {
+              chosen = moves.removeAt(0);
+            }
+          },
+          onResumed: () => chosen = null,
+        ),
+      );
+      expect(complete, isTrue);
+      expect(machine.seeks, [flat[449], flat[601], flat[19]]);
+      expect(
+        [for (final t in machine.sewn) ...t],
+        [...flat.take(rests.single), ...flat.skip(19)],
+      );
+    });
+
+    test('starts in the middle of a thread', () async {
+      var pause = true;
+      final complete = await sewDesign(
+        link,
+        design,
+        startPaused: true,
+        control: JobControl(
+          pauseRequested: () => pause,
+          stitchRequested: () => pause ? 333 : null,
+          onMoved: (_) => pause = false,
+        ),
+      );
+      expect(complete, isTrue);
+      expect([for (final t in machine.sewn) ...t], flat.skip(332));
+    });
+
+    test('older ones are sent them one by one', () async {
+      machine.canPack = false;
+      expect(await sewDesign(link, design), isTrue);
+      expectSewnOnce();
+      expect(machine.packedBlocks, 0);
+      expect(machine.blockLengths, contains(252));
     });
   });
 }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../../domain/sewing/sewing_design.dart';
 import 'xystitch_block.dart';
 import 'xystitch_link.dart';
+import 'xystitch_packing.dart';
 
 /// How far a job has got. [thread] counts from 1.
 typedef SewingProgress = ({int thread, int threads, int sewn, int total});
@@ -114,6 +115,8 @@ Future<bool> sewDesign(
   int? loaded;
   // The stitch the hoop was moved to in this pause.
   int? movedTo;
+  // Where the needle is once everything sent is sewn, and at `start` the middle.
+  var at = (0, 0);
 
   bool stopping() => control.stopRequested?.call() ?? false;
   bool toMove() {
@@ -121,10 +124,20 @@ Future<bool> sewDesign(
     return wanted != null && wanted != movedTo;
   }
 
+  // The machine counts both blocks and stitches, and what it says of the one
+  // can be older than what it has said of the other.
+  var told = 0;
+  void tell(int sewn) {
+    if (sewn < told) return;
+    told = sewn;
+    onProgress?.call(progress(sewn));
+  }
+
   link
     ..onFinished = ((blocks) {
-      if (marks[blocks] case final sewn?) onProgress?.call(progress(sewn));
+      if (marks[blocks] case final sewn?) tell(sewn);
     })
+    ..onSewn = ((sewn) => tell(math.min(from + sewn, total)))
     // Not to go on before the hoop has been where it was last sent.
     ..pauseRequested = (() =>
         (control.pauseRequested?.call() ?? false) || link.canSeek && toMove())
@@ -163,15 +176,20 @@ Future<bool> sewDesign(
           ])) {
         return false;
       }
-      final blocks = threadBlocks(
-        thread,
-        first: [
-          if (i == first) [Xystitch.setSpeed, speedPercent],
-        ],
-      );
+      final speed = [
+        if (i == first) [Xystitch.setSpeed, speedPercent],
+      ];
+      // Packed stitches are alone in their blocks.
+      if (link.canPack && speed.isNotEmpty && !await put(0, speed)) {
+        return false;
+      }
+      final blocks = link.canPack
+          ? packedBlocks(thread, from: at)
+          : threadBlocks(thread, first: speed);
       for (final block in blocks) {
         if (!await put(block.stitches, block.commands)) return false;
       }
+      at = (thread.last.x.round(), thread.last.y.round());
     }
     marks[link.taken + 1] = total; // for `finish`
     // V5.02 has nothing left to stop by then.
@@ -188,6 +206,7 @@ Future<bool> sewDesign(
         final p = design.stitchAt(stitch - 1);
         if (!await link.seek(p.x.round(), p.y.round(), stop: stopping)) break;
         from = stitch - 1;
+        at = (p.x.round(), p.y.round());
         movedTo = wanted;
         control.onMoved?.call(stitch);
         continue;
@@ -211,6 +230,7 @@ Future<bool> sewDesign(
       if (paused) {
         if (!await choose()) return false;
         // Which thread is wanted has to be known before it is sewn with.
+        told = from;
         onProgress?.call(progress(from));
       }
       paused = true;

@@ -36,6 +36,19 @@ those of an EXP file do. A JEF file has Janome's own thread numbers: they are
 shown in Janome's colors, and saving picks the Janome thread most like each one.
 Files saved in these formats have not been tried in other programs or machines.
 
+### Embroidery: designs are sent faster, with the V5.08 firmware
+
+The machine needs a whole thread before it starts to sew it, and a long one took
+a while to send. With the V5.08 application firmware, which **Firmware > Burn
+v5.08 Application Firmware** installs, the stitches are sent packed, in about a
+fifth of the time: 4,000 stitches took 3 seconds and not 15. Nothing has to be
+set. The program finds out what the machine can do, and sends designs to older
+firmware as before. The progress bar still moves every few seconds while the
+machine sews.
+
+This has been tested with the firmware running in a simulator, and not yet on a
+real machine.
+
 ## v0.0.10
 
 ### Machine Settings: the hoop guard time

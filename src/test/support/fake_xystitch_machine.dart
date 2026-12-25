@@ -40,6 +40,27 @@ class FakeXystitchMachine extends FakeMachine {
   /// Whether it knows `seek` and `where`, as V5.06 does.
   bool canSeek = true;
 
+  /// Whether it takes packed stitches, as V5.08 does.
+  bool canPack = false;
+
+  /// How long it takes over each of those.
+  Duration? stitching;
+
+  /// How many blocks of them it has sewn.
+  int packedBlocks = 0;
+
+  /// What they are unpacked with, for x and for y: every step since they last
+  /// began afresh, and the mean of what they differed by.
+  final _steps = [<int>[], <int>[]];
+  final _means = [0, 0];
+
+  void _packFresh() {
+    for (final axis in [0, 1]) {
+      _steps[axis] = [0, 0];
+      _means[axis] = 64;
+    }
+  }
+
   /// How long it takes to move the hoop for a `seek`.
   Duration moving = Duration.zero;
 
@@ -143,7 +164,9 @@ class FakeXystitchMachine extends FakeMachine {
       return;
     }
     if (loseBlock?.call(data) ?? false) return;
-    if (takesAhead && data[2] >= Xystitch.pause) {
+    if (takesAhead &&
+        data[2] >= Xystitch.pause &&
+        data[2] != Xystitch.stitches) {
       if (_unanswered) tooSoon = true;
       _unanswered = true;
       // Not before send() is over, like any answer on a real line.
@@ -159,7 +182,13 @@ class FakeXystitchMachine extends FakeMachine {
       );
       return;
     }
-    if (data[2] >= Xystitch.pause) {
+    if (data[2] == Xystitch.stitches && canPack) {
+      if (data[0] != 1) throw StateError('Not alone: $data');
+      if (data[3] == 0) {
+        _reply(Xystitch.nack, [Xystitch.nackParameter, _sequence]);
+        return;
+      }
+    } else if (data[2] >= Xystitch.pause) {
       _reply(Xystitch.nack, [Xystitch.nackCommand, _sequence]);
       return;
     }
@@ -219,6 +248,9 @@ class FakeXystitchMachine extends FakeMachine {
     _laid.clear();
     _busy = false;
     _sewnSince = 0;
+    _packFresh();
+    _x = block.getInt16(3);
+    _y = block.getInt16(5);
     if (_done != _taken) {
       _done = _taken;
       _answer(Xystitch.done, room: false);
@@ -276,6 +308,7 @@ class FakeXystitchMachine extends FakeMachine {
       }
       if (!inSession || epoch != _epoch) return;
       await _commands(block);
+      if (!inSession || epoch != _epoch) return;
       _done++;
       _answer(Xystitch.done, room: false);
     }
@@ -330,10 +363,16 @@ class FakeXystitchMachine extends FakeMachine {
     final view = ByteData.sublistView(data);
     final extra = <int>[];
     var at = 2;
+    if (data[2] == Xystitch.stitches) {
+      await _unpack(data);
+      return extra;
+    }
+    _packFresh();
     for (var n = 0; n < data[0]; n++) {
       switch (data[at]) {
         case Xystitch.start:
           sessions++;
+          _x = _y = 0;
           extra.addAll([
             5,
             hoopWidth >> 8,
@@ -361,6 +400,62 @@ class FakeXystitchMachine extends FakeMachine {
       at += 1 + (data[at] & 0x0F);
     }
     return extra;
+  }
+
+  /// From the protocol's description, and not from how the sender does it.
+  Future<void> _unpack(Uint8List block) async {
+    packedBlocks++;
+    final epoch = _epoch;
+    var bit = 4 * 8;
+    int next() {
+      final value = block[bit >> 3] >> (7 - (bit & 7)) & 1;
+      bit++;
+      return value;
+    }
+
+    for (var n = 0; n < block[3]; n++) {
+      final step = [0, 0];
+      for (final axis in [0, 1]) {
+        var k = 0;
+        for (var m = _means[axis] ~/ 16; m > 0; m ~/= 2) {
+          k++;
+        }
+        var v = 0;
+        while (v < 12 && next() == 1) {
+          v++;
+        }
+        if (v == 12) {
+          v = 0;
+          k = 16;
+        }
+        for (; k > 0; k--) {
+          v = 2 * v + next();
+        }
+        _means[axis] += (v > 255 ? 255 : v) - _means[axis] ~/ 8;
+        final steps = _steps[axis];
+        step[axis] =
+            steps[steps.length - 2] + (v.isOdd ? -(v + 1) ~/ 2 : v ~/ 2);
+        steps.add(step[axis]);
+      }
+      _x += step[0];
+      _y += step[1];
+      if (_x.abs() > hoopWidth ~/ 2 || _y.abs() > hoopHeight ~/ 2) {
+        throw StateError('Outside the hoop: $_x, $_y');
+      }
+      if (stitching != null) await Future<void>.delayed(stitching!);
+      while (_pause != null) {
+        await _pause!.future;
+      }
+      if (!inSession || epoch != _epoch) return;
+      sewn.last.add((_x, _y));
+      _sewnSince++;
+    }
+    if ((bit + 7) >> 3 != block.length - 2) {
+      throw StateError('Something is left over: $block');
+    }
+    while (bit & 7 != 0) {
+      if (next() != 0) throw StateError('It does not end in noughts');
+    }
   }
 
   /// Says what it is waiting for.

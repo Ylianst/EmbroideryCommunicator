@@ -129,6 +129,11 @@ class XystitchLink {
   /// Called when it goes on after that.
   void Function()? onResumed;
 
+  /// Called now and then while the machine sews, with how many stitches it has
+  /// sewn since the session began or the last [seek]. Only if it [canPack]: a
+  /// block is then sewn for so long that [onFinished] says little.
+  void Function(int stitches)? onSewn;
+
   late final StreamSubscription<Uint8List> _sub;
   final List<int> _pending = [];
   Completer<void>? _arrival;
@@ -145,6 +150,7 @@ class XystitchLink {
 
   bool _canPause = false;
   bool _canSeek = false;
+  bool _canPack = false;
 
   /// What the machine last said about pausing, and whether [onPaused] has been
   /// told of it.
@@ -167,6 +173,9 @@ class XystitchLink {
 
   /// Whether it can go on from another stitch: V5.06 and later.
   bool get canSeek => _canSeek;
+
+  /// Whether it takes packed stitches: V5.08 and later.
+  bool get canPack => _canPack;
 
   /// Whether the machine stands still until it is told to go on.
   bool get paused => _paused;
@@ -275,7 +284,7 @@ class XystitchLink {
   }
 
   /// Sends one of the commands that are not numbered, and returns the answer
-  /// to it: the first reply [answers] takes. A nack is only an answer if the
+  /// to it: the first reply [answers] takes. A nack is also an answer if the
   /// command is not known. Returns null if there is none after [tries].
   ///
   /// Nothing else is sent before the answer has come, because the machine can
@@ -300,7 +309,7 @@ class XystitchLink {
           if (reply.code == Xystitch.done) _started = true;
         } else if (reply.code == Xystitch.nack) {
           final why = reply.body.isEmpty ? 0 : reply.body[0];
-          if (why == Xystitch.nackCommand) return reply;
+          if (why == Xystitch.nackCommand || answers(reply)) return reply;
           break; // it was damaged, or came too soon
         }
         if (answers(reply)) return reply;
@@ -352,6 +361,17 @@ class XystitchLink {
     );
     if (answer?.code != Xystitch.whereabouts) return null;
     return ByteData.sublistView(answer!.body).getUint32(0);
+  }
+
+  /// A `stitches` of none is refused by every machine and changes nothing, but
+  /// one that knows the command finds fault with the number.
+  Future<bool> _packs() async {
+    bool refused(_Reply reply) =>
+        reply.code == Xystitch.nack &&
+        reply.body.isNotEmpty &&
+        reply.body[0] == Xystitch.nackParameter;
+    final answer = await _ask(const [Xystitch.stitches, 0], refused, tries: 2);
+    return answer != null && refused(answer);
   }
 
   /// Has a paused machine forget what it has not sewn and take the hoop to
@@ -421,6 +441,7 @@ class XystitchLink {
     int tries = _tries,
   ]) async {
     var silent = 0;
+    var asked = false;
     final clock = Stopwatch()..start();
     while (true) {
       if (stop?.call() ?? false) return false;
@@ -438,6 +459,7 @@ class XystitchLink {
           throw const XystitchException(XystitchFailure.lost);
         }
         await _send(Xystitch.block(const []));
+        asked = true;
         continue;
       }
       silent = 0;
@@ -448,6 +470,12 @@ class XystitchLink {
           reply.code == Xystitch.done) {
         _note(reply);
         if (reply.code == Xystitch.done) _started = true;
+        // One thing at a time: not before the enquiry has been answered.
+        if (asked && _canPack && onSewn != null && _finished < _taken) {
+          final sewn = await _where(tries: 1);
+          if (sewn != null) onSewn?.call(sewn);
+        }
+        asked = false;
       }
     }
   }
@@ -539,7 +567,7 @@ class XystitchLink {
   Future<({int width, int height})?> start() async {
     _taken = _finished = 0;
     _room = _takesAhead = _started = false;
-    _canPause = _canSeek = _pausing = _paused = _located = false;
+    _canPause = _canSeek = _canPack = _pausing = _paused = _located = false;
     _hoop = null;
     await _deliver(
       Xystitch.block(const [
@@ -560,6 +588,7 @@ class XystitchLink {
       );
       _canPause = answer?.code == Xystitch.status;
       if (_canPause) _canSeek = await _where(tries: 2) != null;
+      if (_canSeek) _canPack = await _packs();
     }
     _room = true;
     return _hoop;
