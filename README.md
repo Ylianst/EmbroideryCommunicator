@@ -36,7 +36,7 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
 - View machine information, including firmware version.
 - Select firmware from a vendor ZIP by model, version and language, or automatically match installed firmware against its images. Individual .BE images remain supported.
 - Upload firmware over direct serial or an updated network relay, with progress and a required restart.
-- Install the V5.08, V5.07, V5.06, V5.05 or V5.04 application firmware, which Remote Control Embroidery
+- Install the V5.09, V5.07, V5.06, V5.05 or V5.04 application firmware, which Remote Control Embroidery
   needs, from the **Firmware** menu. The machine must have V3 or V5 firmware already.
   See [how it works](docs/FirmwareUpdate.md#15-burning-the-v5-application-firmware).
 - Change the sewing machine's own settings from the **Machine Settings** menu, as
@@ -45,7 +45,9 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
   (**General**). It needs a direct serial connection to an Artista with NMMV
   firmware. **Hoop Guard Time** adds time on each side of every hoop move in
   embroidery sent from this program, for designs that pull or break needles;
-  it needs the V5.07 firmware.
+  it needs the V5.07 firmware. With the V5.09 firmware, **Motor** also has two
+  limits for that embroidery, for designs that break the thread: the top sewing
+  speed, and how far the hoop goes in one move at full speed.
 - List embroidery patterns stored in the embroidery module and PC card.
   Names and previews appear incrementally without rebuilding the menus or
   machine-information panels for each file. Decoded thumbnails are cached for

@@ -1235,6 +1235,38 @@
       }
     }
   },
+  "motorLimitsTitle": "For embroidery from this program",
+  "motorCap": "Top sewing speed",
+  "motorCapValue": "{value}%",
+  "@motorCapValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "motorCapLower": "Lower",
+  "motorCapHigher": "Higher",
+  "motorCapAbout": "100% is no limit. Less takes off only the top: stitches that are sewn more slowly than that anyway, because they are longer, keep their speed. It is a share of the motor speed set above.",
+  "motorFullSpeed": "Hoop at full speed up to",
+  "motorFullSpeedValue": "{value} mm",
+  "@motorFullSpeedValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "motorFullSpeedAbout": "The hoop makes longer moves than this at half speed, with the needle up and the thread let go, to spare the thread between letters. {usual} mm is how the machine has always sewn. The needle stops for each such move, so satin wider than this takes much longer. The embroidery module has no speeds in between. A change counts for stitches not yet sent to the machine.",
+  "@motorFullSpeedAbout": {
+    "placeholders": {
+      "usual": {
+        "type": "String"
+      }
+    }
+  },
+  "motorLimitsNeedFirmware": "These two limits need sewing machine firmware 5.09 or later.",
+  "motorLimitsApplied": "Motor settings applied",
   "generalTitle": "General Settings",
   "generalBeeper": "Beeper",
   "generalBeepTimes": "Times",

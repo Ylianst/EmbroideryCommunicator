@@ -47,6 +47,9 @@ void main() {
       // The guard times, blank as on a machine that has never had them.
       0x57FF96: 0xFF,
       0x57FF97: 0xFF,
+      // And the two limits.
+      0x57FF98: 0xFF,
+      0x57FF99: 0xFF,
       for (final (i, b) in basic.indexed) GeneralSettings.address + i: b,
     });
     container = ProviderContainer(
@@ -60,6 +63,13 @@ void main() {
     );
   });
   tearDown(() => container.dispose());
+
+  /// The machine given firmware [version] in place of 5.06.
+  void firmware(String version) {
+    for (final (i, c) in version.codeUnits.indexed) {
+      machine.memory[0x200100 + i] = c;
+    }
+  }
 
   Iterable<String> flashWrites() =>
       machine.commandLog.where((c) => c.startsWith('Z'));
@@ -197,6 +207,87 @@ void main() {
       expect(onPressed(tester, find.byTooltip('Faster')), isNull);
     });
 
+    test('keeps the limits as the firmware does', () {
+      expect(SewingLimits.capFromByte(0xFF), 100);
+      expect(SewingLimits.capFromByte(29), 100);
+      expect(SewingLimits.capFromByte(30), 30);
+      expect(SewingLimits.fullSpeedFromByte(0xFF), 12);
+      expect(SewingLimits.fullSpeedFromByte(1), 12);
+      expect(SewingLimits.fullSpeedFromByte(2), 2);
+      expect(SewingLimits.lowerCap(30), isNull);
+      expect(SewingLimits.higherCap(100), isNull);
+      expect(SewingLimits.shorter(2), isNull);
+      expect(SewingLimits.longer(12), isNull);
+      expect(SewingLimits.supportedBy('NMMV05.09'), isTrue);
+      expect(SewingLimits.supportedBy('NMMV05.08'), isFalse);
+      expect(SewingLimits.supportedBy('NMMV06.00'), isTrue);
+      expect(SewingLimits.supportedBy('NMMV03.01'), isFalse);
+    });
+
+    testWidgets('sets the two limits with the 5.09 firmware', (tester) async {
+      firmware('NMMV05.09');
+      await openDialog(tester, showMotorDialog);
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('12 mm'), findsOneWidget);
+      expect(find.textContaining('5.09 or later'), findsNothing);
+      expect(onPressed(tester, find.byTooltip('Higher')), isNull);
+      expect(onPressed(tester, find.byTooltip('Longer')), isNull);
+      for (var i = 0; i < 4; i++) {
+        await tester.tap(find.byTooltip('Lower'));
+        await tester.pump();
+      }
+      for (var i = 0; i < 7; i++) {
+        await tester.tap(find.byTooltip('Shorter'));
+        await tester.pump();
+      }
+      expect(find.text('80%'), findsOneWidget);
+      expect(find.text('5 mm'), findsOneWidget);
+      await tester.tap(find.text('Apply'));
+      await until(tester, find.text('Motor settings applied'));
+      expect(flashWrites(), ['Z57FF9850', 'Z57FF9905']);
+    });
+
+    testWidgets('leaves blank limits blank, and resets set ones', (
+      tester,
+    ) async {
+      firmware('NMMV05.09');
+      machine.memory[0x57FF98] = 70;
+      await openDialog(tester, showMotorDialog);
+      expect(find.text('70%'), findsOneWidget);
+      await tester.tap(find.text('Reset'));
+      await tester.pump();
+      expect(find.text('100%'), findsOneWidget);
+      await tester.tap(find.text('Apply'));
+      await until(tester, find.text('Motor settings applied'));
+      expect(flashWrites(), ['Z57FF9570', 'Z57FF9403', 'Z57FF9864']);
+    });
+
+    testWidgets('does not touch the limits of older firmware', (tester) async {
+      machine.memory[0x57FF98] = 70;
+      await openDialog(tester, showMotorDialog);
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.textContaining('5.09 or later'), findsOneWidget);
+      expect(onPressed(tester, find.byTooltip('Lower')), isNull);
+      expect(onPressed(tester, find.byTooltip('Shorter')), isNull);
+      final session = container.read(machineSessionProvider.notifier);
+      await tester.runAsync(() async {
+        expect(await session.writeMachineSettings([(0x57FF98, 80)]), isFalse);
+      });
+      expect(flashWrites(), isEmpty);
+    });
+
+    testWidgets('refuses limits the firmware would not take', (tester) async {
+      firmware('NMMV05.09');
+      await openDialog(tester, showMotorDialog);
+      final session = container.read(machineSessionProvider.notifier);
+      await tester.runAsync(() async {
+        for (final w in [(0x57FF98, 29), (0x57FF98, 101), (0x57FF99, 13)]) {
+          expect(await session.writeMachineSettings([w]), isFalse);
+        }
+      });
+      expect(flashWrites(), isEmpty);
+    });
+
     testWidgets('cannot be applied without a machine', (tester) async {
       await openDialog(tester, showMotorDialog, connect: false);
       expect(find.text('880'), findsOneWidget);
@@ -274,13 +365,6 @@ void main() {
   });
 
   group('hoop guard time', () {
-    /// The machine given firmware [version] in place of 5.06.
-    void firmware(String version) {
-      for (final (i, c) in version.codeUnits.indexed) {
-        machine.memory[0x200100 + i] = c;
-      }
-    }
-
     test('knows which firmware has it', () {
       expect(HoopGuard.supportedBy('NMMV05.06'), isFalse);
       expect(HoopGuard.supportedBy('NMMV05.07'), isTrue);

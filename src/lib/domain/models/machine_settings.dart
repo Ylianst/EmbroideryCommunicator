@@ -18,9 +18,10 @@ abstract final class MotorSpeed {
   /// The ceiling taken when the machine's own is not one it could run with.
   static const int usualCeiling = 880;
 
-  /// The first byte of a read that holds both words.
+  /// The first byte of a read that holds both words, and [SewingLimits].
   static const int readAddress = ceilingAddress;
-  static const int readLength = address + 2 - ceilingAddress;
+  static const int readLength =
+      SewingLimits.fullSpeedAddress + 1 - ceilingAddress;
 
   /// The ceiling a read starting at [readAddress] holds.
   static int ceilingFrom(Uint8List bytes) {
@@ -92,12 +93,60 @@ abstract final class HoopGuard {
   static int? more(int value) => value + step <= most ? value + step : null;
 
   /// Whether firmware [version], such as `NMMV05.07`, has the guard times.
-  static bool supportedBy(String version) {
-    final match = RegExp(r'^NMMV(\d{2})\.(\d{2})$').firstMatch(version.trim());
-    if (match == null) return false;
-    final major = int.parse(match[1]!);
-    return major > 5 || (major == 5 && int.parse(match[2]!) >= 7);
-  }
+  static bool supportedBy(String version) => _isV5(version, 7);
+}
+
+/// Whether firmware [version] is V5.[minor] or later.
+bool _isV5(String version, int minor) {
+  final match = RegExp(r'^NMMV(\d{2})\.(\d{2})$').firstMatch(version.trim());
+  if (match == null) return false;
+  final major = int.parse(match[1]!);
+  return major > 5 || (major == 5 && int.parse(match[2]!) >= minor);
+}
+
+/// Two limits for embroidery sent from this program, new in the V5.09 sewing
+/// machine firmware, for designs that break the thread.
+///
+/// The motor speed makes every stitch slower by the same share. [capAddress]
+/// is a cap instead: the most speed a stitch gets, in percent of what the
+/// shortest ones would, which leaves the slower ones alone.
+///
+/// The hoop is moved by the embroidery module, which has two speeds for it,
+/// full and half. The machine has always used half for moves over 12 mm, with
+/// the needle kept up and the thread let go. [fullSpeedAddress] is how many
+/// millimetres a move may be, along x or y, and still go at full speed.
+///
+/// A blank byte reads H'FF, and the firmware takes anything out of bounds as
+/// [noCap] and [usualFullSpeed].
+abstract final class SewingLimits {
+  static const int capAddress = 0x57FF98;
+  static const int leastCap = 30;
+  static const int noCap = 100;
+  static const int capStep = 5;
+
+  static const int fullSpeedAddress = 0x57FF99;
+  static const int leastFullSpeed = 2;
+  static const int usualFullSpeed = 12;
+
+  static int capFromByte(int byte) =>
+      byte >= leastCap && byte <= noCap ? byte : noCap;
+  static int fullSpeedFromByte(int byte) =>
+      byte >= leastFullSpeed && byte <= usualFullSpeed ? byte : usualFullSpeed;
+
+  static int? lowerCap(int value) =>
+      value >= leastCap + capStep ? value - capStep : null;
+  static int? higherCap(int value) =>
+      value + capStep <= noCap ? value + capStep : null;
+  static int? shorter(int value) => value > leastFullSpeed ? value - 1 : null;
+  static int? longer(int value) => value < usualFullSpeed ? value + 1 : null;
+
+  /// Whether [byte] is one that may be written to [address].
+  static bool allows(int address, int byte) => address == capAddress
+      ? byte >= leastCap && byte <= noCap
+      : byte >= leastFullSpeed && byte <= usualFullSpeed;
+
+  /// Whether firmware [version], such as `NMMV05.09`, has these limits.
+  static bool supportedBy(String version) => _isV5(version, 9);
 }
 
 enum BeepEvent {

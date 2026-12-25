@@ -36,11 +36,32 @@ those of an EXP file do. A JEF file has Janome's own thread numbers: they are
 shown in Janome's colors, and saving picks the Janome thread most like each one.
 Files saved in these formats have not been tried in other programs or machines.
 
-### Embroidery: designs are sent faster, with the V5.08 firmware
+### Machine Settings: two limits for thread that breaks, with the V5.09 firmware
+
+**Machine Settings > Motor** has two more settings, for embroidery sent from this
+program. They need the V5.09 application firmware.
+
+- **Top sewing speed**, from 30% to 100%, takes only the top off the speed. The
+  motor speed makes every stitch slower; with this, stitches that are slower than
+  that anyway, because they are longer, keep their speed.
+- **Hoop at full speed up to**, from 2 to 12 mm. The hoop makes longer moves at
+  half speed, with the needle up and the thread let go, as it always has over
+  12 mm. The embroidery module has only these two speeds, so there is no
+  percentage to set. The needle stops for each such move, so wide satin stitches
+  take much longer if the setting is less than their width.
+
+V5.09 also puts something right in moves over 12 mm. The thread was held again
+about 45 ms before the hoop had stopped, so that the last 2 mm pulled on it. Now
+it is held once the hoop stands still.
+
+This has been tested with the firmware running in a simulator, and not yet on a
+real machine.
+
+### Embroidery: designs are sent faster, with the V5.09 firmware
 
 The machine needs a whole thread before it starts to sew it, and a long one took
-a while to send. With the V5.08 application firmware, which **Firmware > Burn
-v5.08 Application Firmware** installs, the stitches are sent packed, in about a
+a while to send. With the V5.09 application firmware, which **Firmware > Burn
+v5.09 Application Firmware** installs, the stitches are sent packed, in about a
 fifth of the time: 4,000 stitches took 3 seconds and not 15. Nothing has to be
 set. The program finds out what the machine can do, and sends designs to older
 firmware as before. The progress bar still moves every few seconds while the

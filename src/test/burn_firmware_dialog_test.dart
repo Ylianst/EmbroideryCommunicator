@@ -190,11 +190,11 @@ void main() {
     expect(downloads, [ApplicationFirmware.v504]);
   });
 
-  testWidgets('installs 5.08', (tester) async {
-    await openDialog(tester, firmware: ApplicationFirmware.v508);
-    expect(find.text('Burn v5.08 Application Firmware'), findsOneWidget);
-    await press(tester, 'Proceed', 'v5.08 firmware has been installed');
-    expect(downloads, [ApplicationFirmware.v508]);
+  testWidgets('installs 5.09', (tester) async {
+    await openDialog(tester, firmware: ApplicationFirmware.v509);
+    expect(find.text('Burn v5.09 Application Firmware'), findsOneWidget);
+    await press(tester, 'Proceed', 'v5.09 firmware has been installed');
+    expect(downloads, [ApplicationFirmware.v509]);
   });
 
   testWidgets('installs 5.07', (tester) async {

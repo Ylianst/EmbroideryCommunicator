@@ -1025,8 +1025,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// and in the order given, as `(address, byte)`. A byte that already has
   /// its value is not written again, and afterwards they are all read back
   /// to make sure. Only the bytes of [UpperTension], [MotorSpeed] and
-  /// [GeneralSettings] may be written, and those of [HoopGuard] up to its
-  /// most if the machine's firmware has them; anything else is refused
+  /// [GeneralSettings] may be written, and those of [HoopGuard] and
+  /// [SewingLimits] within their bounds if the machine's firmware has them;
+  /// anything else is refused
   /// before anything is sent.
   Future<bool> writeMachineSettings(List<(int, int)> writes) async {
     if (writes.isEmpty) return true;
@@ -1037,7 +1038,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
         !addresses.every(_isSetting) ||
         writes.any((w) => w.$2 < 0 || w.$2 > 0xFF) ||
         writes.any((w) => _isHoopGuard(w.$1) && w.$2 > HoopGuard.most) ||
-        (addresses.any(_isHoopGuard) && !hasHoopGuard)) {
+        (addresses.any(_isHoopGuard) && !hasHoopGuard) ||
+        writes.any((w) => _isLimit(w.$1) && !SewingLimits.allows(w.$1, w.$2)) ||
+        (addresses.any(_isLimit) && !hasSewingLimits)) {
       return false;
     }
     return await _withSewingMachine((engine) async {
@@ -1060,11 +1063,20 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   /// Whether the sewing machine's firmware has [HoopGuard]'s guard times.
   bool get hasHoopGuard => HoopGuard.supportedBy(state.sewing?.version ?? '');
 
+  /// Whether the sewing machine's firmware has [SewingLimits].
+  bool get hasSewingLimits =>
+      SewingLimits.supportedBy(state.sewing?.version ?? '');
+
+  static bool _isLimit(int address) =>
+      address == SewingLimits.capAddress ||
+      address == SewingLimits.fullSpeedAddress;
+
   static bool _isHoopGuard(int address) =>
       address == HoopGuard.beforeAddress || address == HoopGuard.afterAddress;
 
   static bool _isSetting(int address) =>
       _isHoopGuard(address) ||
+      _isLimit(address) ||
       address == UpperTension.address ||
       address == MotorSpeed.address ||
       address == MotorSpeed.address + 1 ||
