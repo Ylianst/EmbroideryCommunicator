@@ -78,7 +78,6 @@
   "tileView": "Kachelansicht",
   "readFileError": "{name} konnte nicht gelesen werden",
   "downloadFailed": "Download fehlgeschlagen",
-  "nothingToDownload": "{name} enthält keine Stiche zum Herunterladen",
   "deletedFile": "{name} gelöscht",
   "deleteFailed": "Löschen fehlgeschlagen",
   "uploadedFile": "{name} hochgeladen",

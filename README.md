@@ -56,6 +56,7 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
 - Download embroidery patterns from the embroidery module and PC card in .EXP format.
   Use the save icon in an opened pattern to save the already-downloaded design,
   or right-click a pattern and choose **Download**.
+  An alphabet is saved as it is stored, in a .bin file, for working out its format.
 - Delete embroidery patterns from the embroidery module and PC card.
 - **Remote Control Embroidery**: add one or more PES, EXP, DST or JEF designs, put them in
   the order to be sewn, edit their colors, move, rotate and resize each of them over an outline of

@@ -78,7 +78,6 @@
   "tileView": "タイル表示",
   "readFileError": "{name} を読み取れませんでした",
   "downloadFailed": "ダウンロードに失敗しました",
-  "nothingToDownload": "{name} にはダウンロードできるステッチがありません",
   "deletedFile": "{name} を削除しました",
   "deleteFailed": "削除に失敗しました",
   "uploadedFile": "{name} をアップロードしました",

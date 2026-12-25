@@ -18,14 +18,19 @@ Future<void> saveExpFile(
   WidgetRef ref,
   Uint8List data,
   String filename,
+) => saveBytes(context, ref, ExpWriter.stripTrailingStop(data), filename);
+
+/// Asks where to, saves [data] there as it is, and says how that went.
+Future<void> saveBytes(
+  BuildContext context,
+  WidgetRef ref,
+  Uint8List data,
+  String filename,
 ) async {
   try {
     final location = await ref.read(expSaveLocationProvider)(filename);
     if (location == null || !context.mounted) return;
-    await XFile.fromData(
-      ExpWriter.stripTrailingStop(data),
-      name: filename,
-    ).saveTo(location.path);
+    await XFile.fromData(data, name: filename).saveTo(location.path);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

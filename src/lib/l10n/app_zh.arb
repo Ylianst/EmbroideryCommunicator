@@ -78,7 +78,6 @@
   "tileView": "平铺视图",
   "readFileError": "无法读取 {name}",
   "downloadFailed": "下载失败",
-  "nothingToDownload": "{name} 没有可下载的针迹",
   "deletedFile": "已删除 {name}",
   "deleteFailed": "删除失败",
   "uploadedFile": "已上传 {name}",

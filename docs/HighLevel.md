@@ -416,8 +416,9 @@ connecting, in the simulation. The module does one thing at a time, so until the
 list is complete nothing in a file's menu can be chosen.
 
 **Alphabets** (attribute `0xAC` on the card examined) are listed like designs,
-but staging one gives a stitch length of 0. EC says there is nothing to
-download rather than save an empty file.
+but staging one gives a stitch length of 0. EC reads one straight from the
+storage instead and saves it as `<name>.bin`; see
+[§11](#11-data-formats), *Storage layout*.
 
 ---
 
@@ -436,6 +437,34 @@ download rather than save an empty file.
   `EncryptDecryptBuffer`) used for the `>= 3.09` trailer. Fully specified in
   [DesignEncryption.md](../../SerialProtocol/DesignEncryption.md).
 - **Preview bitmap** — 72 × 62, 1-bpp, 558 bytes, 9 bytes/row MSB-first.
+- **Storage layout** — the module's own designs and the card are flash in the
+  module's address space, and plain reads reach them: the module's at
+  `0x280000`, the card at `0x400000`. Worked out from memory dumps of an
+  SRMV01.48 module with a card in and of an SRMV03.01 module, 77 files in all.
+  Numbers are big-endian.
+
+  | Offset in the storage | |
+  | --- | --- |
+  | `+0x08` | `BERNINA EMBROIDERY`, then a version such as `07.02.1` |
+  | `+0x2D` | number of files, 4 bytes |
+  | `+0x31` | where the directory starts, in pages of 256 bytes, 4 bytes: `0x10`, and `0x20` in the SRMV03.01 module |
+  | `+0x35` | where the files start, in pages, 4 bytes |
+
+  A directory entry is 64 bytes: the file's offset in the storage at `+0x02`
+  (4 bytes), its attribute byte at `+0x0E` and its name at `+0x1E` (32 bytes).
+  The files follow each other in whole pages, so a file ends where the next one
+  starts. After the last one the flash is blank, `0xFF`.
+
+  A file starts with four numbers. The first is the length of all but the end
+  of the file; the end is under 2 KB in a design and about 29 KB in an alphabet.
+  The second and third were `0x14` and `0x122` in every file, and the fourth is
+  the first less `0x13C`. **What is inside an alphabet has not been worked
+  out.** The `.bin` files EC saves are for that: they are the file as it is
+  stored, from its first number to the end of its last page.
+
+  In the SRMV03.01 module the storage goes on at `0xC00000` after `0x3FFFFF`, so
+  one design there has an offset that jumps by 8 MB. EC does not read a file
+  longer than 1 MB this way. The alphabets come before that.
 
 The design **cipher is a self-synchronising byte stream keyed only from the
 payload length** (no secret key) — an obfuscation layer, fully reversible. See

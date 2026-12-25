@@ -557,6 +557,35 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
   Future<EmbroideryFile?> download(
     StorageLocation location,
     EmbroideryFile file,
+  ) => _download(
+    file,
+    (controller) => controller.readEmbroideryFile(location, file.fileId),
+  );
+
+  /// Downloads [file] as it is stored, byte for byte: an alphabet, which has
+  /// no stitches to download. Null as for [download].
+  Future<Uint8List?> downloadStored(
+    StorageLocation location,
+    EmbroideryFile file,
+  ) => _download(file, (controller) {
+    var shown = -1;
+    return controller.readStoredFile(
+      location,
+      file,
+      progress: (read, total) {
+        final percent = read * 100 ~/ total;
+        if (percent == shown || !identical(_controller, controller)) return;
+        shown = percent;
+        state = state.copyWith(
+          message: '${_l10n.downloadingFile(file.fileName)} $percent%',
+        );
+      },
+    );
+  });
+
+  Future<T?> _download<T>(
+    EmbroideryFile file,
+    Future<T?> Function(MachineController controller) read,
   ) async {
     if (_blockedByApi) return null;
     if (_portHeld) return null;
@@ -569,9 +598,9 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
       message: _l10n.downloadingFile(file.fileName),
     );
     downloadError = null;
-    EmbroideryFile? result;
+    T? result;
     try {
-      result = await controller.readEmbroideryFile(location, file.fileId);
+      result = await read(controller);
       downloadError = controller.readFileError;
     } catch (error) {
       // The port went away in the middle of a command.

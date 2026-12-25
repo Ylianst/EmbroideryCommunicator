@@ -36,6 +36,20 @@ those of an EXP file do. A JEF file has Janome's own thread numbers: they are
 shown in Janome's colors, and saving picks the Janome thread most like each one.
 Files saved in these formats have not been tried in other programs or machines.
 
+### Downloading an alphabet
+
+An alphabet on a PC card, or in the module's memory, can now be downloaded. The
+program used to say that it has no stitches to download, because the module does
+not load one as it does a design. **Download** now reads the alphabet as it is
+stored and saves it in a file ending in `.bin`. Nothing reads these files yet.
+They are for working out the format.
+
+An alphabet is much bigger than most designs, 130 to 170 KB, and takes a minute or
+two. The status line shows how far it has got.
+
+This has been tested in a simulator with the contents of a real card, and not yet
+on a real machine.
+
 ### Machine Settings: two limits for thread that breaks, with the V5.09 firmware
 
 **Machine Settings > Motor** has two more settings, for embroidery sent from this

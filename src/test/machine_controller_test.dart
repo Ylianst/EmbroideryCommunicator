@@ -284,6 +284,107 @@ void main() {
         expect(machine.functionLog, [0x0061, 0x0021, 0x0401, 0x0101]);
       });
 
+      /// A card as SRMV01.48 sees it: a header, a directory, and the files
+      /// one after the other in pages of 256 bytes, the first of them [names].
+      List<int> stored(List<String> names, {int directory = 0x10}) {
+        const card = 0x400000;
+        void put32(int a, int v) =>
+            putBytes(a, [v >> 24, v >> 16 & 0xFF, v >> 8 & 0xFF, v & 0xFF]);
+        putBytes(card, List.filled(0x40, 0));
+        putStr(card + 8, 'BERNINA EMBROIDERY 07.02.1');
+        put32(card + 0x2D, names.length);
+        put32(card + 0x31, directory);
+        var at = 0x2000;
+        for (var i = 0; i < names.length; i++) {
+          final record = card + directory * 0x100 + 0x40 * i;
+          putBytes(record, List.filled(0x40, 0));
+          put32(record + 2, at);
+          putStr(record + 0x1E, names[i]);
+          at += 0x200 * (i + 1);
+        }
+        for (var a = 0x2000; a < at; a++) {
+          machine.memory[card + a] = (a * 7 + a ~/ 256) & 0xFF;
+        }
+        // The last file says it is one page long, and it is longer.
+        put32(card + at - 0x200 * names.length, 0xF0);
+        putBytes(card + at, List.filled(0x200, 0xFF));
+        return [
+          for (var a = 0x2000; a < at; a++) machine.memory[card + a]!,
+        ];
+      }
+
+      test('reads an alphabet as it is on the card', () async {
+        v1Module();
+        for (final directory in [0x10, 0x18]) {
+          final all = stored(['Card1', 'Card2', 'Card3'], directory: directory);
+          for (final (id, from, to) in [
+            (0, 0, 0x200),
+            (1, 0x200, 0x600),
+            (2, 0x600, 0xC00),
+          ]) {
+            final seen = <(int, int)>[];
+            final data = await controller.readStoredFile(
+              StorageLocation.pcCard,
+              EmbroideryFile(fileId: id, fileName: 'Card${id + 1}'),
+              progress: (read, total) => seen.add((read, total)),
+            );
+            expect(controller.readFileError, isNull);
+            expect(data, all.sublist(from, to));
+            expect(seen.last, (to - from, to - from));
+          }
+        }
+        // The module is not asked to load anything.
+        expect(machine.functionLog, everyElement(0x0101));
+      });
+
+      test('finds an alphabet by its name if the numbers differ', () async {
+        v1Module();
+        final all = stored(['Gone', 'Zurich v45', 'Card3']);
+        final data = await controller.readStoredFile(
+          StorageLocation.pcCard,
+          EmbroideryFile(fileId: 0, fileName: 'Zurich v45'),
+        );
+        expect(data, all.sublist(0x200, 0x600));
+        expect(
+          await controller.readStoredFile(
+            StorageLocation.pcCard,
+            EmbroideryFile(fileId: 0, fileName: 'Lisa'),
+          ),
+          isNull,
+        );
+        expect(controller.readFileError, 'not in the storage directory');
+      });
+
+      test('says why an alphabet could not be read', () async {
+        v1Module();
+        final file = EmbroideryFile(fileId: 0, fileName: 'Card1');
+        Future<String?> why() async {
+          expect(
+            await controller.readStoredFile(StorageLocation.pcCard, file),
+            isNull,
+          );
+          return controller.readFileError;
+        }
+
+        putBytes(0x400000, List.filled(0x40, 0xFF));
+        expect(await why(), 'the storage is not laid out as expected');
+        stored(['Card1', 'Card2']);
+        machine.checksumDelta = 1;
+        expect(await why(), startsWith('storage header: '));
+        machine.checksumDelta = 0;
+        putBytes(0xFFFED9, [0x82]);
+        expect(await why(), 'the module reports no card (0x82)');
+        // Module memory cannot be reached with this firmware.
+        expect(
+          await controller.readStoredFile(
+            StorageLocation.embroideryModuleMemory,
+            file,
+          ),
+          isNull,
+        );
+        expect(controller.readFileError, 'no access to this storage');
+      });
+
       test('reads one preview from the 1.xx address', () async {
         v1Module();
         final preview = await controller.readEmbroideryFilePreview(

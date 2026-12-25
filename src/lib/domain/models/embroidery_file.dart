@@ -29,6 +29,10 @@ class EmbroideryFile {
   /// True when this is a read-only (factory) file per the attribute bits.
   bool get isReadOnly => (fileAttributes & 0x20) != 0;
 
+  /// True for an alphabet, which the module cannot be asked to load like a
+  /// design.
+  bool get isAlphabet => (fileAttributes & 0x08) != 0;
+
   /// True when this is a user-writable memory file per the attribute bits.
   bool get isMemory => (fileAttributes & 0x04) != 0;
 }

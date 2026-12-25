@@ -1337,8 +1337,13 @@ class _FilePanel extends ConsumerWidget {
           _snack(context, AppLocalizations.of(context).machineBusy);
           return;
         }
-        final downloaded = await notifier.download(location, file);
-        final data = downloaded?.fileData;
+        // An alphabet has no stitches the module could load. It is saved as
+        // it is stored, and so is anything else that turns out to have none.
+        var data = file.isAlphabet
+            ? null
+            : (await notifier.download(location, file))?.fileData;
+        final stored = file.isAlphabet || (data != null && data.isEmpty);
+        if (stored) data = await notifier.downloadStored(location, file);
         if (!context.mounted) return;
         if (data == null) {
           final failed = AppLocalizations.of(context).downloadFailed;
@@ -1350,16 +1355,11 @@ class _FilePanel extends ConsumerWidget {
           );
           return;
         }
-        // An alphabet on a card is listed like a design but has no stitches
-        // of its own, so there is nothing to put in a file.
-        if (data.isEmpty) {
-          _snack(
-            context,
-            AppLocalizations.of(context).nothingToDownload(file.fileName),
-          );
-          return;
+        if (stored) {
+          await saveBytes(context, ref, data, '${file.fileName}.bin');
+        } else {
+          await saveExpFile(context, ref, data, '${file.fileName}.exp');
         }
-        await saveExpFile(context, ref, data, '${file.fileName}.exp');
       case FileAction.delete:
         final confirmed = await _confirmDelete(context, file.fileName);
         if (!confirmed || !context.mounted) return;

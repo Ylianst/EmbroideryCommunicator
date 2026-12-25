@@ -523,18 +523,185 @@ class MachineController {
     });
   }
 
+  Null _readFailed(String reason, [CommandResult? result]) {
+    final detail = result?.errorMessage;
+    readFileError = detail == null ? reason : '$reason: $detail';
+    return null;
+  }
+
+  /// Checks that [location] can be read and points the module's functions at
+  /// it, in a session that is open. Calls [fail] if it cannot.
+  Future<bool> _openStorage(
+    StorageLocation location,
+    void Function(String reason, [CommandResult? result]) fail,
+  ) async {
+    if (!_canReach(location)) {
+      fail('no access to this storage');
+      return false;
+    }
+    if (location == StorageLocation.pcCard) {
+      final card = await engine.read(_addrPcCard);
+      final status = card.binaryData;
+      if (!card.success || status == null || status.isEmpty) {
+        fail('the card check got no answer', card);
+        return false;
+      }
+      if ((status[0] & 0x01) == 0) {
+        fail(
+          'the module reports no card '
+          '(0x${status[0].toRadixString(16).padLeft(2, '0')})',
+        );
+        return false;
+      }
+    }
+    await engine.protocolReset();
+    if (!await _selectStorage(location)) {
+      fail('the storage could not be selected');
+      return false;
+    }
+    await _ensureModuleVersion();
+    return true;
+  }
+
+  /// Reads [file] as it is stored at [location], byte for byte, for what the
+  /// module cannot be asked to load: it stages an alphabet with a length of 0.
+  ///
+  /// The card and the module's own designs are flash in the module's address
+  /// space, laid out alike; docs/HighLevel.md section 11 has the layout.
+  /// Nothing is written there.
+  Future<Uint8List?> readStoredFile(
+    StorageLocation location,
+    EmbroideryFile file, {
+    void Function(int read, int total)? progress,
+  }) {
+    final fail = _readFailed;
+    readFileError = null;
+    if (_busy) return Future.value(fail('another operation is in progress'));
+    return _guarded(() async {
+      var sessionStarted = false;
+      try {
+        if (!await _enterEmbroideryMode()) {
+          return fail('the module did not answer');
+        }
+        sessionStarted = true;
+        if (!await _openStorage(location, fail)) return null;
+
+        final base = location == StorageLocation.pcCard
+            ? _storedCard
+            : _storedMemory;
+        final head = await engine.readMemoryBlockChecked(base, 0x40);
+        final h = head.binaryData;
+        if (!head.success || h == null) return fail('storage header', head);
+        if (String.fromCharCodes(h, 8, 26) != 'BERNINA EMBROIDERY') {
+          return fail('the storage is not laid out as expected');
+        }
+        final count = _u32(h, 0x2D);
+        final directory = _u32(h, 0x31) * _storedPage;
+        if (count == 0 || count > 0xFF || directory > 0x10000) {
+          return fail('the storage is not laid out as expected');
+        }
+
+        final listing = await engine.readMemoryBlockChecked(
+          base + directory,
+          count * _storedRecord,
+        );
+        final records = listing.binaryData;
+        if (!listing.success || records == null) {
+          return fail('storage directory', listing);
+        }
+        String nameOf(int i) => _extractName(records, i * _storedRecord + 0x1E);
+        int offsetOf(int i) => _u32(records, i * _storedRecord + 2);
+        // It is where the listing has it, unless the two count differently.
+        final id = file.fileId;
+        final at = id < count && nameOf(id) == file.fileName
+            ? id
+            : [for (var i = 0; i < count; i++) nameOf(i)]
+                .indexOf(file.fileName);
+        if (at < 0) return fail('not in the storage directory');
+
+        final offset = offsetOf(at);
+        int? next;
+        for (var i = 0; i < count; i++) {
+          final other = offsetOf(i);
+          if (other > offset && (next == null || other < next)) next = other;
+        }
+        final length = next != null
+            ? next - offset
+            : await _lengthOfLast(base + offset);
+        if (length == null || length <= 0 || length > _storedMost) {
+          return fail('length of the file ($length)');
+        }
+
+        // In parts, so that one bad byte does not cost the whole file.
+        final data = Uint8List(length);
+        for (var done = 0; done < length;) {
+          final part = length - done < _storedPart
+              ? length - done
+              : _storedPart;
+          CommandResult? result;
+          for (var attempt = 0; attempt < 3; attempt++) {
+            result = await engine.readMemoryBlockChecked(
+              base + offset + done,
+              part,
+              progress: (read, _) => progress?.call(done + read, length),
+            );
+            if (result.success && result.binaryData != null) break;
+          }
+          final bytes = result!.binaryData;
+          if (!result.success || bytes == null) {
+            return fail('the file, $done of $length bytes read', result);
+          }
+          data.setAll(done, bytes);
+          done += part;
+        }
+        return data;
+      } finally {
+        if (sessionStarted) {
+          await invokeFunction(_funcCleanup);
+          await engine.sessionEnd();
+        }
+      }
+    });
+  }
+
+  /// The length of the last file of a storage, which starts at [address]. No
+  /// other file says where it ends. Its own first number covers most of it,
+  /// and after the rest the flash is blank.
+  Future<int?> _lengthOfLast(int address) async {
+    final start = (await engine.readMemoryBlockChecked(address, 4)).binaryData;
+    if (start == null) return null;
+    final body = _u32(start, 0);
+    if (body == 0 || body > _storedMost) return null;
+    var length = (body + _storedPage - 1) ~/ _storedPage * _storedPage;
+    for (; length < _storedMost; length += _storedPage) {
+      final sum = await engine.sum(address + length, _storedPage);
+      final value = int.tryParse(sum.response ?? '', radix: 16);
+      if (!sum.success || value == null) return null;
+      if (value == _storedPage * 0xFF) return length;
+    }
+    return null;
+  }
+
+  /// Where the module sees its own designs and the card, the size of a page
+  /// and of a directory entry there, the most a file may be, and how much of
+  /// one is read at a time.
+  static const int _storedMemory = 0x280000;
+  static const int _storedCard = 0x400000;
+  static const int _storedPage = 0x100;
+  static const int _storedRecord = 0x40;
+  static const int _storedMost = 0x100000;
+  static const int _storedPart = 0x4000;
+
+  static int _u32(Uint8List data, int at) =>
+      ByteData.sublistView(data, at, at + 4).getUint32(0);
+
   /// Downloads the full file (main data + extra data) for [fileId] at [location].
   Future<EmbroideryFile?> readEmbroideryFile(
     StorageLocation location,
     int fileId, {
     void Function(int read, int total)? progress,
   }) {
-    EmbroideryFile? fail(String reason, [CommandResult? result]) {
-      final detail = result?.errorMessage;
-      readFileError = detail == null ? reason : '$reason: $detail';
-      return null;
-    }
-
+    final fail = _readFailed;
     readFileError = null;
     if (_busy) return Future.value(fail('another operation is in progress'));
     return _guarded(() async {
@@ -545,25 +712,7 @@ class MachineController {
         }
         sessionStarted = true;
 
-        if (!_canReach(location)) return fail('no access to this storage');
-        if (location == StorageLocation.pcCard) {
-          final card = await engine.read(_addrPcCard);
-          final status = card.binaryData;
-          if (!card.success || status == null || status.isEmpty) {
-            return fail('the card check got no answer', card);
-          }
-          if ((status[0] & 0x01) == 0) {
-            return fail(
-              'the module reports no card '
-              '(0x${status[0].toRadixString(16).padLeft(2, '0')})',
-            );
-          }
-        }
-        await engine.protocolReset();
-        if (!await _selectStorage(location)) {
-          return fail('the storage could not be selected');
-        }
-        await _ensureModuleVersion();
+        if (!await _openStorage(location, fail)) return null;
 
         var result = await setArgument1(fileId + 1);
         if (!result.success) return fail('file number', result);

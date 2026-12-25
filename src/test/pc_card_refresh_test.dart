@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:embroidery_communicator/app.dart';
@@ -8,6 +9,7 @@ import 'package:embroidery_communicator/protocol/machine_controller.dart';
 import 'package:embroidery_communicator/protocol/protocol_timing.dart';
 import 'package:embroidery_communicator/state/session.dart';
 import 'package:embroidery_communicator/ui/save_exp_file.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -101,6 +103,19 @@ class _CardSession extends MachineSessionNotifier {
       return null;
     }
     return EmbroideryFile(fileId: file.fileId, fileData: data);
+  }
+
+  int storedDownloads = 0;
+  Uint8List? storedData = Uint8List.fromList([0, 0x80, 0x81]);
+
+  @override
+  Future<Uint8List?> downloadStored(
+    machine.StorageLocation location,
+    EmbroideryFile file,
+  ) async {
+    storedDownloads++;
+    if (storedData == null) downloadError = 'storage header: Command timeout';
+    return storedData;
   }
 
   @override
@@ -295,12 +310,15 @@ void main() {
   group('file menu', () {
     late _CardSession session;
     final saved = <String>[];
+    String? path;
 
     Future<void> openMenu(
       WidgetTester tester, {
       bool busy = false,
       bool tiles = false,
+      bool alphabet = false,
     }) async {
+      path = null;
       session = _CardSession();
       saved.clear();
       await tester.pumpWidget(
@@ -309,7 +327,7 @@ void main() {
             machineSessionProvider.overrideWith(() => session),
             expSaveLocationProvider.overrideWithValue((name) async {
               saved.add(name);
-              return null;
+              return path == null ? null : FileSaveLocation(path!);
             }),
           ],
           child: const EmbroideryCommunicatorApp(),
@@ -323,7 +341,17 @@ void main() {
         await tester.tap(find.byIcon(Icons.grid_view));
         await tester.pump();
       }
-      session.publish(session.state.copyWith(busy: busy));
+      session.publish(
+        session.state.copyWith(
+          busy: busy,
+          pcCardFiles: [
+            EmbroideryFile(
+              fileName: 'Rose',
+              fileAttributes: alphabet ? 0xAC : 0xA4,
+            ),
+          ],
+        ),
+      );
       await tester.pump();
       await tester.tap(find.text('Rose'), buttons: kSecondaryButton);
       await tester.pump();
@@ -384,13 +412,48 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('does not save a file with no stitches in it', (tester) async {
+    testWidgets('saves an alphabet as it is stored', (tester) async {
+      await openMenu(tester, alphabet: true);
+      final folder = Directory.systemTemp.createTempSync('alphabet');
+      addTearDown(() => folder.deleteSync(recursive: true));
+      path = '${folder.path}/Rose.bin';
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Download…'), warnIfMissed: false);
+        await tester.pump();
+        final said = find.text('Saved Rose.bin');
+        for (var i = 0; i < 100 && said.evaluate().isEmpty; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      });
+      expect(session.downloads, 0);
+      expect(session.storedDownloads, 1);
+      expect(saved, ['Rose.bin']);
+      // Every byte: what ends a design is not taken off here.
+      expect(File(path!).readAsBytesSync(), [0, 0x80, 0x81]);
+      expect(find.text('Saved Rose.bin'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('saves what has no stitches as it is stored', (tester) async {
       await openMenu(tester);
       session.data = Uint8List(0);
       await choose(tester, 'Download…');
       expect(session.downloads, 1);
+      expect(session.storedDownloads, 1);
+      expect(saved, ['Rose.bin']);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('says why an alphabet could not be read', (tester) async {
+      await openMenu(tester, alphabet: true);
+      session.storedData = null;
+      await choose(tester, 'Download…');
       expect(saved, isEmpty);
-      expect(find.text('Rose has no stitches to download'), findsOneWidget);
+      expect(
+        find.text('Download failed: storage header: Command timeout'),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
