@@ -36,6 +36,22 @@ those of an EXP file do. A JEF file has Janome's own thread numbers: they are
 shown in Janome's colors, and saving picks the Janome thread most like each one.
 Files saved in these formats have not been tried in other programs or machines.
 
+### Going back to the V3.01 firmware
+
+**Firmware > Burn v3.01 Application Firmware** installs Bernina's own V3.01, for
+going back from V5. It works as for the V5 versions, takes as long, and needs a
+machine with V3 or V5 firmware. The machine's settings stay as they are.
+
+It is the English V3.01. A machine that had another V3 version or language before
+V5 does not get that one back.
+
+With V3.01 there is no Remote Control Embroidery, hoop guard time or speed limits,
+and an embroidery module with 1.xx firmware does not work. V5 can be installed
+again afterwards.
+
+This has been tested with a simulated machine that had V5.09, and not yet on a real
+one.
+
 ### Downloading an alphabet
 
 An alphabet on a PC card, or in the module's memory, can now be downloaded. The

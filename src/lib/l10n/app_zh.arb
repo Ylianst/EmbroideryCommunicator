@@ -438,6 +438,8 @@
   "burnMenuItem": "烧录 v{version} 应用固件",
   "burnTitle": "正在烧录固件",
   "burnIntro": "此操作将向您的机器写入新的应用程序代码，增加对多个版本绣花模块的支持，以及通过 xystitch 协议进行遥控绣花的功能。请注意，机器必须先安装 V3 固件，才能安装 v{version} 固件。",
+  "burnOriginalIntro": "此操作将把 Bernina 原厂 v{version} 固件写入您的机器，以撤销 V5 的安装。这是英文版 v{version}：如果机器在安装 V5 之前使用的是其他 V3 版本或语言，则不会恢复为原来的版本。此后机器没有远程控制刺绣、绣框保护时间和速度限制，并且不能与固件为 1.xx 的绣花模块配合使用。您可以随时重新安装 V5 固件。机器目前必须装有 V3 或 V5 固件。",
+  "burnOriginalIncompatible": "本程序只能从 V3 或 V5 安装 v{version} 固件。所连接机器中固件的数据区布局不同，这种情况尚未经过试验。",
   "burnProceed": "继续",
   "burnDismiss": "关闭",
   "burnTryAgain": "重试",

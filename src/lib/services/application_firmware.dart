@@ -29,18 +29,32 @@ enum ApplicationFirmware {
   v504(
     '5.04',
     '0005920ba91fd52c2d4f582874095986bf85c0f324769d8287af882b9fa4ae13',
+  ),
+
+  /// Bernina's own, which the others are built on: the way back from V5.
+  v301(
+    '3.01',
+    'c9d80de3dea0215ea74ddb9ed2020cc44f1eb69b76abe67857917867be7bfad6',
+    file: 'NNMV03.01_sewing_machine.bin',
   );
 
-  const ApplicationFirmware(this.version, this.sha256Hex);
+  const ApplicationFirmware(this.version, this.sha256Hex, {this.file});
 
   final String version;
+
+  /// What the file is called on the server, if not after its version.
+  final String? file;
+
+  /// Whether this is Bernina's own firmware, without what V5 adds.
+  bool get isOriginal => this == v301;
 
   /// What the file has to be. Half a download, or an error page in its place,
   /// must never reach the machine.
   final String sha256Hex;
 
   Uri get url => Uri.parse(
-    'https://deadhat.com/artista180firmware/v${version}_app_on_v3.bin',
+    'https://deadhat.com/artista180firmware/'
+    '${file ?? 'v${version}_app_on_v3.bin'}',
   );
 
   /// A picture of the machine's whole 16 MiB address space.

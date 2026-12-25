@@ -438,6 +438,8 @@
   "burnMenuItem": "Scrivi il firmware applicativo v{version}",
   "burnTitle": "Scrittura del firmware",
   "burnIntro": "Questa operazione scrive nella macchina un nuovo codice applicativo, che aggiunge il supporto per più versioni del modulo da ricamo e per il ricamo con controllo remoto tramite il protocollo xystitch. Attenzione: sulla macchina deve essere installato il firmware V3 prima di poter installare il firmware v{version}.",
+  "burnOriginalIntro": "Questa operazione scrive nella macchina il firmware v{version} originale di Bernina per annullare l’installazione di V5. È la v{version} in inglese: una macchina che prima di V5 aveva un’altra versione V3 o un’altra lingua non la riottiene. La macchina resta quindi senza ricamo a distanza, tempo di guardia del telaio e limiti di velocità, e non funziona con i moduli da ricamo con firmware 1.xx. Un firmware V5 può essere reinstallato in qualsiasi momento. La macchina deve avere ora un firmware V3 o V5.",
+  "burnOriginalIncompatible": "Questo programma installa il firmware v{version} solo a partire da V3 o V5. Le aree dati del firmware nella macchina collegata sono organizzate diversamente, e questo non è stato provato.",
   "burnProceed": "Procedi",
   "burnDismiss": "Chiudi",
   "burnTryAgain": "Riprova",

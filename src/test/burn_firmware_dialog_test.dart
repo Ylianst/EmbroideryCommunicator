@@ -211,6 +211,28 @@ void main() {
     expect(downloads, [ApplicationFirmware.v506]);
   });
 
+  testWidgets('goes back to 3.01, and says what that takes away', (
+    tester,
+  ) async {
+    setVersion('NMMV05.09');
+    await openDialog(tester, firmware: ApplicationFirmware.v301);
+    expect(find.text('Burn v3.01 Application Firmware'), findsOneWidget);
+    expect(find.textContaining("Bernina's own v3.01"), findsOneWidget);
+    expect(find.textContaining('xystitch'), findsNothing);
+    await press(tester, 'Proceed', 'v3.01 firmware has been installed');
+    expect(downloads, [ApplicationFirmware.v301]);
+  });
+
+  testWidgets('does not put 3.01 on older firmware', (tester) async {
+    setVersion('NMMV02.08');
+    await openDialog(tester, firmware: ApplicationFirmware.v301);
+    await press(tester, 'Proceed', 'only from V3 or V5');
+    expect(find.textContaining('NMMV02.08'), findsOneWidget);
+    expect(find.textContaining('must be upgraded'), findsNothing);
+    expect(find.text('Try again'), findsNothing);
+    expect(downloads, isEmpty);
+  });
+
   testWidgets('a failed download touches nothing and can be tried again', (
     tester,
   ) async {

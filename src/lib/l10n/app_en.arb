@@ -1316,6 +1316,22 @@
       }
     }
   },
+  "burnOriginalIntro": "This will write Bernina's own v{version} firmware to your machine, to undo the installation of V5. It is the English v{version}: a machine that had another V3 version or language before V5 does not get that one back. The machine then has no Remote Control Embroidery, hoop guard time or speed limits, and does not work with embroidery modules that have 1.xx firmware. A V5 firmware can be installed again at any time. The machine must have V3 or V5 firmware now.",
+  "@burnOriginalIntro": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "burnOriginalIncompatible": "This program installs the v{version} firmware only from V3 or V5. The data areas of the firmware in the attached machine are laid out differently, and that has not been tried.",
+  "@burnOriginalIncompatible": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "burnProceed": "Proceed",
   "burnDismiss": "Dismiss",
   "burnTryAgain": "Try again",

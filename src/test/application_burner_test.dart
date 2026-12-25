@@ -243,10 +243,15 @@ void main() {
     test('knows each version by its own file and checksum', () async {
       expect(
         [for (final f in ApplicationFirmware.values) f.version],
-        ['5.09', '5.07', '5.06', '5.05', '5.04'],
+        ['5.09', '5.07', '5.06', '5.05', '5.04', '3.01'],
       );
       for (final f in ApplicationFirmware.values) {
-        expect(f.url.path, '/artista180firmware/v${f.version}_app_on_v3.bin');
+        expect(
+          f.url.path,
+          f == ApplicationFirmware.v301
+              ? '/artista180firmware/NNMV03.01_sewing_machine.bin'
+              : '/artista180firmware/v${f.version}_app_on_v3.bin',
+        );
         expect(f.sha256Hex, matches(RegExp(r'^[0-9a-f]{64}$')));
       }
       expect(

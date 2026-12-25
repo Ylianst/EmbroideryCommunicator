@@ -38,6 +38,7 @@ In the late 90's Bernina released the Artista 180 embroidery machine. At the tim
 - Upload firmware over direct serial or an updated network relay, with progress and a required restart.
 - Install the V5.09, V5.07, V5.06, V5.05 or V5.04 application firmware, which Remote Control Embroidery
   needs, from the **Firmware** menu. The machine must have V3 or V5 firmware already.
+  Bernina's own V3.01 is there too, to go back to.
   See [how it works](docs/FirmwareUpdate.md#15-burning-the-v5-application-firmware).
 - Change the sewing machine's own settings from the **Machine Settings** menu, as
   in its setup menu: the upper thread tension (**Tension Setting**), the motor's

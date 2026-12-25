@@ -438,6 +438,8 @@
   "burnMenuItem": "Anwendungs-Firmware v{version} brennen",
   "burnTitle": "Firmware wird gebrannt",
   "burnIntro": "Damit wird neuer Anwendungscode in Ihre Maschine geschrieben. Er unterstützt mehrere Versionen des Stickmoduls und das ferngesteuerte Sticken über das xystitch-Protokoll. Beachten Sie, dass auf der Maschine die V3-Firmware installiert sein muss, bevor die Firmware v{version} installiert werden kann.",
+  "burnOriginalIntro": "Damit wird Berninas eigene Firmware v{version} in Ihre Maschine geschrieben, um die Installation von V5 rückgängig zu machen. Es ist die englische v{version}: Eine Maschine, die vor V5 eine andere V3-Version oder Sprache hatte, erhält diese nicht zurück. Die Maschine hat dann kein ferngesteuertes Sticken, keine Rahmen-Schutzzeit und keine Geschwindigkeitsgrenzen und arbeitet nicht mit Stickmodulen mit Firmware 1.xx. Eine V5-Firmware kann jederzeit wieder installiert werden. Auf der Maschine muss jetzt V3- oder V5-Firmware sein.",
+  "burnOriginalIncompatible": "Dieses Programm installiert die Firmware v{version} nur von V3 oder V5 aus. Die Datenbereiche der Firmware in der angeschlossenen Maschine sind anders aufgeteilt, und das wurde nicht erprobt.",
   "burnProceed": "Fortfahren",
   "burnDismiss": "Schließen",
   "burnTryAgain": "Erneut versuchen",

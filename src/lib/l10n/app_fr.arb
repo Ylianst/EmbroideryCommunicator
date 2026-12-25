@@ -782,6 +782,8 @@
   "burnMenuItem": "Graver le micrologiciel d’application v{version}",
   "burnTitle": "Gravure du micrologiciel",
   "burnIntro": "Cette opération écrit un nouveau code d’application dans votre machine. Il prend en charge plusieurs versions du module de broderie ainsi que la broderie commandée à distance par le protocole xystitch. Attention : le micrologiciel V3 doit être installé sur la machine avant de pouvoir installer le micrologiciel v{version}.",
+  "burnOriginalIntro": "Cette opération écrit dans votre machine le micrologiciel v{version} d’origine de Bernina pour annuler l’installation de V5. C’est la v{version} en anglais : une machine qui avait une autre version V3 ou une autre langue avant V5 ne la retrouve pas. La machine est alors sans broderie à distance, ni temps de garde du cadre, ni limites de vitesse, et elle ne fonctionne pas avec les modules de broderie dotés d’un micrologiciel 1.xx. Un micrologiciel V5 peut être réinstallé à tout moment. La machine doit avoir actuellement un micrologiciel V3 ou V5.",
+  "burnOriginalIncompatible": "Ce programme installe le micrologiciel v{version} uniquement à partir de V3 ou V5. Les zones de données du micrologiciel de la machine connectée sont organisées autrement, et cela n’a pas été essayé.",
   "burnProceed": "Continuer",
   "burnDismiss": "Fermer",
   "burnTryAgain": "Réessayer",

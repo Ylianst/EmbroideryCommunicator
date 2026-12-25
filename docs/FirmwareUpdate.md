@@ -1198,6 +1198,17 @@ own and is never written, so a burn that was interrupted can be repeated, also
 after restarting the application: choose the serial port in **Connect**, which
 will not find a machine, and then start the burn again.
 
+**Firmware > Burn v3.01 Application Firmware** does the same with Bernina's own
+V3.01, which is the way back from V5. Its image is
+`https://deadhat.com/artista180firmware/NNMV03.01_sewing_machine.bin`, a dump of a
+V3.01 machine and the one the V5 images are built on: they differ from it in the
+program at the start of the flash and nowhere else. It too goes on V3 and V5 only.
+V5 keeps the settings block in the data flash as V3.01 has it, so the settings
+stay. It is the English V3.01, whichever V3 the machine had before V5; for V3.02 or
+another language there is the vendor's ZIP and the dialog in section 14. V3.01 has
+none of what V5 adds, and does not work with a 1.xx embroidery
+module.
+
 It needs a direct serial connection. The web version cannot download the image
 unless the server allows it to with an `Access-Control-Allow-Origin` header.
 

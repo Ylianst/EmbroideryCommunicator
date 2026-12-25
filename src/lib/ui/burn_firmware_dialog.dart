@@ -155,7 +155,9 @@ class _BurnFirmwareDialogState extends ConsumerState<BurnFirmwareDialog> {
         BurnFailure.missedStart => l10n.burnErrorMissedStart,
         BurnFailure.notSewingMachine => l10n.burnErrorNotSewingMachine,
         BurnFailure.incompatible => [
-          l10n.burnIncompatible(widget.firmware.version),
+          widget.firmware.isOriginal
+              ? l10n.burnOriginalIncompatible(widget.firmware.version)
+              : l10n.burnIncompatible(widget.firmware.version),
           if (e.detail.isNotEmpty) l10n.burnInstalled(e.detail),
         ].join('\n\n'),
         BurnFailure.flash => l10n.burnErrorFlash,
@@ -185,6 +187,8 @@ class _BurnFirmwareDialogState extends ConsumerState<BurnFirmwareDialog> {
                       Text(
                         _finished
                             ? l10n.burnDone(widget.firmware.version)
+                            : widget.firmware.isOriginal
+                            ? l10n.burnOriginalIntro(widget.firmware.version)
                             : l10n.burnIntro(widget.firmware.version),
                       ),
                     ],

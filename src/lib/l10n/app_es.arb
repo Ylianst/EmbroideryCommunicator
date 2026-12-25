@@ -438,6 +438,8 @@
   "burnMenuItem": "Grabar el firmware de aplicación v{version}",
   "burnTitle": "Grabando el firmware",
   "burnIntro": "Esto escribirá código de aplicación nuevo en su máquina, que añade compatibilidad con varias versiones del módulo de bordado y con el bordado por control remoto mediante el protocolo xystitch. Tenga en cuenta que la máquina debe tener instalado el firmware V3 antes de poder instalar el firmware v{version}.",
+  "burnOriginalIntro": "Esto escribirá en su máquina el firmware v{version} propio de Bernina para deshacer la instalación de V5. Es la v{version} en inglés: una máquina que antes de V5 tenía otra versión V3 u otro idioma no los recupera. La máquina queda entonces sin bordado a distancia, tiempo de guarda del bastidor ni límites de velocidad, y no funciona con módulos de bordado con firmware 1.xx. Se puede volver a instalar un firmware V5 en cualquier momento. La máquina debe tener ahora firmware V3 o V5.",
+  "burnOriginalIncompatible": "Este programa instala el firmware v{version} solo desde V3 o V5. Las áreas de datos del firmware de la máquina conectada están organizadas de otra manera, y eso no se ha probado.",
   "burnProceed": "Continuar",
   "burnDismiss": "Cerrar",
   "burnTryAgain": "Reintentar",
