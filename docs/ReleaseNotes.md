@@ -1,6 +1,6 @@
 # Release notes
 
-## Next version
+## v0.0.12
 
 ### Firmware: V5.10 and V5.11
 
