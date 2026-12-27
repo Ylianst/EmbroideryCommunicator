@@ -1,6 +1,6 @@
 # Release notes
 
-## Next version
+## v0.0.11
 
 ### Text: lettering made into stitches
 
