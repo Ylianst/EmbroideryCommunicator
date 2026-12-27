@@ -41,8 +41,10 @@ Each letter then begins and ends on that side. The design is that much taller, a
 the size under the text says. Jumps inside a letter, as to the dot of an i or
 between the parts of a Japanese character, still go straight.
 
-The stitches have been checked in tests and on the screen. Lettering from this
-tab has not been sewn yet.
+Lettering from this tab has been sewn, both across and in columns, with the jumps
+beside it. There are pictures of Japanese in a column [as it was sewn](machino.jpg)
+and [with the jumps cut](machino_clipped.jpg), and of western letters
+[as they were sewn](v5.09.jpg) and [with the jumps cut](v5.09_clipped.jpg).
 
 ### Embroidery: DST and JEF files
 
