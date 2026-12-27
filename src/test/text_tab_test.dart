@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:embroidery_communicator/app.dart';
 import 'package:embroidery_communicator/domain/lettering/document.dart';
+import 'package:embroidery_communicator/domain/lettering/jumps.dart';
 import 'package:embroidery_communicator/domain/lettering/lettering_hoop.dart';
 import 'package:embroidery_communicator/domain/lettering/lettering_project.dart';
 import 'package:embroidery_communicator/domain/lettering/planner.dart';
@@ -270,6 +272,40 @@ void main() {
   String fontOf() =>
       container.read(letteringProvider.notifier).editor.style.family;
 
+  testWidgets('the jumps can go above the text, which makes it taller', (
+    tester,
+  ) async {
+    await open(tester);
+    await type(tester, 'ab');
+    double height() => double.parse(
+      RegExp(r'× ([\d.]+) mm')
+          .firstMatch(
+            tester.widget<Text>(find.byKey(const Key('design size'))).data!,
+          )!
+          .group(1)!,
+    );
+    final before = height();
+    await tester.tap(find.byKey(const Key('jumps')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('jumps above')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(find.text('Jumps: above'), findsOneWidget);
+    expect(height(), closeTo(before + 5, 0.11));
+
+    await render(tester);
+    final preview = tester.widget<StitchPreview>(find.byType(StitchPreview));
+    // To the first letter, to the stitch above, and to the second.
+    final jumps = preview.stitches.where((s) => s.jump).toList();
+    expect(jumps, hasLength(3));
+    expect(
+      jumps[1].y,
+      closeTo(preview.stitches.map((s) => s.y).reduce(math.min), 0.01),
+    );
+    await close(tester);
+  });
+
   testWidgets('favorite and recent fonts come first in the menu', (
     tester,
   ) async {
@@ -365,6 +401,7 @@ void main() {
     await type(tester, 'Kept');
     container.read(letteringProvider.notifier)
       ..setHoop(const LetteringHoop(100, 130))
+      ..setJumps(JumpSide.below)
       ..setPerMinute(800)
       ..toggleFavorite('Arial')
       ..fontChosen('Space Grotesk');
@@ -378,6 +415,7 @@ void main() {
       'Kept',
     );
     expect(again.hoop, const LetteringHoop(100, 130));
+    expect(again.jumps, JumpSide.below);
     expect(again.perMinute, 800);
     expect(again.favorites, ['Arial']);
     expect(again.recent, ['Space Grotesk']);

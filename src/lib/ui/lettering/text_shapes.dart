@@ -2,20 +2,24 @@ import 'package:flutter/painting.dart';
 
 import '../../domain/lettering/document.dart';
 import '../../domain/lettering/geometry.dart';
+import '../../domain/lettering/jumps.dart';
 import '../../services/letter_fonts.dart';
 import 'document_layout.dart';
 
 /// 0.1 mm in a point.
 const double unitsPerPoint = 254 / 72;
 
-/// How much [shapes] cover, in mm. Null if there are none.
-Size? sizeOf(List<Shape> shapes) {
+/// How much [shapes] cover, in mm, with the way between them if that goes by
+/// [jumps]. Null if there are none.
+Size? sizeOf(List<Shape> shapes, {List<Place>? places, JumpSide? jumps}) {
   Rect? all;
-  for (final shape in shapes) {
-    for (final p in shape.expand((contour) => contour)) {
-      final here = Rect.fromLTWH(p.x, p.y, 0, 0);
-      all = all?.expandToInclude(here) ?? here;
-    }
+  for (final p in [
+    for (final shape in shapes) ...shape.expand((contour) => contour),
+    if (jumps != null && places != null)
+      for (final (shape: _, :way) in jumpWays(shapes, places, jumps)) ...way,
+  ]) {
+    final here = Rect.fromLTWH(p.x, p.y, 0, 0);
+    all = all?.expandToInclude(here) ?? here;
   }
   return all == null ? null : all.size / 10;
 }
@@ -25,17 +29,16 @@ bool _blank(String c) => c.trim().isEmpty || c == '\u200B';
 
 /// The letters of [document], laid out [width] points wide as the editor
 /// shows them, as shapes to sew, in reading order. Underlines are shapes of
-/// their own, after the letters of their line. [missing] are the letters that
-/// no font has.
-Future<({List<Shape> shapes, Set<String> missing})> textShapes(
-  Document document,
-  double width,
-  LetterFonts fonts,
-) async {
+/// their own, after the letters of their paragraph. [places] says where each
+/// is, and [missing] are the letters that no font has.
+Future<({List<Shape> shapes, List<Place> places, Set<String> missing})>
+textShapes(Document document, double width, LetterFonts fonts) async {
   await fonts.prepare(document);
   final layout = DocumentLayout(document, width, fonts.textStyle);
   final missing = <String>{};
   final shapes = <Shape>[];
+  final places = <Place>[];
+  var line = -1;
 
   // The outlines wanted, a face at a time.
   final wanted = <String, (CharStyle, Set<String>)>{};
@@ -69,6 +72,9 @@ Future<({List<Shape> shapes, Set<String> missing})> textShapes(
     // Underlines: a run of underlined characters on one line, with one
     // style, between its first letter and its last.
     final underlines = <Shape>[];
+    final underlined = <Place>[];
+    // The lines of the paragraph, by where their baselines are.
+    final numbers = <double, int>{};
     (double left, double right, double baseline, CharStyle style)? open;
     void closeUnderline() {
       final u = open;
@@ -83,6 +89,7 @@ Future<({List<Shape> shapes, Set<String> missing})> textShapes(
         double.infinity,
       );
       final top = p.top + u.$3 - position;
+      underlined.add((line: numbers[u.$3]!, underline: true));
       underlines.add([
         [
           for (final (x, y) in [
@@ -105,6 +112,7 @@ Future<({List<Shape> shapes, Set<String> missing})> textShapes(
       if (boxes.isEmpty) continue;
       final box = boxes.first;
       final baseline = baselineOf(box);
+      final number = numbers[baseline] ??= ++line;
 
       if (style.underline && !(_blank(c) && open == null)) {
         final u = open;
@@ -130,12 +138,16 @@ Future<({List<Shape> shapes, Set<String> missing})> textShapes(
           (p.top + baseline - y * scale) * unitsPerPoint,
         ),
       );
-      if (contours.isNotEmpty) shapes.add(contours);
+      if (contours.isNotEmpty) {
+        shapes.add(contours);
+        places.add((line: number, underline: false));
+      }
     }
     closeUnderline();
     shapes.addAll(underlines);
+    places.addAll(underlined);
   }
-  return (shapes: shapes, missing: missing);
+  return (shapes: shapes, places: places, missing: missing);
 }
 
 /// Where each character is, a surrogate pair being one.

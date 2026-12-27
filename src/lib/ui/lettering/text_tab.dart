@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/lettering/geometry.dart';
+import '../../domain/lettering/jumps.dart';
 import '../../domain/lettering/lettering_hoop.dart';
 import '../../domain/lettering/lettering_project.dart';
 import '../../domain/lettering/planner.dart';
@@ -18,11 +19,13 @@ import '../save_design.dart';
 import 'document_layout.dart';
 import 'format_strip.dart';
 import 'hoop_button.dart';
+import 'jump_button.dart';
 import 'preview_dialog.dart';
 import 'rich_editor.dart';
 import 'text_shapes.dart';
 
-List<Stitch> _plan(List<Shape> shapes) => planStitches(shapes);
+List<Stitch> _plan((List<Shape>, List<Place>, JumpSide?) text) =>
+    planStitches(text.$1, places: text.$2, jumps: text.$3);
 
 /// Text to be typed and turned into stitches, which can be saved as a design
 /// or put in the hoop of the Remote Control Embroidery tab. [onSent] is called
@@ -99,7 +102,11 @@ class _TextTabState extends ConsumerState<TextTab> {
             _fonts.textStyle,
           ).splitWord;
           final found = await textShapes(document, width, _fonts);
-          size = sizeOf(found.shapes);
+          size = sizeOf(
+            found.shapes,
+            places: found.places,
+            jumps: ref.read(letteringProvider).jumps,
+          );
           missing = found.missing;
         }
       } catch (_) {
@@ -126,16 +133,17 @@ class _TextTabState extends ConsumerState<TextTab> {
   Future<void> _render() async {
     final l10n = AppLocalizations.of(context);
     final document = _editor.document;
+    final jumps = ref.read(letteringProvider).jumps;
     if (document.text.trim().isEmpty) return _say(l10n.textTypeFirst);
     setState(() => _rendering = true);
     final List<Stitch> stitches;
     try {
-      final (:shapes, missing: _) = await textShapes(
+      final (:shapes, :places, missing: _) = await textShapes(
         document,
         _editor.layoutWidth,
         _fonts,
       );
-      stitches = await compute(_plan, shapes);
+      stitches = await compute(_plan, (shapes, places, jumps));
     } catch (e) {
       if (mounted) _say(l10n.textRenderError('$e'));
       return;
@@ -263,6 +271,12 @@ class _TextTabState extends ConsumerState<TextTab> {
                   _measure();
                   _focus.requestFocus();
                 },
+                jumps: settings.jumps,
+                onJumps: (side) {
+                  _lettering.setJumps(side);
+                  _measure();
+                  _focus.requestFocus();
+                },
                 onOpen: _open,
                 onSave: _save,
               ),
@@ -370,6 +384,8 @@ class _CommandPanel extends StatelessWidget {
     required this.onScale,
     required this.hoop,
     required this.onHoop,
+    required this.jumps,
+    required this.onJumps,
     required this.onOpen,
     required this.onSave,
   });
@@ -379,6 +395,8 @@ class _CommandPanel extends StatelessWidget {
   final ValueChanged<double> onScale;
   final LetteringHoop? hoop;
   final ValueChanged<LetteringHoop?> onHoop;
+  final JumpSide? jumps;
+  final ValueChanged<JumpSide?> onJumps;
   final VoidCallback onOpen;
   final VoidCallback onSave;
 
@@ -433,6 +451,8 @@ class _CommandPanel extends StatelessWidget {
                 () => onScale(1 / 1.1),
               ),
               HoopButton(hoop: hoop, onChanged: onHoop),
+              const SizedBox(height: 8),
+              JumpButton(jumps: jumps, onChanged: onJumps),
               const Divider(height: 24),
               button(
                 Icons.folder_open,

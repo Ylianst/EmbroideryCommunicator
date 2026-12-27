@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../sewing/design_format.dart';
 import 'document.dart';
+import 'jumps.dart';
 import 'lettering_hoop.dart';
 
 /// Why saved text could not be read.
@@ -18,7 +19,8 @@ class LetteringException implements Exception {
   String toString() => 'LetteringException(${error.name})';
 }
 
-/// What saved text keeps: the text with its formatting, and the hoop.
+/// What saved text keeps: the text with its formatting, the hoop, and which
+/// way the jumps go.
 ///
 /// The file is JSON, the same as Embroidery Font Converter's projects, so that
 /// each program opens what the other saved. [format] is that program's choice
@@ -29,18 +31,21 @@ class LetteringException implements Exception {
 ///       "version": 1,
 ///       "format": "pes",
 ///       "hoop": {"width": 100, "height": 130},
+///       "jumps": "above",
 ///       "aligns": ["left", "center"],
 ///       "runs": [{"text": "One\nTwo", "font": "Arial", "size": 72, "bold": true}]
 ///     }
 ///
 /// There is an alignment for each paragraph, and a run for each stretch of
-/// text in one style. A hoop, or a style, that isn't there is off.
+/// text in one style. A hoop, or a style, that isn't there is off, and without
+/// "jumps" they go straight from one letter to the next.
 @immutable
 class LetteringProject {
   const LetteringProject({
     required this.document,
     this.format = DesignFormat.pes,
     this.hoop,
+    this.jumps,
   });
 
   /// What the files' names end with.
@@ -52,6 +57,7 @@ class LetteringProject {
   final Document document;
   final DesignFormat format;
   final LetteringHoop? hoop;
+  final JumpSide? jumps;
 
   Uint8List encode() {
     final hoop = this.hoop;
@@ -60,6 +66,7 @@ class LetteringProject {
       'version': _version,
       'format': format.name,
       if (hoop != null) 'hoop': {'width': hoop.width, 'height': hoop.height},
+      'jumps': ?jumps?.name,
       'aligns': [for (final a in document.aligns) a.name],
       'runs': [
         for (final (from, to) in document.runs(0, document.length))
@@ -134,6 +141,10 @@ class LetteringProject {
         ),
         format: DesignFormat.values.byName(json['format'] as String),
         hoop: hoop,
+        jumps: switch (json['jumps']) {
+          null => null,
+          final name => JumpSide.values.byName(name as String),
+        },
       );
     } catch (_) {
       // Whatever was missing, or of the wrong kind.

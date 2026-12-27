@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:embroidery_communicator/domain/lettering/geometry.dart';
+import 'package:embroidery_communicator/domain/lettering/jumps.dart';
 import 'package:embroidery_communicator/domain/lettering/planner.dart';
+import 'package:embroidery_communicator/domain/lettering/skeleton.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Contour rect(double x0, double y0, double x1, double y1) => [
@@ -146,5 +148,244 @@ void main() {
     final dot = [circle(const P(0, 0), 6)];
     final stitches = planStitches([dot]);
     expect(stitches.length, greaterThan(5));
+  });
+
+  /// How much of [shape] shows between threads 0.4 mm thick, in 0.01 mm2.
+  int bare(Shape shape) {
+    final stitches = planStitches([shape]);
+    final raster = Raster.of(shape, 1);
+    final open = {
+      for (var k = 0; k < raster.inside.length; k++)
+        if (raster.inside[k] == 1) k,
+    };
+    for (var i = 1; i < stitches.length; i++) {
+      if (stitches[i].jump) continue;
+      final a = stitches[i - 1].p, d = stitches[i].p - a;
+      open.removeWhere((k) {
+        final c = raster.centre(k);
+        final t = ((c - a).dot(d) / d.dot(d)).clamp(0.0, 1.0);
+        return (a + d * t).distanceTo(c) <= 2;
+      });
+    }
+    return open.length;
+  }
+
+  test('strokes drawn over each other become one outline', () {
+    // A cross of two bars, with a third along the edge of one and a dot
+    // wholly inside another.
+    final cross = [
+      rect(0, 80, 200, 120),
+      rect(80, 0, 120, 200),
+      rect(120, 120, 160, 160),
+      rect(90, 20, 110, 40),
+    ];
+    final one = united(cross);
+    expect(one, hasLength(1));
+    expect(one.single, hasLength(14));
+    for (var x = 1.5; x < 200; x += 7) {
+      for (var y = 1.5; y < 200; y += 7) {
+        expect(inside(one, P(x, y)), inside(cross, P(x, y)));
+      }
+    }
+
+    // What lies over nothing is left as it is, holes and all.
+    final ring = [
+      circle(const P(0, 0), 100),
+      circle(const P(0, 0), 70, reverse: true),
+    ];
+    expect(united(ring), same(ring));
+
+    // Four bars round a hole leave the hole.
+    final frame = [
+      rect(0, 0, 200, 30),
+      rect(0, 170, 200, 200),
+      rect(0, 0, 30, 200),
+      rect(170, 0, 200, 200),
+    ];
+    expect(united(frame), hasLength(2));
+    expect(inside(united(frame), const P(100, 100)), isFalse);
+  });
+
+  test('strokes that cross are filled where they do, and to their ends', () {
+    // The top right of a Japanese letter, as its font draws it.
+    final strokes = [
+      rect(80, 0, 105, 200),
+      rect(0, 25, 200, 47),
+      rect(0, 75, 225, 97),
+      rect(178, 25, 200, 145),
+      rect(0, 125, 200, 147),
+    ];
+    expect(planStitches([strokes]).where((s) => s.jump), hasLength(1));
+    expect(bare(strokes), lessThan(60));
+  });
+
+  test('a short stub on a bar is filled', () {
+    // As wide as this it leaves only the traces of its two corners.
+    Shape stub(double high) => [
+      [
+        P(0, high),
+        P(75, high),
+        const P(75, 0),
+        const P(120, 0),
+        P(120, high),
+        P(200, high),
+        P(200, high + 30),
+        P(0, high + 30),
+      ],
+    ];
+    for (final high in [20.0, 25.0, 30.0, 45.0]) {
+      expect(bare(stub(high)), lessThan(20), reason: '$high high');
+      expect(planStitches([stub(high)]).where((s) => s.jump), hasLength(1));
+    }
+  });
+
+  test('the outside of a sharp bend is filled', () {
+    final bend = [
+      [
+        const P(0, 0),
+        const P(150, 0),
+        const P(175, 14),
+        const P(120, 190),
+        const P(70, 175),
+        const P(112, 48),
+        const P(0, 48),
+      ],
+    ];
+    expect(bare(bend), lessThan(25));
+    expect(planStitches([bend]).where((s) => s.jump), hasLength(1));
+  });
+
+  test('the dot of an i is filled, whatever its size', () {
+    for (var r = 10.0; r <= 16; r += 0.5) {
+      final i = [circle(P(16, r), r), rect(4, 50, 28, 170)];
+      expect(bare(i), lessThan(60), reason: '$r across');
+    }
+  });
+
+  group('jumps by the side of the text', () {
+    // A bar, a ring and a bar, on one line.
+    final letters = [
+      [rect(0, 0, 30, 200)],
+      [
+        circle(const P(110, 130), 70),
+        circle(const P(110, 130), 45, reverse: true),
+      ],
+      [rect(200, 0, 230, 200)],
+    ];
+    Place at(int line, {bool underline = false}) =>
+        (line: line, underline: underline);
+
+    for (final side in JumpSide.values) {
+      test('go by a stitch ${side.name} it, from letters that begin and end on '
+          'that side', () {
+        final stitches = planStitches(
+          letters,
+          places: [at(0), at(0), at(0)],
+          jumps: side,
+        );
+        // Each stretch without a jump.
+        final runs = <List<Stitch>>[];
+        for (final s in stitches) {
+          if (s.jump) runs.add([]);
+          runs.last.add(s);
+        }
+        expect(runs.map((r) => r.length == 1), [
+          false,
+          true,
+          false,
+          true,
+          false,
+        ]);
+        final above = side == JumpSide.above;
+        for (final (i, x) in [(1, 35.0), (3, 190.0)]) {
+          expect(runs[i].single.x, closeTo(x, 0.1), reason: 'between them');
+          expect(runs[i].single.y, closeTo(above ? -50 : 250, 0.1));
+        }
+        for (final (i, top) in [(0, 0.0), (2, 60.0), (4, 0.0)]) {
+          for (final s in [runs[i].first, runs[i].last]) {
+            expect(s.y, closeTo(above ? top : 200, 8), reason: 'letter $i');
+          }
+        }
+        // The ring is as full as when it is begun elsewhere.
+        expect(runs[2].length, closeTo(planStitches([letters[1]]).length, 30));
+      });
+    }
+
+    test('are never where a later letter covers them', () {
+      // The second under the arm of the first, and the other way round.
+      for (final pair in [
+        [rect(0, 0, 100, 30), rect(80, 60, 120, 200)],
+        [rect(0, 60, 40, 200), rect(20, 0, 120, 30)],
+      ]) {
+        for (final side in JumpSide.values) {
+          final ways = jumpWays(
+            [
+              for (final r in pair) [r],
+            ],
+            [at(0), at(0)],
+            side,
+          );
+          expect(ways.last.way.single.x, lessThan(pair.last.first.x));
+        }
+      }
+    });
+
+    test('go round the end of a line, between it and the next', () {
+      final lines = [
+        [rect(0, 0, 30, 100)],
+        [rect(50, 0, 80, 100)],
+        [rect(0, 160, 30, 260)],
+        [rect(0, 270, 80, 280)],
+      ];
+      final places = [at(0), at(0), at(1), at(1, underline: true)];
+
+      final above = jumpWays(lines, places, JumpSide.above);
+      expect([for (final w in above) w.shape], lines);
+      expect(above[2].way.map((p) => (p.x, p.y)), [
+        (100.0, -50.0),
+        (100.0, 130.0),
+        (-2.0, 130.0),
+      ]);
+
+      // Below, the thread crosses the underline, so that comes first.
+      final below = jumpWays(lines, places, JumpSide.below);
+      expect(
+        [for (final w in below) w.shape],
+        [lines[0], lines[1], lines[3], lines[2]],
+      );
+      expect(below[2].way.map((p) => (p.x, p.y)), [
+        (82.0, 130.0),
+        (-20.0, 130.0),
+        (-20.0, 330.0),
+      ]);
+    });
+  });
+
+  test('a point given twice in a font is one', () {
+    final contour = flattenOutline([
+      0,
+      10,
+      0,
+      1,
+      10,
+      0,
+      1,
+      90,
+      0,
+      1,
+      90,
+      50,
+      1,
+      90,
+      50,
+      1,
+      10,
+      50,
+      1,
+      10,
+      0, //
+      1, 10, 0, 4,
+    ], P.new).single;
+    expect(contour, hasLength(4));
   });
 }

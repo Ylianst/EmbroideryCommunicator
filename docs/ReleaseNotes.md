@@ -25,6 +25,14 @@ has is named under the text and not sewn. The program remembers the text, and
 **Open text** and **Save text** keep it in a file of its own, which the Embroidery
 Font Converter can open too, and the other way round.
 
+**Jumps** chooses which way the thread goes from one letter to the next. Straight
+to the next letter, as at first, it can be short, or end up under other stitches.
+**Above the text** and **Below the text** take it to a point 5 mm from the letters,
+nearer between lines, make one stitch there and go on, so that it is easy to cut.
+Each letter then begins and ends on that side. The design is that much taller, as
+the size under the text says. Jumps inside a letter, as to the dot of an i or
+between the parts of a Japanese character, still go straight.
+
 The stitches have been checked in tests and on the screen. Lettering from this
 tab has not been sewn yet.
 

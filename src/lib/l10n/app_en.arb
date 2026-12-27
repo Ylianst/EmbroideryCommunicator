@@ -1447,6 +1447,13 @@
   "textHoopWidth": "Width",
   "textHoopHeight": "Height",
   "textHoopUse": "Use this hoop",
+  "textJumps": "Jumps: straight",
+  "textJumpsAreAbove": "Jumps: above",
+  "textJumpsAreBelow": "Jumps: below",
+  "textJumpsHint": "Which way the thread goes between letters. Above or below the text, with a stitch there, it is easier to cut.",
+  "textJumpsStraight": "Straight to the next letter",
+  "textJumpsAbove": "Above the text",
+  "textJumpsBelow": "Below the text",
   "textNothing": "Nothing to sew yet",
   "textDesignSize": "About {width} × {height} mm",
   "@textDesignSize": {

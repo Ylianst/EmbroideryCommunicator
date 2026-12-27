@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../domain/lettering/document.dart';
+import '../domain/lettering/jumps.dart';
 import '../domain/lettering/lettering_hoop.dart';
 import '../domain/lettering/lettering_project.dart';
 import '../domain/lettering/planner.dart';
@@ -30,6 +31,9 @@ class LetteringState {
   /// The hoop to show, or null for none.
   final LetteringHoop? hoop;
 
+  /// Which side of the text the jumps go by, or null for straight on.
+  final JumpSide? jumps;
+
   /// The speed of the machine, in stitches a minute, to say how long the
   /// sewing takes.
   final int perMinute;
@@ -42,6 +46,7 @@ class LetteringState {
 
   const LetteringState({
     this.hoop,
+    this.jumps,
     this.perMinute = SewTime.usualSpeed,
     this.favorites = const [],
     this.recent = const [],
@@ -49,11 +54,13 @@ class LetteringState {
 
   LetteringState _with({
     LetteringHoop? Function()? hoop,
+    JumpSide? Function()? jumps,
     int? perMinute,
     List<String>? favorites,
     List<String>? recent,
   }) => LetteringState(
     hoop: hoop == null ? this.hoop : hoop(),
+    jumps: jumps == null ? this.jumps : jumps(),
     perMinute: perMinute ?? this.perMinute,
     favorites: favorites ?? this.favorites,
     recent: recent ?? this.recent,
@@ -82,6 +89,7 @@ class LetteringNotifier extends Notifier<LetteringState> {
 
   // As in [state], which can't be read when this is disposed of.
   LetteringHoop? _hoop;
+  JumpSide? _jumps;
   SharedPreferences? _prefs;
   Document? _kept;
   Timer? _keepSoon;
@@ -96,6 +104,7 @@ class LetteringNotifier extends Notifier<LetteringState> {
         final project = LetteringProject.decode(utf8.encode(text));
         editor.load(project.document);
         _hoop = project.hoop;
+        _jumps = project.jumps;
         _format = project.format;
       } on LetteringException {
         // Begin with none.
@@ -109,14 +118,19 @@ class LetteringNotifier extends Notifier<LetteringState> {
     });
     return LetteringState(
       hoop: _hoop,
+      jumps: _jumps,
       perMinute: prefs?.getInt(_speedKey) ?? SewTime.usualSpeed,
       favorites: prefs?.getStringList(_favoritesKey) ?? const [],
       recent: prefs?.getStringList(_recentKey) ?? const [],
     );
   }
 
-  LetteringProject get project =>
-      LetteringProject(document: editor.document, hoop: _hoop, format: _format);
+  LetteringProject get project => LetteringProject(
+    document: editor.document,
+    hoop: _hoop,
+    jumps: _jumps,
+    format: _format,
+  );
 
   void _textChanged() {
     if (identical(editor.document, _kept)) return;
@@ -134,7 +148,8 @@ class LetteringNotifier extends Notifier<LetteringState> {
   void open(LetteringProject project) {
     _format = project.format;
     _hoop = project.hoop;
-    state = state._with(hoop: () => project.hoop);
+    _jumps = project.jumps;
+    state = state._with(hoop: () => _hoop, jumps: () => _jumps);
     editor.load(project.document);
     _keep();
   }
@@ -142,6 +157,12 @@ class LetteringNotifier extends Notifier<LetteringState> {
   void setHoop(LetteringHoop? hoop) {
     _hoop = hoop;
     state = state._with(hoop: () => hoop);
+    _keep();
+  }
+
+  void setJumps(JumpSide? jumps) {
+    _jumps = jumps;
+    state = state._with(jumps: () => jumps);
     _keep();
   }
 

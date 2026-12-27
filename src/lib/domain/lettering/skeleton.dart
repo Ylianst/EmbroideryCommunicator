@@ -449,7 +449,10 @@ void _tidy(StrokeGraph g, double px) {
       } else {
         continue;
       }
-      if (e.length < 1.6 * junction.radius + px) {
+      // The middle of a stroke stops half its width short of the end, that of
+      // a corner almost in it: this is how far out it really goes.
+      final reach = e.length + leaf.radius;
+      if (reach < 1.6 * junction.radius + 2 * px) {
         _remove(g, e);
         g.nodes.remove(leaf);
         junction.lostSpur = true;

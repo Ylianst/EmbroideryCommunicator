@@ -46,10 +46,15 @@ List<Contour> flattenOutline(
   final contours = <Contour>[];
   var current = <P>[];
   void finish() {
-    if (current.length > 1 && current.first.distanceTo(current.last) < 0.01) {
-      current.removeLast();
+    // Some fonts give a point twice, above all where an outline closes.
+    final c = <P>[];
+    for (final p in current) {
+      if (c.isEmpty || c.last.distanceTo(p) >= 0.01) c.add(p);
     }
-    if (current.length > 2) contours.add(current);
+    while (c.length > 1 && c.first.distanceTo(c.last) < 0.01) {
+      c.removeLast();
+    }
+    if (c.length > 2) contours.add(c);
     current = <P>[];
   }
 
@@ -95,6 +100,162 @@ List<Contour> flattenOutline(
   }
   finish();
   return contours;
+}
+
+/// [contours] as the one outline round all they cover together, by the
+/// non-zero rule. Many fonts, those with a choice of weights above all, draw a
+/// letter as strokes that lie over each other, and the edges of one inside
+/// another are no edges of the letter.
+List<Contour> united(List<Contour> contours) {
+  // As close as this is the same place.
+  const near = 0.005;
+  final edges = <(P, P)>[
+    for (final c in contours)
+      for (var i = 0; i < c.length; i++)
+        if (c[i].distanceTo(c[(i + 1) % c.length]) > 1e-9)
+          (c[i], c[(i + 1) % c.length]),
+  ];
+
+  // Where each has to be cut: wherever another meets it.
+  final cuts = [for (final _ in edges) <double>[]];
+  void touch(int i, P p) {
+    final (a, b) = edges[i];
+    final d = b - a;
+    final t = (p - a).dot(d) / d.dot(d);
+    if (t > 0 && t < 1 && a.lerp(b, t).distanceTo(p) < near) cuts[i].add(t);
+  }
+
+  for (var i = 0; i < edges.length; i++) {
+    final (a, b) = edges[i];
+    final d = b - a;
+    for (var j = i + 1; j < edges.length; j++) {
+      final (c, e) = edges[j];
+      if (math.max(a.x, b.x) + near < math.min(c.x, e.x) ||
+          math.max(c.x, e.x) + near < math.min(a.x, b.x) ||
+          math.max(a.y, b.y) + near < math.min(c.y, e.y) ||
+          math.max(c.y, e.y) + near < math.min(a.y, b.y)) {
+        continue;
+      }
+      touch(i, c);
+      touch(i, e);
+      touch(j, a);
+      touch(j, b);
+      final f = e - c;
+      final cross = d.x * f.y - d.y * f.x;
+      if (cross.abs() < 1e-9 * d.length * f.length) continue;
+      final w = c - a;
+      final t = (w.x * f.y - w.y * f.x) / cross;
+      final u = (w.x * d.y - w.y * d.x) / cross;
+      if (t > 0 && t < 1 && u > 0 && u < 1) {
+        cuts[i].add(t);
+        cuts[j].add(u);
+      }
+    }
+  }
+
+  final places = <P>[];
+  final grid = <(int, int), List<int>>{};
+  int placeOf(P p) {
+    final x = (p.x / near).floor(), y = (p.y / near).floor();
+    for (var i = x - 1; i <= x + 1; i++) {
+      for (var j = y - 1; j <= y + 1; j++) {
+        for (final k in grid[(i, j)] ?? const <int>[]) {
+          if (places[k].distanceTo(p) < near) return k;
+        }
+      }
+    }
+    places.add(p);
+    (grid[(x, y)] ??= []).add(places.length - 1);
+    return places.length - 1;
+  }
+
+  bool covered(P p) {
+    var winding = 0;
+    for (final (a, b) in edges) {
+      if ((a.y <= p.y) == (b.y <= p.y)) continue;
+      if (a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y) > p.x) {
+        winding += b.y > a.y ? 1 : -1;
+      }
+    }
+    return winding != 0;
+  }
+
+  // The pieces with the letter on one side only, that side to their left.
+  final kept = <(int, int)>{};
+  var all = true;
+  for (var i = 0; i < edges.length; i++) {
+    final (a, b) = edges[i];
+    final stops = [0.0, ...cuts[i]..sort(), 1.0];
+    final beside = (b - a).unit.normal * (2 * near);
+    for (var k = 1; k < stops.length; k++) {
+      final from = placeOf(a.lerp(b, stops[k - 1]));
+      final to = placeOf(a.lerp(b, stops[k]));
+      if (from == to) continue;
+      final middle = places[from].lerp(places[to], 0.5);
+      final left = covered(middle + beside), right = covered(middle - beside);
+      if (left == right) {
+        all = false;
+      } else {
+        kept.add(left ? (from, to) : (to, from));
+      }
+    }
+  }
+  if (all) return contours; // Nothing lies over anything.
+
+  final next = <int, List<int>>{};
+  for (final (from, to) in kept) {
+    (next[from] ??= []).add(to);
+  }
+  final out = <Contour>[];
+  for (final start in next.keys.toList()) {
+    while (next[start]!.isNotEmpty) {
+      final loop = <int>[start];
+      var at = next[start]!.removeLast();
+      while (at != start) {
+        final ways = next[at];
+        // It does not close. It never should come to that; the letter as the
+        // font has it will do.
+        if (ways == null || ways.isEmpty) return contours;
+        // Where two meet, round the nearer corner.
+        final ahead = (places[at] - places[loop.last]).unit;
+        double turn(int to) {
+          final d = places[to] - places[at];
+          return math.atan2(ahead.x * d.y - ahead.y * d.x, ahead.dot(d));
+        }
+
+        final way = ways.reduce((a, b) => turn(a) >= turn(b) ? a : b);
+        ways.remove(way);
+        loop.add(at);
+        at = way;
+      }
+      final c = _plain([for (final k in loop) places[k]]);
+      // A sliver between two strokes that all but touch is no hole.
+      if (c.length > 2 && _area(c).abs() > 1) out.add(c);
+    }
+  }
+  return out.isEmpty ? contours : out;
+}
+
+/// [c] without the points that lie on the line between those beside them.
+Contour _plain(Contour c) {
+  final out = <P>[];
+  for (var i = 0; i < c.length; i++) {
+    final before = out.isEmpty ? c.last : out.last;
+    final after = c[(i + 1) % c.length];
+    final d = (after - before).unit;
+    final to = c[i] - before;
+    if ((d.x * to.y - d.y * to.x).abs() > 0.005 || d.dot(to) < 0) out.add(c[i]);
+  }
+  return out;
+}
+
+double _area(Contour c) {
+  var twice = 0.0;
+  for (var i = 0; i < c.length; i++) {
+    final a = c[i], b = c[(i + 1) % c.length];
+    twice += a.x * b.y - a.y * b.x;
+  }
+  return twice / 2;
 }
 
 /// How far along the ray from [from] towards [direction] (a unit vector)
@@ -155,6 +316,14 @@ class Walker {
     final span = lengths[hi] - lengths[lo];
     return points[lo].lerp(points[hi], span > 0 ? (d - lengths[lo]) / span : 0);
   }
+
+  /// The points from [from] to [to] along it.
+  List<P> part(double from, double to) => [
+    at(from),
+    for (var i = 0; i < points.length; i++)
+      if (lengths[i] > from && lengths[i] < to) points[i],
+    at(to),
+  ];
 
   /// The way the line goes at [d], seen over [reach] either side.
   P tangent(double d, double reach) {

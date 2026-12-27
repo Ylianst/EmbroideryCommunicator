@@ -55,7 +55,11 @@ Future<double> compare(LetterFonts fonts, String text, CharStyle style) async {
   final shown = await _pixels(
     (canvas) => layout.paragraphs.single.painter.paint(canvas, Offset.zero),
   );
-  final (:shapes, :missing) = await textShapes(document, _size.width, fonts);
+  final (:shapes, places: _, :missing) = await textShapes(
+    document,
+    _size.width,
+    fonts,
+  );
   expect(missing, isEmpty);
   final sewn = await _pixels((canvas) {
     canvas.scale(1 / unitsPerPoint);

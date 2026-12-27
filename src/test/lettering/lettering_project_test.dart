@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:embroidery_communicator/domain/lettering/document.dart';
+import 'package:embroidery_communicator/domain/lettering/jumps.dart';
 import 'package:embroidery_communicator/domain/lettering/lettering_hoop.dart';
 import 'package:embroidery_communicator/domain/lettering/lettering_project.dart';
 import 'package:embroidery_communicator/domain/sewing/design_format.dart';
@@ -37,7 +38,7 @@ void main() {
       expect(b.document.text, a.document.text);
       expect(b.document.styles, a.document.styles);
       expect(b.document.aligns, a.document.aligns);
-      expect((b.format, b.hoop), (a.format, a.hoop));
+      expect((b.format, b.hoop, b.jumps), (a.format, a.hoop, a.jumps));
     }
 
     test('gives back all that was put in it', () {
@@ -58,6 +59,7 @@ void main() {
           ),
           format: DesignFormat.jef,
           hoop: const LetteringHoop(155, 260.5),
+          jumps: JumpSide.below,
         ),
         LetteringProject.decode(
           LetteringProject(
@@ -75,6 +77,7 @@ void main() {
             ),
             format: DesignFormat.jef,
             hoop: const LetteringHoop(155, 260.5),
+            jumps: JumpSide.below,
           ).encode(),
         ),
       );
@@ -119,6 +122,7 @@ void main() {
         ('aligns', ['sideways']),
         ('format', 'xyz'),
         ('hoop', {'width': 100}),
+        ('jumps', 'sideways'),
         ('hoop', {'width': 100, 'height': -5}),
       ]) {
         expect(

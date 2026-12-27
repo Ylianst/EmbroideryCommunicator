@@ -123,6 +123,36 @@ void main() {
     );
   });
 
+  testWidgets('every shape says which line it is in', (tester) async {
+    final doc = Document.empty()
+        .replace(
+          0,
+          0,
+          Fragment(
+            'ab cd\ne',
+            List.filled(7, style),
+            List.filled(2, ParagraphAlign.left),
+          ),
+        )
+        .restyle(0, 5, (s) => s.copyWith(underline: true));
+    // As wide as three letters.
+    final places = (await tester.runAsync(
+      () => textShapes(doc, 3.5 * 72, BlockFonts()),
+    ))!.places;
+    expect(
+      [for (final p in places) (p.line, p.underline)],
+      [
+        (0, false),
+        (0, false),
+        (1, false),
+        (1, false),
+        (0, true),
+        (1, true),
+        (2, false),
+      ],
+    );
+  });
+
   testWidgets(
     'the editor opens the input method and keeps it told of the text',
     (tester) async {

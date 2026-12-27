@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'geometry.dart';
+import 'jumps.dart';
 import 'skeleton.dart';
 
 /// One place the needle goes down, in 0.1 mm, y downwards. [jump]: the hoop
@@ -59,15 +60,35 @@ class StitchSettings {
 }
 
 /// The stitches for [shapes], in order: for each piece of each letter, a
-/// running line round its edges, then for each stroke a sparse zig-zag out
-/// along it and a dense satin back, the stitches across the stroke.
+/// running line round its edges, a patch wherever the satin will not reach,
+/// then for each stroke a sparse zig-zag out along it and a dense satin back,
+/// the stitches across the stroke.
+///
+/// With [jumps], each letter begins and ends on that side, and the thread goes
+/// from one to the next by a point beyond it, for which [places] says where in
+/// the text each shape is.
 List<Stitch> planStitches(
   List<Shape> shapes, {
+  JumpSide? jumps,
+  List<Place>? places,
   StitchSettings settings = const StitchSettings(),
 }) {
   final plan = _Plan(settings);
-  for (final shape in shapes) {
-    plan.shape(shape);
+  if (jumps == null) {
+    for (final shape in shapes) {
+      plan.shape(shape);
+    }
+  } else {
+    final up = P(0, jumps == JumpSide.above ? -1 : 1);
+    final ways = jumpWays(
+      shapes,
+      places ?? List.filled(shapes.length, (line: 0, underline: false)),
+      jumps,
+    );
+    for (final (:shape, :way) in ways) {
+      if (plan.here != null) way.forEach(plan.jumpTo);
+      plan.shape(shape, side: up);
+    }
   }
   return plan.finish();
 }
@@ -134,7 +155,9 @@ class _Plan {
     here = pts.last;
   }
 
-  void shape(Shape contours) {
+  /// With [side], which is up or down, it begins and ends there.
+  void shape(Shape drawn, {P? side}) {
+    final contours = united(drawn);
     if (contours.isEmpty) return;
     var minX = double.infinity, minY = double.infinity;
     var maxX = -double.infinity, maxY = -double.infinity;
@@ -153,7 +176,8 @@ class _Plan {
     final (label, count) = raster.pieces();
     final distance = raster.distances();
     final graphs = {
-      for (final (g, piece) in strokeGraphs(raster, label, distance)) piece: g,
+      for (final (g, piece) in strokeGraphs(raster, label, distance))
+        if (g.edges.isNotEmpty) piece: g,
     };
 
     // The pieces, nearest first.
@@ -164,20 +188,43 @@ class _Plan {
       if (piece != null) pieceContours.putIfAbsent(piece, () => []).add(c);
     }
     remaining.removeWhere((piece) => !pieceContours.containsKey(piece));
+
+    /// How far a piece reaches towards [side].
+    double reach(int piece) => pieceContours[piece]!
+        .expand((c) => c)
+        .map((p) => p.dot(side!))
+        .reduce(math.max);
+    var first = true;
     while (remaining.isNotEmpty) {
-      final at = here ?? P(minX, maxY);
-      remaining.sort(
-        (a, b) => _nearest(
-          pieceContours[a]!,
-          at,
-        ).compareTo(_nearest(pieceContours[b]!, at)),
-      );
+      final at =
+          here ?? P(minX, side == null ? maxY : (side.y < 0 ? minY : maxY));
+      if (first && side != null) {
+        // The one furthest that way, as others might cover the thread to it.
+        remaining.sort((a, b) => reach(b).compareTo(reach(a)));
+      } else {
+        remaining.sort(
+          (a, b) => _nearest(
+            pieceContours[a]!,
+            at,
+          ).compareTo(_nearest(pieceContours[b]!, at)),
+        );
+      }
       final piece = remaining.removeAt(0);
       final graph =
           graphs[piece] ??
           _line(pieceContours[piece]!, raster, label, piece, distance);
       if (graph == null) continue;
-      _piece(pieceContours[piece]!, graph, raster, distance, contours);
+      _piece(
+        pieceContours[piece]!,
+        graph,
+        raster,
+        label,
+        piece,
+        distance,
+        contours,
+        side: first || remaining.isEmpty ? side : null,
+      );
+      first = false;
     }
   }
 
@@ -222,20 +269,7 @@ class _Plan {
         if (label[k] == piece) k,
     ];
     if (pixels.isEmpty) return null;
-    var c = const P(0, 0);
-    for (final k in pixels) {
-      c = c + raster.centre(k);
-    }
-    c = c * (1 / pixels.length);
-    var xx = 0.0, xy = 0.0, yy = 0.0;
-    for (final k in pixels) {
-      final d = raster.centre(k) - c;
-      xx += d.x * d.x;
-      xy += d.x * d.y;
-      yy += d.y * d.y;
-    }
-    final angle = 0.5 * math.atan2(2 * xy, xx - yy);
-    final axis = P(math.cos(angle), math.sin(angle));
+    final (c, axis) = _axis(pixels, raster);
     final ahead = math.max(1.0, (rayHit(contours, c, axis) ?? 2) - 2);
     final behind = math.max(1.0, (rayHit(contours, c, -axis) ?? 2) - 2);
     var radius = 0.0;
@@ -254,9 +288,12 @@ class _Plan {
     List<Contour> contours,
     StrokeGraph graph,
     Raster raster,
+    List<int> label,
+    int piece,
     List<double> distance,
-    List<Contour> allContours,
-  ) {
+    List<Contour> allContours, {
+    P? side,
+  }) {
     final at = here ?? contours.first.first;
     double radiusAt(P p) {
       final k = raster.indexOf(p);
@@ -273,26 +310,27 @@ class _Plan {
       satins[e] = _atCorners(strokes[e]!, radiusAt, allContours);
     }
 
-    // Start where a stroke ends, near where the needle is.
-    final start =
-        (graph.nodes.where((n) => n.degree == 1).toList()..sort(
-              (a, b) => a.position
-                  .distanceTo(at)
-                  .compareTo(b.position.distanceTo(at)),
-            ))
-            .firstOrNull ??
-        (graph.nodes.toList()..sort(
-              (a, b) => a.position
-                  .distanceTo(at)
-                  .compareTo(b.position.distanceTo(at)),
-            ))
-            .first;
-    final startPoint = _endPoint(start, strokes);
+    // Start where a stroke ends, near where the needle is, or as far to the
+    // side wanted as the strokes go.
+    final (start, startPoint) = side == null
+        ? _nearestEnd(graph, strokes, at)
+        : _outermost(graph, strokes, satins, side, at, radiusAt);
+    // The edge there.
+    final door = side == null
+        ? startPoint
+        : startPoint +
+              side *
+                  math.max(
+                    0,
+                    (rayHit(allContours, startPoint, side) ?? 1.5) - 1.5,
+                  );
 
     // 1. A running line round each edge, a little inside it.
     final edges = [for (final c in contours) _inset(c, raster, allContours)];
+    var begun = false;
     while (edges.isNotEmpty) {
-      final from = here ?? startPoint;
+      final from = side != null && !begun ? door : here ?? startPoint;
+      begun = true;
       var best = 0, vertex = 0;
       var nearest = double.infinity;
       for (var i = 0; i < edges.length; i++) {
@@ -307,7 +345,27 @@ class _Plan {
       run(ordered, closed: true);
     }
 
-    // 2 and 3. Out along each stroke with the zig-zag, and back with the
+    // 2. Whatever the satin will miss.
+    final patches = _patches(
+      satins.values.expand((lines) => lines),
+      raster,
+      label,
+      piece,
+      radiusAt,
+      allContours,
+    );
+    while (patches.isNotEmpty) {
+      final from = here ?? startPoint;
+      patches.sort(
+        (a, b) => a.first.distanceTo(from).compareTo(b.first.distanceTo(from)),
+      );
+      final patch = patches.removeAt(0);
+      travel(patch.first, raster, route);
+      patch.skip(1).forEach(stitch);
+      here = patch.last;
+    }
+
+    // 3 and 4. Out along each stroke with the zig-zag, and back with the
     // satin, depth first, so that each satin covers the zig-zag under it and
     // the way the needle went to get there.
     travel(startPoint, raster, route);
@@ -336,6 +394,227 @@ class _Plan {
     }
 
     visit(start);
+    // Off at the edge, and not from the far side of the stroke.
+    if (side != null && here!.distanceTo(door) >= s.shortest) {
+      stitch(door);
+      here = door;
+    }
+  }
+
+  /// The end of a stroke nearest [at], or else the nearest place where they
+  /// meet, and where the satin gets to there.
+  (Node, P) _nearestEnd(StrokeGraph graph, Map<Edge, List<P>> strokes, P at) {
+    final start =
+        (graph.nodes.where((n) => n.degree == 1).toList()..sort(
+              (a, b) => a.position
+                  .distanceTo(at)
+                  .compareTo(b.position.distanceTo(at)),
+            ))
+            .firstOrNull ??
+        (graph.nodes.toList()..sort(
+              (a, b) => a.position
+                  .distanceTo(at)
+                  .compareTo(b.position.distanceTo(at)),
+            ))
+            .first;
+    return (start, _endPoint(start, strokes));
+  }
+
+  /// The place the satin gets to furthest towards [side], the nearest to [at]
+  /// if there are several. Where that is halfway along a stroke, the stroke is
+  /// cut in two there, so that the sewing can begin and end at it.
+  (Node, P) _outermost(
+    StrokeGraph graph,
+    Map<Edge, List<P>> strokes,
+    Map<Edge, List<List<P>>> satins,
+    P side,
+    P at,
+    double Function(P) radiusAt,
+  ) {
+    final found = <(Edge, int piece, double along, P)>[];
+    var furthest = -double.infinity;
+    for (final e in graph.edges) {
+      for (final (k, line) in satins[e]!.indexed) {
+        final walker = Walker(line);
+        final steps = math.max(1, (walker.length / 2).ceil());
+        for (var i = 0; i <= steps; i++) {
+          final along = walker.length * i / steps;
+          final p = walker.at(along);
+          found.add((e, k, along, p));
+          furthest = math.max(furthest, p.dot(side));
+        }
+      }
+    }
+    if (found.isEmpty) return _nearestEnd(graph, strokes, at);
+    final (e, k, along, place) = found
+        .where((f) => f.$4.dot(side) > furthest - 3)
+        .reduce((a, b) => a.$4.distanceTo(at) <= b.$4.distanceTo(at) ? a : b);
+
+    // At a corner or an end, if it is near one.
+    final pieces = satins[e]!;
+    final walker = Walker(pieces[k]);
+    final near = 1.5 * math.max(radiusAt(place), 5);
+    final List<List<P>> before, after;
+    final fromEnd = walker.length - along;
+    if (along < near && along <= fromEnd) {
+      if (k == 0) return (e.a, pieces.first.first);
+      (before, after) = (pieces.sublist(0, k), pieces.sublist(k));
+    } else if (fromEnd < near) {
+      if (k == pieces.length - 1) return (e.b, pieces.last.last);
+      (before, after) = (pieces.sublist(0, k + 1), pieces.sublist(k + 1));
+    } else {
+      // The two overlap a little, so as not to leave a gap.
+      before = [...pieces.sublist(0, k), walker.part(0, along + 2)];
+      after = [walker.part(along - 2, walker.length), ...pieces.sublist(k + 1)];
+    }
+
+    final stroke = Walker(strokes[e]!);
+    var cut = 0.0;
+    var nearest = double.infinity;
+    for (var d = 0.0; d <= stroke.length; d += 1) {
+      final far = stroke.at(d).distanceTo(place);
+      if (far < nearest) (cut, nearest) = (d, far);
+    }
+    final node = Node(place, radiusAt(place));
+    graph.nodes.add(node);
+    graph.edges.remove(e);
+    e.a.edges.remove(e);
+    e.b.edges.remove(e);
+    void join(Node a, Node b, List<P> line, List<List<P>> satin) {
+      final half = Edge(a, b, line);
+      graph.edges.add(half);
+      a.edges.add(half);
+      b.edges.add(half);
+      strokes[half] = line;
+      satins[half] = satin;
+    }
+
+    join(e.a, node, stroke.part(0, cut), before);
+    join(node, e.b, stroke.part(cut, stroke.length), after);
+    strokes.remove(e);
+    satins.remove(e);
+    return (node, place);
+  }
+
+  /// The places in [piece] that none of [satins] reaches, as the outside of a
+  /// sharp bend can be: for each a satin of its own, to go under the rest.
+  List<List<P>> _patches(
+    Iterable<List<P>> satins,
+    Raster raster,
+    List<int> label,
+    int piece,
+    double Function(P) radiusAt,
+    List<Contour> contours,
+  ) {
+    const thread = 2.0; // Half as wide as it is.
+    const smallest = 25.0; // A quarter of a square millimetre.
+    final px = raster.px, w = raster.w;
+    final bare = [for (final l in label) l == piece];
+    for (final line in satins) {
+      final ribs = _ribs(
+        line,
+        s.satinSpacing / 2,
+        radiusAt,
+        contours,
+        extra: s.pullCompensation,
+      );
+      for (var k = 1; k < ribs.length; k++) {
+        final a = k.isOdd ? ribs[k - 1].$1 : ribs[k - 1].$2;
+        final d = (k.isOdd ? ribs[k].$2 : ribs[k].$1) - a;
+        int cell(double v, double origin, int count) =>
+            ((v - origin) / px).floor().clamp(0, count - 1);
+        final x0 = cell(a.x + math.min(0, d.x) - thread, raster.origin.x, w);
+        final x1 = cell(a.x + math.max(0, d.x) + thread, raster.origin.x, w);
+        final y0 = cell(
+          a.y + math.min(0, d.y) - thread,
+          raster.origin.y,
+          raster.h,
+        );
+        final y1 = cell(
+          a.y + math.max(0, d.y) + thread,
+          raster.origin.y,
+          raster.h,
+        );
+        final square = math.max(d.dot(d), 1e-9);
+        for (var y = y0; y <= y1; y++) {
+          for (var i = y * w + x0; i <= y * w + x1; i++) {
+            if (!bare[i]) continue;
+            final to = raster.centre(i) - a;
+            final t = (to.dot(d) / square).clamp(0.0, 1.0);
+            if ((to - d * t).length <= thread) bare[i] = false;
+          }
+        }
+      }
+    }
+
+    final out = <List<P>>[];
+    for (var k = 0; k < bare.length; k++) {
+      if (!bare[k]) continue;
+      bare[k] = false;
+      final place = [k];
+      for (var q = 0; q < place.length; q++) {
+        for (final n in raster.neighbours(place[q])) {
+          if (!bare[n]) continue;
+          bare[n] = false;
+          place.add(n);
+        }
+      }
+      if (place.length * px * px < smallest) continue;
+      final (middle, along) = _axis(place, raster);
+      final across = along.normal;
+      // Its two sides at each step along it.
+      final step = s.satinSpacing / 2;
+      final sides = <int, (double, double)>{};
+      for (final i in place) {
+        final d = raster.centre(i) - middle;
+        final at = (d.dot(along) / step).round(), side = d.dot(across);
+        final (low, high) = sides[at] ?? (side, side);
+        sides[at] = (math.min(low, side), math.max(high, side));
+      }
+      final patch = <P>[];
+      for (final at in sides.keys.toList()..sort()) {
+        final (low, high) = sides[at]!;
+        final c = middle + along * (at * step) + across * ((low + high) / 2);
+        // A little under the satin beside it, but not out of the letter.
+        double reach(P way) => math.min(
+          (high - low) / 2 + thread,
+          (rayHit(contours, c, way) ?? 0) + s.pullCompensation,
+        );
+        patch.add(
+          patch.length.isEven
+              ? c + across * reach(across)
+              : c - across * reach(-across),
+        );
+      }
+      if (patch.length < 2) continue;
+      // In and out by the place furthest from the edge: from there, there is
+      // a way on inside the letter.
+      var door = raster.centre(place.first);
+      for (final i in place) {
+        final c = raster.centre(i);
+        if (radiusAt(c) > radiusAt(door)) door = c;
+      }
+      out.add([door, ...patch, door]);
+    }
+    return out;
+  }
+
+  /// The middle of [pixels], and which way they are longest.
+  static (P, P) _axis(List<int> pixels, Raster raster) {
+    var c = const P(0, 0);
+    for (final k in pixels) {
+      c = c + raster.centre(k);
+    }
+    c = c * (1 / pixels.length);
+    var xx = 0.0, xy = 0.0, yy = 0.0;
+    for (final k in pixels) {
+      final d = raster.centre(k) - c;
+      xx += d.x * d.x;
+      xy += d.x * d.y;
+      yy += d.y * d.y;
+    }
+    final angle = 0.5 * math.atan2(2 * xy, xx - yy);
+    return (c, P(math.cos(angle), math.sin(angle)));
   }
 
   /// [line] cut where it turns sharply, as at the corners of a B. Satin
@@ -375,12 +654,6 @@ class _Plan {
     }
     if (corners.isEmpty) return [line];
 
-    List<P> part(double from, double to) => [
-      walker.at(from),
-      for (var i = 0; i < line.length; i++)
-        if (walker.lengths[i] > from && walker.lengths[i] < to) line[i],
-      walker.at(to),
-    ];
     // Back off the corner by its radius, then straight on, as far as the
     // edge allows.
     List<P> straightOn(List<P> piece, double radius) {
@@ -401,7 +674,7 @@ class _Plan {
     var from = 0.0;
     for (var k = 0; k <= corners.length; k++) {
       final to = k < corners.length ? corners[k].$1 : length;
-      var piece = part(from, to);
+      var piece = walker.part(from, to);
       if (k < corners.length) piece = straightOn(piece, corners[k].$2);
       if (k > 0) {
         piece = straightOn(
@@ -516,11 +789,24 @@ class _Plan {
     final walker = Walker(line);
     if (walker.length < 0.5) return const [];
     final n = math.max(1, (walker.length / spacing).ceil());
+    final radii = [
+      for (var k = 0; k <= n; k++) radiusAt(walker.at(walker.length * k / n)),
+    ];
+    // Towards an end the edge comes nearer in front, and yet the stroke is no
+    // narrower there: it is as wide as where that begins.
+    final steep = 0.3 * walker.length / n;
+    var first = 0, last = n;
+    while (first < last && radii[first + 1] > radii[first] + steep) {
+      first++;
+    }
+    while (last > first && radii[last - 1] > radii[last] + steep) {
+      last--;
+    }
     final out = <(P, P)>[];
     for (var k = 0; k <= n; k++) {
       final d = walker.length * k / n;
       final c = walker.at(d);
-      final radius = math.max(radiusAt(c), 2.0);
+      final radius = math.max(radii[k.clamp(first, last)], 2.0);
       final t = walker.tangent(d, math.max(radius, 4));
       final across = t.normal;
       // A stroke crossing this one would carry the satin on along it; it
