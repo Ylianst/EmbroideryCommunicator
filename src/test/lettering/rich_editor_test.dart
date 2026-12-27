@@ -32,6 +32,7 @@ void main() {
             controller: controller,
             focusNode: focus,
             textStyle: BlockFonts().textStyle,
+            hasVertical: BlockFonts().hasVertical,
           ),
         ),
       ),

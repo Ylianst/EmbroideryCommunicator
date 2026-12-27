@@ -25,6 +25,14 @@ has is named under the text and not sewn. The program remembers the text, and
 **Open text** and **Save text** keep it in a file of its own, which the Embroidery
 Font Converter can open too, and the other way round.
 
+**Lines** makes the text go down in columns instead of across, for Japanese and for
+western text. Western letters can stand one under the other, or lie on their side
+as they do among Japanese. Columns can go from right to left, as in Japanese, or
+from left to right. Brackets, the long vowel mark, small kana, commas and full
+stops take the shapes that the font has for columns. In columns the text wraps to
+the height of the hoop, the alignment is to the top, middle or bottom, and the
+jumps can go to the left or the right of the text instead of above or below.
+
 **Jumps** chooses which way the thread goes from one letter to the next. Straight
 to the next letter, as at first, it can be short, or end up under other stitches.
 **Above the text** and **Below the text** take it to a point 5 mm from the letters,

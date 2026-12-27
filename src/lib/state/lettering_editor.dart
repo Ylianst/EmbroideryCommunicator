@@ -26,9 +26,9 @@ class EditorController extends ChangeNotifier {
   CharStyle _emptyStyle;
   CharStyle? _pendingStyle;
 
-  /// The width the editor last laid the document out at, which the stitches
-  /// are made at too.
-  double layoutWidth = 600;
+  /// How long a line can be, as the editor last laid the document out: its
+  /// width, or in columns its height. The stitches are made at it too.
+  double lineLength = 600;
 
   final List<(Document, TextSelection)> _undo = [];
   final List<(Document, TextSelection)> _redo = [];
@@ -106,6 +106,18 @@ class EditorController extends ChangeNotifier {
     const TextSelection.collapsed(offset: 0),
     record: _document.length > 0,
   );
+
+  /// Which way the lines go, and whether western letters in columns lie on
+  /// their side.
+  void setFlow(TextFlow flow, {bool? sideways}) {
+    final next = sideways ?? _document.sideways;
+    if (flow == _document.flow && next == _document.sideways) return;
+    _change(
+      _document.flowing(flow, sideways: next),
+      _selection,
+      keepPending: true,
+    );
+  }
 
   bool get canUndo => _undo.isNotEmpty;
   bool get canRedo => _redo.isNotEmpty;

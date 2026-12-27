@@ -88,9 +88,7 @@ List<FontFace> fontFaces(FontReader read) {
           weight: weight,
           width: width,
           italic: italic,
-          symbols: _hasSymbols(
-            ByteData.sublistView(read(cmap.$1, cmap.$2)),
-          ),
+          symbols: _hasSymbols(ByteData.sublistView(read(cmap.$1, cmap.$2))),
           weights: switch (tables['fvar']) {
             (final at, final length) => _weights(
               ByteData.sublistView(read(at, length)),
@@ -382,6 +380,81 @@ class FontFile {
       return glyph == 0 ? 0 : (glyph + delta) & 0xFFFF;
     }
     return 0;
+  }
+
+  /// The glyph that takes the place of [glyph] in a column of text, or null if
+  /// the font has no other for that.
+  int? verticalOf(int glyph) => _verticals[glyph];
+
+  late final Map<int, int> _verticals = _findVerticals();
+
+  /// What the font's own table of other shapes says to use for "vert".
+  Map<int, int> _findVerticals() {
+    final out = <int, int>{};
+    final gsub = _at['GSUB']?.$1;
+    if (gsub == null) return out;
+    int short(int at) => _data.getUint16(at);
+    void single(int at) {
+      final glyphs = _covered(at + short(at + 2));
+      if (short(at) == 1) {
+        final delta = short(at + 4);
+        for (final glyph in glyphs) {
+          out.putIfAbsent(glyph, () => (glyph + delta) & 0xFFFF);
+        }
+      } else {
+        for (final (i, glyph) in glyphs.indexed) {
+          if (i >= short(at + 4)) break;
+          out.putIfAbsent(glyph, () => short(at + 6 + 2 * i));
+        }
+      }
+    }
+
+    try {
+      final features = gsub + short(gsub + 6);
+      final lookups = gsub + short(gsub + 8);
+      final wanted = <int>{};
+      for (var i = 0; i < short(features); i++) {
+        final record = features + 2 + 6 * i;
+        if (_data.getUint32(record) != 0x76657274) continue; // vert
+        final feature = features + short(record + 4);
+        for (var n = 0; n < short(feature + 2); n++) {
+          wanted.add(short(feature + 4 + 2 * n));
+        }
+      }
+      for (final n in wanted.toList()..sort()) {
+        final lookup = lookups + short(lookups + 2 + 2 * n);
+        for (var i = 0; i < short(lookup + 4); i++) {
+          var kind = short(lookup);
+          var at = lookup + short(lookup + 6 + 2 * i);
+          if (kind == 7) {
+            // It is further off than fits there.
+            kind = short(at + 2);
+            at += _data.getUint32(at + 4);
+          }
+          if (kind == 1) single(at);
+        }
+      }
+    } on RangeError {
+      // Cut short. What was found will do.
+    }
+    return out;
+  }
+
+  /// The glyphs in the list at [at], in order.
+  List<int> _covered(int at) {
+    final count = _data.getUint16(at + 2);
+    if (_data.getUint16(at) == 1) {
+      return [for (var i = 0; i < count; i++) _data.getUint16(at + 4 + 2 * i)];
+    }
+    return [
+      for (var i = 0; i < count; i++)
+        for (
+          var glyph = _data.getUint16(at + 4 + 6 * i);
+          glyph <= _data.getUint16(at + 6 + 6 * i);
+          glyph++
+        )
+          glyph,
+    ];
   }
 
   // MARK: outlines

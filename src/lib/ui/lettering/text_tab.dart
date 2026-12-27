@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/lettering/document.dart';
 import '../../domain/lettering/geometry.dart';
 import '../../domain/lettering/jumps.dart';
 import '../../domain/lettering/lettering_hoop.dart';
@@ -17,6 +18,7 @@ import '../../state/lettering_editor.dart';
 import '../../state/remote_embroidery.dart';
 import '../save_design.dart';
 import 'document_layout.dart';
+import 'flow_button.dart';
 import 'format_strip.dart';
 import 'hoop_button.dart';
 import 'jump_button.dart';
@@ -24,8 +26,8 @@ import 'preview_dialog.dart';
 import 'rich_editor.dart';
 import 'text_shapes.dart';
 
-List<Stitch> _plan((List<Shape>, List<Place>, JumpSide?) text) =>
-    planStitches(text.$1, places: text.$2, jumps: text.$3);
+List<Stitch> _plan((List<Shape>, List<Place>, JumpSide?, TextFlow) text) =>
+    planStitches(text.$1, places: text.$2, jumps: text.$3, flow: text.$4);
 
 /// Text to be typed and turned into stitches, which can be saved as a design
 /// or put in the hoop of the Remote Control Embroidery tab. [onSent] is called
@@ -95,17 +97,19 @@ class _TextTabState extends ConsumerState<TextTab> {
         // Text in another font may wrap elsewhere.
         if (await _fonts.prepare(document) && mounted) setState(() {});
         if (document.text.trim().isNotEmpty) {
-          final width = _editor.layoutWidth;
-          splitWord = DocumentLayout(
+          final length = _editor.lineLength;
+          splitWord = TextLayout.of(
             document,
-            width,
+            length,
             _fonts.textStyle,
+            hasVertical: _fonts.hasVertical,
           ).splitWord;
-          final found = await textShapes(document, width, _fonts);
+          final found = await textShapes(document, length, _fonts);
           size = sizeOf(
             found.shapes,
             places: found.places,
             jumps: ref.read(letteringProvider).jumps,
+            flow: document.flow,
           );
           missing = found.missing;
         }
@@ -140,10 +144,10 @@ class _TextTabState extends ConsumerState<TextTab> {
     try {
       final (:shapes, :places, missing: _) = await textShapes(
         document,
-        _editor.layoutWidth,
+        _editor.lineLength,
         _fonts,
       );
-      stitches = await compute(_plan, (shapes, places, jumps));
+      stitches = await compute(_plan, (shapes, places, jumps, document.flow));
     } catch (e) {
       if (mounted) _say(l10n.textRenderError('$e'));
       return;
@@ -259,6 +263,8 @@ class _TextTabState extends ConsumerState<TextTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _CommandPanel(
+                editor: _editor,
+                onFlow: _focus.requestFocus,
                 rendering: _rendering,
                 onRender: _render,
                 onScale: (factor) {
@@ -300,6 +306,7 @@ class _TextTabState extends ConsumerState<TextTab> {
                                   controller: _editor,
                                   focusNode: _focus,
                                   textStyle: _fonts.textStyle,
+                                  hasVertical: _fonts.hasVertical,
                                   hoop: settings.hoop,
                                 ),
                               ),
@@ -379,6 +386,8 @@ class _SizeBar extends StatelessWidget {
 
 class _CommandPanel extends StatelessWidget {
   const _CommandPanel({
+    required this.editor,
+    required this.onFlow,
     required this.rendering,
     required this.onRender,
     required this.onScale,
@@ -390,6 +399,8 @@ class _CommandPanel extends StatelessWidget {
     required this.onSave,
   });
 
+  final EditorController editor;
+  final VoidCallback onFlow;
   final bool rendering;
   final VoidCallback onRender;
   final ValueChanged<double> onScale;
@@ -452,7 +463,16 @@ class _CommandPanel extends StatelessWidget {
               ),
               HoopButton(hoop: hoop, onChanged: onHoop),
               const SizedBox(height: 8),
-              JumpButton(jumps: jumps, onChanged: onJumps),
+              FlowButton(controller: editor, onChanged: onFlow),
+              const SizedBox(height: 8),
+              ListenableBuilder(
+                listenable: editor,
+                builder: (context, _) => JumpButton(
+                  jumps: jumps,
+                  flow: editor.document.flow,
+                  onChanged: onJumps,
+                ),
+              ),
               const Divider(height: 24),
               button(
                 Icons.folder_open,

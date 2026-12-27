@@ -39,6 +39,8 @@ void main() {
       expect(b.document.styles, a.document.styles);
       expect(b.document.aligns, a.document.aligns);
       expect((b.format, b.hoop, b.jumps), (a.format, a.hoop, a.jumps));
+      expect(b.document.flow, a.document.flow);
+      expect(b.document.sideways, a.document.sideways);
     }
 
     test('gives back all that was put in it', () {
@@ -81,6 +83,17 @@ void main() {
           ).encode(),
         ),
       );
+      for (final flow in TextFlow.values) {
+        for (final sideways in [false, true]) {
+          final columns = LetteringProject(
+            document: project(
+              '刺\nA',
+            ).document.flowing(flow, sideways: sideways),
+            format: DesignFormat.pes,
+          );
+          same(columns, LetteringProject.decode(columns.encode()));
+        }
+      }
       final empty = LetteringProject(
         document: Document.empty(),
         format: DesignFormat.pes,

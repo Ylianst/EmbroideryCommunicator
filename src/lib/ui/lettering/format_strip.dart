@@ -210,6 +210,7 @@ class _FormatStripState extends State<FormatStrip> {
     final style = _c.style;
     final l10n = AppLocalizations.of(context);
     final favorite = widget.favorites.contains(style.family);
+    final down = _c.document.flow.isDown;
     return Material(
       color: Theme.of(context).colorScheme.surfaceContainer,
       child: Padding(
@@ -331,22 +332,35 @@ class _FormatStripState extends State<FormatStrip> {
               segments: [
                 ButtonSegment(
                   value: ParagraphAlign.left,
-                  icon: const Icon(Icons.format_align_left),
-                  tooltip: l10n.textAlignLeft,
+                  icon: Icon(
+                    down ? Icons.align_vertical_top : Icons.format_align_left,
+                  ),
+                  tooltip: down ? l10n.textAlignTop : l10n.textAlignLeft,
                 ),
                 ButtonSegment(
                   value: ParagraphAlign.center,
-                  icon: const Icon(Icons.format_align_center),
-                  tooltip: l10n.textAlignCenter,
+                  icon: Icon(
+                    down
+                        ? Icons.align_vertical_center
+                        : Icons.format_align_center,
+                  ),
+                  tooltip: down ? l10n.textAlignMiddle : l10n.textAlignCenter,
                 ),
                 ButtonSegment(
                   value: ParagraphAlign.right,
-                  icon: const Icon(Icons.format_align_right),
-                  tooltip: l10n.textAlignRight,
+                  icon: Icon(
+                    down
+                        ? Icons.align_vertical_bottom
+                        : Icons.format_align_right,
+                  ),
+                  tooltip: down ? l10n.textAlignBottom : l10n.textAlignRight,
                 ),
                 ButtonSegment(
                   value: ParagraphAlign.fill,
-                  icon: const Icon(Icons.format_align_justify),
+                  icon: RotatedBox(
+                    quarterTurns: down ? 1 : 0,
+                    child: const Icon(Icons.format_align_justify),
+                  ),
                   tooltip: l10n.textAlignFill,
                 ),
               ],

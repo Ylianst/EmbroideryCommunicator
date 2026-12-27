@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 
 import '../../domain/lettering/document.dart';
+import 'column_layout.dart';
 
 /// Stands in for an empty paragraph, which would otherwise have no height.
 const String _emptyStandIn = '\u200B';
@@ -23,11 +24,105 @@ class ParagraphLayout {
   int local(int offset) => isEmpty ? 0 : (offset - start).clamp(0, end - start);
 }
 
-/// The document as it is drawn, [width] wide. The editor draws this, and the
-/// stitches are made from where it puts each letter, so they are the same.
-class DocumentLayout {
+/// The document as it is drawn. The editor draws this, and the stitches are made
+/// from where it puts each letter, so they are the same.
+abstract class TextLayout {
+  TextLayout(this.document);
+
+  /// [document] with lines of up to [length], whichever way they go.
+  factory TextLayout.of(
+    Document document,
+    double length,
+    TextStyle Function(CharStyle) textStyle, {
+    required HasVertical hasVertical,
+    CharStyle? emptyStyle,
+  }) => document.flow.isDown
+      ? ColumnLayout(
+          document,
+          length,
+          textStyle,
+          hasVertical: hasVertical,
+          emptyStyle: emptyStyle,
+        )
+      : DocumentLayout(document, length, textStyle, emptyStyle: emptyStyle);
+
+  final Document document;
+  double get width;
+  double get height;
+
+  /// Whether the lines go down, and not across.
+  bool get isDown;
+
+  void paint(Canvas canvas);
+
+  /// The place in the text nearest [point].
+  int offsetAt(Offset point);
+
+  /// Where the caret is drawn at [offset].
+  Rect caretRect(int offset);
+
+  /// What to shade for the text from [start] to [end].
+  List<Rect> selectionRects(int start, int end);
+
+  /// The first and last offsets of the line [offset] is on.
+  (int, int) lineAt(int offset);
+
+  /// To the next line from [offset], or the one before, about [along] it.
+  int lineMove(int offset, double along, {required bool forward});
+
+  /// How far along its line the caret is at [offset].
+  double alongAt(int offset) {
+    final caret = caretRect(offset);
+    return isDown ? caret.top : caret.left;
+  }
+
+  /// The start and end of the paragraph [offset] is in.
+  (int, int) paragraphAt(int offset) =>
+      document.paragraphs.firstWhere((p) => offset <= p.$2);
+
+  /// The start and end of the word at [offset].
+  (int, int) wordAt(int offset) {
+    final (start, end) = paragraphAt(offset);
+    if (start == end) return (start, start);
+    final painter = TextPainter(
+      text: TextSpan(text: document.text.substring(start, end)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final range = painter.getWordBoundary(TextPosition(offset: offset - start));
+    painter.dispose();
+    return (start + range.start, start + range.end);
+  }
+
+  /// A letter or digit of a script that is written with spaces, so that a
+  /// line ends in the middle of a word only if the word is too long for it.
+  static final _inWord = RegExp(
+    r'^(?![\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmr}\p{sc=Mymr}ー々])[\p{L}\p{M}\p{N}]$',
+    unicode: true,
+  );
+
+  /// The first word too wide for a line, and so split between two, if any.
+  String? get splitWord {
+    for (final (start, end) in document.paragraphs) {
+      var at = start;
+      while (at < end) {
+        final next = lineAt(at).$2;
+        if (next <= at || next >= end) break;
+        final text = document.text;
+        if (_inWord.hasMatch(text[next - 1]) && _inWord.hasMatch(text[next])) {
+          final (from, to) = wordAt(next);
+          return text.substring(from, to);
+        }
+        at = next;
+      }
+    }
+    return null;
+  }
+}
+
+/// The document with its lines across the page, [width] wide.
+class DocumentLayout extends TextLayout {
   DocumentLayout(
-    this.document,
+    super.document,
     this.width,
     TextStyle Function(CharStyle) textStyle, {
     CharStyle? emptyStyle,
@@ -68,34 +163,20 @@ class DocumentLayout {
     height = top;
   }
 
-  final Document document;
+  @override
   final double width;
   final List<ParagraphLayout> paragraphs = [];
+  @override
   late final double height;
 
-  /// A letter or digit of a script that is written with spaces, so that a
-  /// line ends in the middle of a word only if the word is too long for it.
-  static final _inWord = RegExp(
-    r'^(?![\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmr}\p{sc=Mymr}ー々])[\p{L}\p{M}\p{N}]$',
-    unicode: true,
-  );
+  @override
+  bool get isDown => false;
 
-  /// The first word too wide for a line, and so split between two, if any.
-  String? get splitWord {
+  @override
+  void paint(Canvas canvas) {
     for (final p in paragraphs) {
-      var at = p.start;
-      while (at < p.end) {
-        final next = lineAt(at).$2;
-        if (next <= at || next >= p.end) break;
-        final text = document.text;
-        if (_inWord.hasMatch(text[next - 1]) && _inWord.hasMatch(text[next])) {
-          final (from, to) = wordAt(next);
-          return text.substring(from, to);
-        }
-        at = next;
-      }
+      p.painter.paint(canvas, Offset(0, p.top));
     }
-    return null;
   }
 
   ParagraphLayout paragraphOf(int offset) {
@@ -105,7 +186,7 @@ class DocumentLayout {
     return paragraphs.last;
   }
 
-  /// The place in the text nearest [point].
+  @override
   int offsetAt(Offset point) {
     var p = paragraphs.last;
     for (final candidate in paragraphs) {
@@ -119,7 +200,7 @@ class DocumentLayout {
     return p.start + local.offset;
   }
 
-  /// Where the caret is drawn at [offset].
+  @override
   Rect caretRect(int offset) {
     final p = paragraphOf(offset);
     final position = TextPosition(offset: p.local(offset));
@@ -143,7 +224,7 @@ class DocumentLayout {
     return Rect.fromLTWH(at.dx, p.top + at.dy, 1.5, height);
   }
 
-  /// What to shade for the text from [start] to [end].
+  @override
   List<Rect> selectionRects(int start, int end) {
     final out = <Rect>[];
     for (final p in paragraphs) {
@@ -166,26 +247,16 @@ class DocumentLayout {
     return out;
   }
 
-  /// The start and end of the word at [offset].
-  (int, int) wordAt(int offset) {
-    final p = paragraphOf(offset);
-    if (p.isEmpty) return (p.start, p.start);
-    final range = p.painter.getWordBoundary(
-      TextPosition(offset: p.local(offset)),
-    );
-    return (p.start + range.start, p.start + range.end);
-  }
-
-  /// One line up or down from [offset], at about [x].
-  int verticalMove(int offset, double x, {required bool down}) {
+  @override
+  int lineMove(int offset, double along, {required bool forward}) {
     final caret = caretRect(offset);
-    final y = down ? caret.bottom + 1 : caret.top - 1;
+    final y = forward ? caret.bottom + 1 : caret.top - 1;
     if (y < 0) return 0;
     if (y >= height) return document.length;
-    return offsetAt(Offset(x, y));
+    return offsetAt(Offset(along, y));
   }
 
-  /// The first and last offsets of the line [offset] is on.
+  @override
   (int, int) lineAt(int offset) {
     final p = paragraphOf(offset);
     if (p.isEmpty) return (p.start, p.start);

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'document.dart' show TextFlow;
 import 'geometry.dart';
 import 'jumps.dart';
 import 'skeleton.dart';
@@ -66,11 +67,12 @@ class StitchSettings {
 ///
 /// With [jumps], each letter begins and ends on that side, and the thread goes
 /// from one to the next by a point beyond it, for which [places] says where in
-/// the text each shape is.
+/// the text each shape is, and [flow] which way its lines go.
 List<Stitch> planStitches(
   List<Shape> shapes, {
   JumpSide? jumps,
   List<Place>? places,
+  TextFlow flow = TextFlow.across,
   StitchSettings settings = const StitchSettings(),
 }) {
   final plan = _Plan(settings);
@@ -79,15 +81,16 @@ List<Stitch> planStitches(
       plan.shape(shape);
     }
   } else {
-    final up = P(0, jumps == JumpSide.above ? -1 : 1);
+    final out = jumpDirection(jumps, flow);
     final ways = jumpWays(
       shapes,
       places ?? List.filled(shapes.length, (line: 0, underline: false)),
       jumps,
+      flow: flow,
     );
     for (final (:shape, :way) in ways) {
       if (plan.here != null) way.forEach(plan.jumpTo);
-      plan.shape(shape, side: up);
+      plan.shape(shape, side: out);
     }
   }
   return plan.finish();
@@ -155,7 +158,7 @@ class _Plan {
     here = pts.last;
   }
 
-  /// With [side], which is up or down, it begins and ends there.
+  /// With [side], which is a direction, it begins and ends there.
   void shape(Shape drawn, {P? side}) {
     final contours = united(drawn);
     if (contours.isEmpty) return;
@@ -197,7 +200,10 @@ class _Plan {
     var first = true;
     while (remaining.isNotEmpty) {
       final at =
-          here ?? P(minX, side == null ? maxY : (side.y < 0 ? minY : maxY));
+          here ??
+          (side == null
+              ? P(minX, maxY)
+              : P(side.x > 0 ? maxX : minX, side.y > 0 ? maxY : minY));
       if (first && side != null) {
         // The one furthest that way, as others might cover the thread to it.
         remaining.sort((a, b) => reach(b).compareTo(reach(a)));

@@ -36,8 +36,9 @@ class BlockFonts extends LetterFonts {
   @override
   Future<LetterOutlines> outlines(
     CharStyle style,
-    Set<String> characters,
-  ) async => LetterOutlines(
+    Set<String> characters, {
+    bool vertical = false,
+  }) async => LetterOutlines(
     {
       for (final c in characters)
         if (!lacks.contains(c))

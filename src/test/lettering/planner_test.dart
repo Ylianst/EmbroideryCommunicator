@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:embroidery_communicator/domain/lettering/document.dart';
 import 'package:embroidery_communicator/domain/lettering/geometry.dart';
 import 'package:embroidery_communicator/domain/lettering/jumps.dart';
 import 'package:embroidery_communicator/domain/lettering/planner.dart';
@@ -262,6 +263,50 @@ void main() {
     }
   });
 
+  test(
+    'in columns the jumps go beside the text as they do above and below',
+    () {
+      // Two lines, and the same turned a quarter to the right.
+      final across = [
+        for (final y in [0.0, 400.0])
+          for (final x in [0.0, 100.0, 200.0]) [rect(x, y, x + 60, y + 90)],
+      ];
+      P turn(P p) => P(-p.y, p.x);
+      final down = [
+        for (final shape in across) [shape.single.map(turn).toList()],
+      ];
+      final places = [
+        for (var i = 0; i < 6; i++) (line: i ~/ 3, underline: false),
+      ];
+      for (final side in JumpSide.values) {
+        final expected = jumpWays(across, places, side);
+        final ways = jumpWays(
+          down,
+          places,
+          side,
+          flow: TextFlow.columnsFromRight,
+        );
+        for (final (i, (shape: _, :way)) in ways.indexed) {
+          expect(way.length, expected[i].way.length);
+          for (final (k, p) in way.indexed) {
+            expect(p.distanceTo(turn(expected[i].way[k])), lessThan(1e-9));
+          }
+        }
+        // To the right is where the column before is.
+        final right = side.isBefore(TextFlow.columnsFromRight);
+        final stitches = planStitches(
+          [down.first],
+          places: [places.first],
+          jumps: side,
+          flow: TextFlow.columnsFromRight,
+        );
+        for (final s in [stitches.first, stitches.last]) {
+          expect(s.x, closeTo(right ? 0 : -90, 8));
+        }
+      }
+    },
+  );
+
   group('jumps by the side of the text', () {
     // A bar, a ring and a bar, on one line.
     final letters = [
@@ -275,7 +320,7 @@ void main() {
     Place at(int line, {bool underline = false}) =>
         (line: line, underline: underline);
 
-    for (final side in JumpSide.values) {
+    for (final side in [JumpSide.above, JumpSide.below]) {
       test('go by a stitch ${side.name} it, from letters that begin and end on '
           'that side', () {
         final stitches = planStitches(
@@ -310,6 +355,33 @@ void main() {
         expect(runs[2].length, closeTo(planStitches([letters[1]]).length, 30));
       });
     }
+
+    test('are on the side chosen of columns, whichever way those go', () {
+      final column = [
+        for (final y in [0.0, 100.0]) [rect(0, y, 60, y + 60)],
+      ];
+      for (final flow in [
+        TextFlow.columnsFromRight,
+        TextFlow.columnsFromLeft,
+      ]) {
+        for (final (side, x) in [(JumpSide.left, -50), (JumpSide.right, 110)]) {
+          final way = jumpWays(column, [at(0), at(0)], side, flow: flow)[1].way;
+          expect(way.single.x, x, reason: '$side, $flow');
+        }
+      }
+      // One chosen for the other direction is by the same line as it was.
+      expect(JumpSide.above.by(TextFlow.columnsFromRight), JumpSide.right);
+      expect(JumpSide.above.by(TextFlow.columnsFromLeft), JumpSide.left);
+      for (final side in JumpSide.values) {
+        final across = side.by(TextFlow.across);
+        expect(
+          side.isBefore(TextFlow.across),
+          across
+              .by(TextFlow.columnsFromRight)
+              .isBefore(TextFlow.columnsFromRight),
+        );
+      }
+    });
 
     test('are never where a later letter covers them', () {
       // The second under the arm of the first, and the other way round.

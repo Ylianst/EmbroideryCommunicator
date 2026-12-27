@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:embroidery_communicator/domain/fonts/cff.dart';
 import 'package:embroidery_communicator/domain/fonts/font_file.dart';
 import 'package:embroidery_communicator/domain/lettering/document.dart';
+import 'package:embroidery_communicator/domain/lettering/geometry.dart';
 import 'package:embroidery_communicator/services/letter_fonts.dart';
 import 'package:embroidery_communicator/ui/lettering/document_layout.dart';
 import 'package:embroidery_communicator/ui/lettering/text_shapes.dart';
@@ -11,7 +12,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Document documentOf(String text, CharStyle style) => Document(
+Document documentOf(
+  String text,
+  CharStyle style, {
+  TextFlow flow = TextFlow.across,
+  bool sideways = false,
+}) => Document(
+  flow: flow,
+  sideways: sideways,
   text: text,
   styles: List.filled(text.length, style),
   aligns: List.filled('\n'.allMatches(text).length + 1, ParagraphAlign.left),
@@ -48,16 +56,19 @@ double _difference(ByteData a, ByteData b) {
 }
 
 /// How far what is sewn is from what the editor shows.
-Future<double> compare(LetterFonts fonts, String text, CharStyle style) async {
-  final document = documentOf(text, style);
+Future<double> compare(LetterFonts fonts, Document document) async {
   await fonts.prepare(document);
-  final layout = DocumentLayout(document, _size.width, fonts.textStyle);
-  final shown = await _pixels(
-    (canvas) => layout.paragraphs.single.painter.paint(canvas, Offset.zero),
+  final length = document.flow.isDown ? _size.height : _size.width;
+  final layout = TextLayout.of(
+    document,
+    length,
+    fonts.textStyle,
+    hasVertical: fonts.hasVertical,
   );
+  final shown = await _pixels(layout.paint);
   final (:shapes, places: _, :missing) = await textShapes(
     document,
-    _size.width,
+    length,
     fonts,
   );
   expect(missing, isEmpty);
@@ -95,11 +106,70 @@ void main() {
             bold: bold,
             italic: italic,
           );
-          final apart = await compare(fonts, 'Ha&eg8é', style);
+          final apart = await compare(fonts, documentOf('Ha&eg8é', style));
           // Flutter puts lines on whole pixels, so there is always some.
           expect(apart, lessThan(0.2), reason: '$style');
         }
       }
+    });
+  });
+
+  testWidgets('so it is in columns', (tester) async {
+    await tester.runAsync(() async {
+      final fonts = LetterFonts(find: () async => const []);
+      for (final (text, family) in [
+        ('「刺ー繍、だ。\nちょっと…', fallbackFamily),
+        ('Ha(e\ngé8', 'PT Serif'),
+        ('Ａ－Ｂ：ゃ', 'Chewy'),
+      ]) {
+        for (final sideways in [false, true]) {
+          final document = documentOf(
+            text,
+            CharStyle(family: family, size: 30, underline: sideways),
+            flow: sideways
+                ? TextFlow.columnsFromRight
+                : TextFlow.columnsFromLeft,
+            sideways: sideways,
+          );
+          expect(
+            await compare(fonts, document),
+            lessThan(0.2),
+            reason: '$text, $sideways',
+          );
+        }
+      }
+    });
+  });
+
+  testWidgets('a font for Japanese has other shapes for columns', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final fonts = LetterFonts(find: () async => const []);
+      const chewy = CharStyle(family: 'Chewy', size: 72);
+      expect(fonts.hasVertical(chewy, 'ー'), isFalse, reason: 'not there yet');
+      await fonts.prepare(documentOf('ー', chewy));
+      for (final c in 'ー「」、。っャ：'.split('')) {
+        expect(fonts.hasVertical(chewy, c), isTrue, reason: c);
+      }
+      for (final c in '刺繍A'.split('')) {
+        expect(fonts.hasVertical(chewy, c), isFalse, reason: c);
+      }
+      Future<Rect> box({required bool vertical}) async {
+        final outline = (await fonts.outlines(chewy, {
+          'ー',
+        }, vertical: vertical)).glyphs['ー']!;
+        final contours = flattenOutline(outline, P.new);
+        return contours
+            .expand((c) => c)
+            .map((p) => Offset(p.x, p.y) & Size.zero)
+            .reduce((a, b) => a.expandToInclude(b));
+      }
+
+      final across = await box(vertical: false);
+      final down = await box(vertical: true);
+      expect(across.width, greaterThan(5 * across.height));
+      expect(down.height, greaterThan(5 * down.width));
     });
   });
 

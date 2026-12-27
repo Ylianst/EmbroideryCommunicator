@@ -40,6 +40,9 @@ class _Source {
   /// What Flutter knows it by, once it can draw with it.
   String? family;
 
+  /// What is in [file], once it is there.
+  FontFile? font;
+
   Future<FontFile> _load() async {
     final data = singleFont(await _read(), face.index);
     final font = FontFile(data);
@@ -48,7 +51,7 @@ class _Source {
       ..addFont(Future.value(ByteData.sublistView(data)));
     await loader.load();
     family = alias;
-    return font;
+    return this.font = font;
   }
 }
 
@@ -78,7 +81,7 @@ class LetterFonts extends ChangeNotifier {
   final Future<List<SystemFace>> Function() _find;
   final AssetBundle _bundle;
   final _byFamily = <String, List<_Source>>{};
-  final _cache = <(CharStyle, String), Float64List?>{};
+  final _cache = <(CharStyle, String, bool), Float64List?>{};
   List<String> _families = const [];
   bool _disposed = false;
 
@@ -281,11 +284,25 @@ class LetterFonts extends ChangeNotifier {
     return changed;
   }
 
-  /// The outlines of [characters] in [style].
+  /// Whether the font that draws [character] in [style] has another shape of
+  /// it for columns. Not before that font is there.
+  bool hasVertical(CharStyle style, String character) {
+    for (final look in _looks(style)) {
+      final font = look.source.font;
+      if (font == null) return false;
+      final glyph = font.glyphFor(character.runes.first);
+      if (glyph != null) return font.verticalOf(glyph) != null;
+    }
+    return false;
+  }
+
+  /// The outlines of [characters] in [style], or if [vertical], of the shapes
+  /// that their font has of them for columns.
   Future<LetterOutlines> outlines(
     CharStyle style,
-    Set<String> characters,
-  ) async {
+    Set<String> characters, {
+    bool vertical = false,
+  }) async {
     await load();
     final looks = _looks(style);
     final glyphs = <String, Float64List>{};
@@ -295,9 +312,9 @@ class LetterFonts extends ChangeNotifier {
       underline: false,
     );
     for (final c in characters) {
-      final key = (kind, c);
+      final key = (kind, c, vertical);
       if (!_cache.containsKey(key)) {
-        _cache[key] = await _outline(looks, c, style.size);
+        _cache[key] = await _outline(looks, c, style.size, vertical);
       }
       if (_cache[key] case final outline?) glyphs[c] = outline;
     }
@@ -313,6 +330,7 @@ class LetterFonts extends ChangeNotifier {
     List<_Look> looks,
     String character,
     double size,
+    bool vertical,
   ) async {
     for (final look in looks) {
       final font = await look.source.file;
@@ -322,7 +340,7 @@ class LetterFonts extends ChangeNotifier {
       // by 1/32 from 36 points on.
       final t = ((size - 9) / 27).clamp(0, 1);
       return font.outline(
-        glyph,
+        vertical ? font.verticalOf(glyph) ?? glyph : glyph,
         weight: look.weight,
         bolder: look.thicken ? 1000 * (1 / 24 + (1 / 32 - 1 / 24) * t) : 0,
         slant: look.slant ? 0.25 : 0,

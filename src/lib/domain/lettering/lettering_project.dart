@@ -32,13 +32,16 @@ class LetteringException implements Exception {
 ///       "format": "pes",
 ///       "hoop": {"width": 100, "height": 130},
 ///       "jumps": "above",
+///       "flow": "columnsFromRight",
+///       "sideways": true,
 ///       "aligns": ["left", "center"],
 ///       "runs": [{"text": "One\nTwo", "font": "Arial", "size": 72, "bold": true}]
 ///     }
 ///
 /// There is an alignment for each paragraph, and a run for each stretch of
 /// text in one style. A hoop, or a style, that isn't there is off, and without
-/// "jumps" they go straight from one letter to the next.
+/// "jumps" they go straight from one letter to the next. Without "flow" the lines
+/// go across; in columns, "sideways" is for western letters on their side.
 @immutable
 class LetteringProject {
   const LetteringProject({
@@ -67,6 +70,8 @@ class LetteringProject {
       'format': format.name,
       if (hoop != null) 'hoop': {'width': hoop.width, 'height': hoop.height},
       'jumps': ?jumps?.name,
+      if (document.flow != TextFlow.across) 'flow': document.flow.name,
+      if (document.sideways) 'sideways': true,
       'aligns': [for (final a in document.aligns) a.name],
       'runs': [
         for (final (from, to) in document.runs(0, document.length))
@@ -138,6 +143,11 @@ class LetteringProject {
           text: text.toString(),
           styles: styles,
           aligns: aligns,
+          flow: switch (json['flow']) {
+            null => TextFlow.across,
+            final name => TextFlow.values.byName(name as String),
+          },
+          sideways: json['sideways'] == true,
         ),
         format: DesignFormat.values.byName(json['format'] as String),
         hoop: hoop,

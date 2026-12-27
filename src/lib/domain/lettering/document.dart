@@ -13,6 +13,20 @@ enum ParagraphAlign {
   final TextAlign textAlign;
 }
 
+/// Which way the lines go. In columns an alignment to the left is one to the top,
+/// and to the right, to the bottom.
+enum TextFlow {
+  across,
+
+  /// Down, each line to the left of the one before, as in Japanese.
+  columnsFromRight,
+
+  /// Down, each line to the right of the one before.
+  columnsFromLeft;
+
+  bool get isDown => this != across;
+}
+
 /// The font for letters the chosen font doesn't have, which is above all for
 /// Japanese. It comes with the program.
 const fallbackFamily = 'Noto Sans JP';
@@ -89,13 +103,15 @@ class Document {
     required this.text,
     required List<CharStyle> styles,
     required List<ParagraphAlign> aligns,
+    this.flow = TextFlow.across,
+    this.sideways = false,
   }) : styles = List.unmodifiable(styles),
        aligns = List.unmodifiable(aligns) {
     assert(text.length == styles.length);
     assert(aligns.length == '\n'.allMatches(text).length + 1);
   }
 
-  Document.empty()
+  Document.empty({this.flow = TextFlow.across, this.sideways = false})
     : text = '',
       styles = const [],
       aligns = const [ParagraphAlign.left];
@@ -103,6 +119,11 @@ class Document {
   final String text;
   final List<CharStyle> styles;
   final List<ParagraphAlign> aligns;
+  final TextFlow flow;
+
+  /// Whether western letters lie on their side in columns, instead of standing
+  /// one under the other.
+  final bool sideways;
 
   int get length => text.length;
 
@@ -171,6 +192,8 @@ class Document {
         for (var i = 1; i <= added; i++) insert.aligns[i],
         ...aligns.sublist(first + removed + 1),
       ],
+      flow: flow,
+      sideways: sideways,
     );
   }
 
@@ -184,8 +207,18 @@ class Document {
         ...styles.sublist(end),
       ],
       aligns: aligns,
+      flow: flow,
+      sideways: sideways,
     );
   }
+
+  Document flowing(TextFlow flow, {required bool sideways}) => Document(
+    text: text,
+    styles: styles,
+    aligns: aligns,
+    flow: flow,
+    sideways: sideways,
+  );
 
   /// Every paragraph from the one [start] is in to the one [end] is in.
   Document realign(int start, int end, ParagraphAlign align) {
@@ -198,6 +231,8 @@ class Document {
         for (var i = 0; i < aligns.length; i++)
           i >= first && i <= last ? align : aligns[i],
       ],
+      flow: flow,
+      sideways: sideways,
     );
   }
 }

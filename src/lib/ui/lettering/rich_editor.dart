@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../../domain/lettering/document.dart';
 import '../../domain/lettering/lettering_hoop.dart';
+import 'column_layout.dart';
 import 'document_layout.dart';
 import '../../state/lettering_editor.dart';
 import 'hoop_painting.dart';
@@ -23,13 +24,15 @@ import 'hoop_painting.dart';
 ///
 /// With a [hoop], the text is as wide as it and in the middle of it, as the
 /// machine will put it, and all of the hoop is in view, made smaller if need
-/// be. Without one, the text is as wide as the editor.
+/// be. Without one, the text is as wide as the editor. Text in columns is as
+/// high as they are instead.
 class RichEditor extends StatefulWidget {
   const RichEditor({
     super.key,
     required this.controller,
     required this.focusNode,
     required this.textStyle,
+    required this.hasVertical,
     this.hoop,
   });
 
@@ -38,6 +41,9 @@ class RichEditor extends StatefulWidget {
 
   /// How each style is drawn.
   final TextStyle Function(CharStyle) textStyle;
+
+  /// Whether a letter has another shape in columns.
+  final HasVertical hasVertical;
   final LetteringHoop? hoop;
 
   @override
@@ -57,7 +63,7 @@ class RichEditorState extends State<RichEditor>
   /// The text, selection and composing the input method was last told of,
   /// or itself said.
   TextEditingValue _told = TextEditingValue.empty;
-  DocumentLayout? _layout;
+  TextLayout? _layout;
 
   /// Where the layout's top left is drawn, and how much smaller it is.
   Offset _origin = const Offset(padding, padding);
@@ -86,8 +92,9 @@ class RichEditorState extends State<RichEditor>
   Offset _pressedAt = Offset.zero;
   int? _dropAt;
 
-  /// Up and down keep to the column they started in.
-  double? _column;
+  /// From line to line the arrows keep to the place along it that they started
+  /// at.
+  double? _along;
 
   EditorController get _c => widget.controller;
 
@@ -324,14 +331,14 @@ class RichEditorState extends State<RichEditor>
     if (layout == null || !_scroll.hasClients) return;
     final caret = _toView(layout.caretRect(_c.selection.extentOffset));
     final view = _scroll.position;
-    if (caret.top < view.pixels) {
-      _scroll.jumpTo(caret.top.clamp(0, view.maxScrollExtent));
-    } else if (caret.bottom > view.pixels + view.viewportDimension) {
+    final (from, to) = layout.isDown
+        ? (caret.left, caret.right)
+        : (caret.top, caret.bottom);
+    if (from < view.pixels) {
+      _scroll.jumpTo(from.clamp(0, view.maxScrollExtent));
+    } else if (to > view.pixels + view.viewportDimension) {
       _scroll.jumpTo(
-        (caret.bottom - view.viewportDimension + padding).clamp(
-          0,
-          view.maxScrollExtent,
-        ),
+        (to - view.viewportDimension + padding).clamp(0, view.maxScrollExtent),
       );
     }
   }
@@ -339,6 +346,23 @@ class RichEditorState extends State<RichEditor>
   int _offsetAt(Offset local) => _layout!.offsetAt(_toLayout(local));
 
   // MARK: keys
+
+  /// What [key] does in columns is what this does in lines across: along the
+  /// line, or to another.
+  LogicalKeyboardKey _asAcross(LogicalKeyboardKey key) {
+    final flow = _c.document.flow;
+    if (!flow.isDown) return key;
+    final leftward = flow == TextFlow.columnsFromRight;
+    return switch (key) {
+      LogicalKeyboardKey.arrowUp => LogicalKeyboardKey.arrowLeft,
+      LogicalKeyboardKey.arrowDown => LogicalKeyboardKey.arrowRight,
+      LogicalKeyboardKey.arrowLeft =>
+        leftward ? LogicalKeyboardKey.arrowDown : LogicalKeyboardKey.arrowUp,
+      LogicalKeyboardKey.arrowRight =>
+        leftward ? LogicalKeyboardKey.arrowUp : LogicalKeyboardKey.arrowDown,
+      _ => key,
+    };
+  }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
@@ -357,11 +381,11 @@ class RichEditorState extends State<RichEditor>
     final shift = keys.isShiftPressed;
     // What makes the arrows and delete go by words.
     final byWord = mac ? keys.isAltPressed : keys.isControlPressed;
-    final key = event.logicalKey;
+    final key = _asAcross(event.logicalKey);
     final layout = _layout;
     if (key != LogicalKeyboardKey.arrowUp &&
         key != LogicalKeyboardKey.arrowDown) {
-      _column = null;
+      _along = null;
     }
 
     if (command) {
@@ -427,7 +451,7 @@ class RichEditorState extends State<RichEditor>
     required bool shift,
     required bool byWord,
   }) {
-    final key = event.logicalKey;
+    final key = _asAcross(event.logicalKey);
     final layout = _layout;
     if (key == LogicalKeyboardKey.backspace) {
       _c.deleteBackward(word: byWord);
@@ -440,17 +464,15 @@ class RichEditorState extends State<RichEditor>
     } else if (key == LogicalKeyboardKey.arrowUp ||
         key == LogicalKeyboardKey.arrowDown) {
       final at = _c.selection.extentOffset;
-      _column ??= layout!.caretRect(at).left;
-      final column = _column!;
+      final along = _along ??= layout!.alongAt(at);
       _c.moveTo(
-        layout!.verticalMove(
+        layout!.lineMove(
           at,
-          column,
-          down: key == LogicalKeyboardKey.arrowDown,
+          along,
+          forward: key == LogicalKeyboardKey.arrowDown,
         ),
         extend: shift,
       );
-      _column = column;
     } else if (key == LogicalKeyboardKey.home ||
         key == LogicalKeyboardKey.end) {
       final home = key == LogicalKeyboardKey.home;
@@ -496,7 +518,7 @@ class RichEditorState extends State<RichEditor>
     _dragging = false;
     _dropAt = null;
     _pressedAt = e.localPosition;
-    _column = null;
+    _along = null;
 
     final s = _c.selection;
     _pressedInSelection =
@@ -512,8 +534,7 @@ class RichEditorState extends State<RichEditor>
     if (_clicks == 2) {
       _anchorRange = _layout!.wordAt(at);
     } else if (_clicks == 3) {
-      final p = _layout!.paragraphOf(at);
-      _anchorRange = (p.start, p.end);
+      _anchorRange = _layout!.paragraphAt(at);
     }
     if (_anchorRange case (final a, final b)) {
       _anchor = a;
@@ -584,12 +605,15 @@ class RichEditorState extends State<RichEditor>
             (constraints.maxWidth - 2 * padding).clamp(50.0, double.infinity),
             (constraints.maxHeight - 2 * padding).clamp(50.0, double.infinity),
           );
-          final width = field?.width ?? room.width;
-          _c.layoutWidth = width;
-          final layout = DocumentLayout(
+          final down = _c.document.flow.isDown;
+          final paper = field ?? room;
+          final length = down ? paper.height : paper.width;
+          _c.lineLength = length;
+          final layout = TextLayout.of(
             _c.document,
-            width,
+            length,
             widget.textStyle,
+            hasVertical: widget.hasVertical,
             emptyStyle: _c.emptyStyle,
           );
           _layout = layout;
@@ -602,29 +626,43 @@ class RichEditorState extends State<RichEditor>
                     room.height / field.height,
                   ),
                 );
-          final height = math.max(
-            constraints.maxHeight,
-            math.max(layout.height, field?.height ?? 0) * _scale + 2 * padding,
-          );
+          // It scrolls the way that there may be more lines.
+          var width = constraints.maxWidth;
+          var height = constraints.maxHeight;
+          if (down) {
+            width = math.max(
+              width,
+              math.max(layout.width, field?.width ?? 0) * _scale + 2 * padding,
+            );
+          } else {
+            height = math.max(
+              height,
+              math.max(layout.height, field?.height ?? 0) * _scale +
+                  2 * padding,
+            );
+          }
           Rect? outline;
           if (field == null) {
-            _origin = const Offset(padding, padding);
+            _origin = Offset(
+              _c.document.flow == TextFlow.columnsFromRight
+                  ? width - padding - layout.width
+                  : padding,
+              padding,
+            );
           } else {
-            final middle = Offset(constraints.maxWidth / 2, height / 2);
+            final middle = Offset(width / 2, height / 2);
             outline = Rect.fromCenter(
               center: middle,
               width: field.width * _scale,
               height: field.height * _scale,
             );
-            _origin = Offset(
-              outline.left,
-              middle.dy - layout.height * _scale / 2,
-            );
+            _origin = middle - Offset(layout.width, layout.height) * _scale / 2;
           }
           return Scrollbar(
             controller: _scroll,
             child: SingleChildScrollView(
               controller: _scroll,
+              scrollDirection: down ? Axis.horizontal : Axis.vertical,
               child: MouseRegion(
                 cursor: _dragging
                     ? SystemMouseCursors.grabbing
@@ -635,7 +673,7 @@ class RichEditorState extends State<RichEditor>
                   onPointerUp: _up,
                   child: CustomPaint(
                     key: _paper,
-                    size: Size(constraints.maxWidth, height),
+                    size: Size(width, height),
                     painter: _EditorPainter(
                       layout: layout,
                       origin: _origin,
@@ -675,7 +713,7 @@ class _EditorPainter extends CustomPainter {
     required this.caretColor,
   });
 
-  final DocumentLayout layout;
+  final TextLayout layout;
   final Offset origin;
   final double scale;
 
@@ -701,15 +739,16 @@ class _EditorPainter extends CustomPainter {
         canvas.drawRect(r, paint);
       }
     }
-    for (final p in layout.paragraphs) {
-      p.painter.paint(canvas, Offset(0, p.top));
-    }
+    layout.paint(canvas);
     final caretPaint = Paint()..color = caretColor;
-    // What the input method is still composing is underlined.
+    // What the input method is still composing is underlined, or in a column has
+    // a line to its right.
     if (composing.isValid && !composing.isCollapsed) {
       for (final r in layout.selectionRects(composing.start, composing.end)) {
         canvas.drawRect(
-          Rect.fromLTWH(r.left, r.bottom - 2, r.width, 2),
+          layout.isDown
+              ? Rect.fromLTWH(r.right - 2, r.top, 2, r.height)
+              : Rect.fromLTWH(r.left, r.bottom - 2, r.width, 2),
           caretPaint,
         );
       }

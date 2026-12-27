@@ -1,10 +1,38 @@
 import 'dart:math' as math;
 
+import 'document.dart' show TextFlow;
 import 'geometry.dart';
 
 /// Which side of the text the thread from one letter to the next goes by, to
-/// be easy to cut there.
-enum JumpSide { above, below }
+/// be easy to cut there: [above] or [below] lines across, and to the [left] or
+/// the [right] of columns.
+enum JumpSide {
+  above,
+  below,
+  left,
+  right;
+
+  /// The side it is by in text that goes as [flow] says. One chosen for text
+  /// that went the other way is as near the line before, or the next, as it was.
+  JumpSide by(TextFlow flow) => switch ((this, flow)) {
+    (above, TextFlow.columnsFromRight) => right,
+    (below, TextFlow.columnsFromRight) => left,
+    (above, TextFlow.columnsFromLeft) => left,
+    (below, TextFlow.columnsFromLeft) => right,
+    (right, TextFlow.across) => above,
+    (left, TextFlow.across) => below,
+    _ => this,
+  };
+
+  /// Whether that is the side of the line before, and not of the next.
+  bool isBefore(TextFlow flow) =>
+      by(flow) ==
+      switch (flow) {
+        TextFlow.across => above,
+        TextFlow.columnsFromRight => right,
+        TextFlow.columnsFromLeft => left,
+      };
+}
 
 /// Which line of the text a shape is in, and whether it is an underline.
 typedef Place = ({int line, bool underline});
@@ -17,6 +45,23 @@ const _least = 10.0;
 
 /// How far past the end of a line it goes round to the next.
 const _round = 20.0;
+
+/// [p] as it would be if the lines went across, and back again.
+P _across(P p, TextFlow flow) => switch (flow) {
+  TextFlow.across => p,
+  TextFlow.columnsFromRight => P(p.y, -p.x),
+  TextFlow.columnsFromLeft => P(p.y, p.x),
+};
+
+P _back(P p, TextFlow flow) => switch (flow) {
+  TextFlow.across => p,
+  TextFlow.columnsFromRight => P(-p.y, p.x),
+  TextFlow.columnsFromLeft => P(p.y, p.x),
+};
+
+/// The way to [side].
+P jumpDirection(JumpSide side, TextFlow flow) =>
+    _back(P(0, side.isBefore(flow) ? -1 : 1), flow);
 
 class _Box {
   _Box(Iterable<P> points) {
@@ -32,6 +77,7 @@ class _Box {
   double top = double.infinity, bottom = -double.infinity;
 
   double get middle => (left + right) / 2;
+  double get level => (top + bottom) / 2;
   Iterable<P> get corners => [P(left, top), P(right, bottom)];
 }
 
@@ -41,16 +87,18 @@ class _Box {
 /// Whatever is sewn after a jump would cover the thread, and make it hard to
 /// cut. So each point is short of the letter it leads to, and between lines the
 /// thread goes round the end of one, never through letters still to come. An
-/// underline is sewn before the letters that the thread leaves across it.
+/// underline on that side is sewn before the letters, as the thread leaves them
+/// across it.
 List<({Shape shape, List<P> way})> jumpWays(
   List<Shape> shapes,
   List<Place> places,
-  JumpSide side,
-) {
-  final above = side == JumpSide.above;
+  JumpSide side, {
+  TextFlow flow = TextFlow.across,
+}) {
+  final above = side.isBefore(flow);
   final lines = <int, List<_Sewn>>{};
   for (final (i, shape) in shapes.indexed) {
-    final points = shape.expand((c) => c);
+    final points = shape.expand((c) => c).map((p) => _across(p, flow));
     if (points.isEmpty) continue;
     (lines[places[i].line] ??= []).add((
       shape: shape,
@@ -88,11 +136,13 @@ List<({Shape shape, List<P> way})> jumpWays(
     final line = lines[numbers[i]]!;
     final level = levelOf(i);
     final letters = line.where((s) => !s.underline);
+    final text = _Box(letters.expand((s) => s.box.corners));
+    bool crossed(_Sewn s) => (s.box.level < text.level) == above;
     final underlines = line.where((s) => s.underline);
     for (final (k, sewn) in [
-      if (!above) ...underlines,
+      ...underlines.where(crossed),
       ...letters,
-      if (above) ...underlines,
+      ...underlines.where((s) => !crossed(s)),
     ].indexed) {
       final from = last, to = sewn.box;
       final List<P> way;
@@ -109,7 +159,7 @@ List<({Shape shape, List<P> way})> jumpWays(
         final before = levelOf(i - 1), end = boxes[i].left - _round;
         way = [P(from.right + 2, before), P(end, before), P(end, level)];
       }
-      out.add((shape: sewn.shape, way: way));
+      out.add((shape: sewn.shape, way: [for (final p in way) _back(p, flow)]));
       last = to;
     }
   }

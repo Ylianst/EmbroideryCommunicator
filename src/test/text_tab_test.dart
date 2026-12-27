@@ -238,7 +238,7 @@ void main() {
     expect(
       sizeBar(tester),
       'About 45.7 × 43.2 mm: 3.2 mm too tall for the hoop; '
-      '“abc” is split, as it is too wide for a line',
+      '“abc” is split, as it is too long for a line',
     );
     await type(tester, '☃');
     expect(sizeBar(tester), endsWith('no font here has ☃, so it is not sewn'));
@@ -302,6 +302,80 @@ void main() {
     expect(
       jumps[1].y,
       closeTo(preview.stitches.map((s) => s.y).reduce(math.min), 0.01),
+    );
+    await close(tester);
+  });
+
+  testWidgets('the text can go down, and the jumps are then beside it', (
+    tester,
+  ) async {
+    await open(tester);
+    await type(tester, 'ab');
+    (double, double) size() {
+      final text = tester.widget<Text>(find.byKey(const Key('design size')));
+      final [width, height] = RegExp(r'[\d.]+')
+          .allMatches(text.data!.replaceAll('About', ''))
+          .take(2)
+          .map((m) => double.parse(m.group(0)!))
+          .toList();
+      return (width, height);
+    }
+
+    Future<void> choose(String button, String item) async {
+      await tester.tap(find.byKey(Key(button)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(item)));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+    }
+
+    final (width, height) = size();
+    expect(width, greaterThan(height));
+    await choose('flow', 'flow upright');
+    expect(find.text('Lines: down'), findsOneWidget);
+    final editor = container.read(letteringProvider.notifier).editor;
+    expect(
+      editor.document.flow,
+      TextFlow.columnsFromLeft,
+      reason: 'there is nothing in Japanese',
+    );
+    final (downWidth, downHeight) = size();
+    expect(downHeight, greaterThan(downWidth));
+
+    await choose('flow', 'flow sideways');
+    // What was across is down, to within what the size is rounded to.
+    expect(size().$1, closeTo(height, 0.11));
+    expect(size().$2, closeTo(width, 0.11));
+
+    await choose('flow', 'flow columnsFromRight');
+    await tester.tap(find.byKey(const Key('jumps')));
+    await tester.pumpAndSettle();
+    bool offered(String side) =>
+        tester.widget<MenuItemButton>(find.byKey(Key('jumps $side'))).enabled;
+    expect(['straight', 'above', 'below', 'left', 'right'].map(offered), [
+      true,
+      false,
+      false,
+      true,
+      true,
+    ]);
+    await tester.tap(find.byKey(const Key('jumps')));
+    await tester.pumpAndSettle();
+    await choose('jumps', 'jumps right');
+    expect(find.text('Jumps: right'), findsOneWidget);
+    // It stays there when the columns go the other way.
+    await choose('flow', 'flow columnsFromLeft');
+    expect(find.text('Jumps: right'), findsOneWidget);
+    expect(size().$1, closeTo(height + 5, 0.11));
+    expect(size().$2, closeTo(width, 0.11));
+    await render(tester);
+    final preview = tester.widget<StitchPreview>(find.byType(StitchPreview));
+    final jumps = preview.stitches.where((s) => s.jump).toList();
+    expect(jumps, hasLength(3));
+    expect(
+      jumps[1].x,
+      closeTo(preview.stitches.map((s) => s.x).reduce(math.max), 0.01),
     );
     await close(tester);
   });

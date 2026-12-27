@@ -1428,7 +1428,7 @@
   "textSave": "Save text…",
   "textSaveHint": "Save the text with its fonts and hoop, to change later",
   "textNoHoop": "No hoop",
-  "textHoopHint": "Show a hoop, and wrap the text to its width",
+  "textHoopHint": "Show a hoop, and wrap the text to fit it",
   "textHoopOthers": "Other machines",
   "textHoopCustom": "Another size…",
   "textHoopTurn": "Turn the hoop",
@@ -1454,6 +1454,22 @@
   "textJumpsStraight": "Straight to the next letter",
   "textJumpsAbove": "Above the text",
   "textJumpsBelow": "Below the text",
+  "textFlow": "Lines: across",
+  "textFlowIsDown": "Lines: down",
+  "textFlowHint": "Which way the lines of the text go: across the page, or down it in columns",
+  "textFlowAcross": "Across",
+  "textFlowUpright": "Down, with western letters upright",
+  "textFlowSideways": "Down, with western letters on their side",
+  "textFlowFromRight": "Columns from right to left",
+  "textFlowFromLeft": "Columns from left to right",
+  "textAlignTop": "Top",
+  "textAlignMiddle": "Middle",
+  "textAlignBottom": "Bottom",
+  "textJumpsAreRight": "Jumps: right",
+  "textJumpsAreLeft": "Jumps: left",
+  "textJumpsRight": "Right of the text",
+  "textJumpsLeft": "Left of the text",
+  "textJumpsHintDown": "Which way the thread goes between letters. Beside the text, with a stitch there, it is easier to cut.",
   "textNothing": "Nothing to sew yet",
   "textDesignSize": "About {width} × {height} mm",
   "@textDesignSize": {
@@ -1483,7 +1499,7 @@
     }
   },
   "textFitsTurned": "it fits with the hoop turned",
-  "textSplitWord": "“{word}” is split, as it is too wide for a line",
+  "textSplitWord": "“{word}” is split, as it is too long for a line",
   "@textSplitWord": {
     "placeholders": {
       "word": {

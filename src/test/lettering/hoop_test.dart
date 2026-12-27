@@ -97,6 +97,7 @@ void main() {
               controller: controller,
               focusNode: focus,
               textStyle: BlockFonts().textStyle,
+              hasVertical: BlockFonts().hasVertical,
               hoop: hoop,
             ),
           ),
@@ -114,7 +115,7 @@ void main() {
         'abcdef',
         const LetteringHoop(76.2, 101.6),
       );
-      expect(controller.layoutWidth, closeTo(216, 1e-6));
+      expect(controller.lineLength, closeTo(216, 1e-6));
       // Two lines of three: "e" is the middle of the lower one.
       await tester.tapAt(middle + const Offset(-30, 36));
       await tester.pump(const Duration(seconds: 1));
@@ -129,7 +130,7 @@ void main() {
         const LetteringHoop(76.2, 1104 / 72 * 25.4),
       );
       expect(
-        controller.layoutWidth,
+        controller.lineLength,
         closeTo(216, 1e-6),
         reason: 'the stitches are the size they were',
       );
