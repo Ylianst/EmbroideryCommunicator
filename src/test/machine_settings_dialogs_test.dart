@@ -276,6 +276,19 @@ void main() {
       expect(flashWrites(), isEmpty);
     });
 
+    testWidgets('says why the limits are gray where it is seen', (
+      tester,
+    ) async {
+      await openDialog(tester, showMotorDialog);
+      // The size the window opens with.
+      tester.view.physicalSize = const Size(900, 692);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('5.09 or later').hitTestable(),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('refuses limits the firmware would not take', (tester) async {
       firmware('NMMV05.09');
       await openDialog(tester, showMotorDialog);

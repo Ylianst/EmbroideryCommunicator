@@ -158,6 +158,11 @@ class _MotorDialogState extends ConsumerState<MotorDialog>
     final longer = SewingLimits.longer(_fullSpeed);
     return [
       Text(l10n.motorLimitsTitle, style: theme.textTheme.titleMedium),
+      if (session.canChangeSettings && !session.hasSewingLimits) ...[
+        // Up here, as the end of the dialog can be out of sight.
+        const SizedBox(height: 4),
+        Text(l10n.motorLimitsNeedFirmware, style: theme.textTheme.bodyMedium),
+      ],
       const SizedBox(height: 8),
       _limit(
         context,
@@ -182,10 +187,6 @@ class _MotorDialogState extends ConsumerState<MotorDialog>
             : () => _change(() => _fullSpeed = shorter),
         more: longer == null ? null : () => _change(() => _fullSpeed = longer),
       ),
-      if (session.canChangeSettings && !session.hasSewingLimits) ...[
-        const SizedBox(height: 8),
-        Text(l10n.motorLimitsNeedFirmware, style: theme.textTheme.bodyMedium),
-      ],
     ];
   }
 
