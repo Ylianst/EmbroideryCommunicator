@@ -243,7 +243,7 @@ void main() {
     test('knows each version by its own file and checksum', () async {
       expect(
         [for (final f in ApplicationFirmware.values) f.version],
-        ['5.09', '5.07', '5.06', '5.05', '5.04', '3.01'],
+        ['5.11', '5.10', '5.09', '5.07', '5.06', '5.05', '5.04', '3.01'],
       );
       for (final f in ApplicationFirmware.values) {
         expect(

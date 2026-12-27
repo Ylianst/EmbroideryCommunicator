@@ -1,5 +1,21 @@
 # Release notes
 
+## Next version
+
+### Firmware: V5.10 and V5.11
+
+**Firmware > Burn v5.11 Application Firmware** and **Burn v5.10 Application
+Firmware** install two newer versions, as for the earlier ones.
+
+- **V5.10** keeps the sewing machine's display from fading while it embroiders for
+  Remote Control Embroidery. The running motor disturbed the measurement that the
+  contrast goes by. The display no longer dims on a real machine.
+- **V5.11** has that too, and shows "Under external control via the xystitch
+  protocol" on the machine during the embroidery, instead of an empty hoop and
+  buttons that did nothing. "menu" still stops it. Afterwards the embroidery menu
+  comes back. This has been tested with a simulated machine, and not yet on a real
+  one.
+
 ## v0.0.11
 
 ### Text: lettering made into stitches
