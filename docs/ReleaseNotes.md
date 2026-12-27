@@ -1,6 +1,6 @@
 # Release notes
 
-## Next version
+## v0.0.13
 
 ### Self-update on Linux
 
