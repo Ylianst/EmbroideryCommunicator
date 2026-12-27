@@ -102,8 +102,7 @@ V5.09 also puts something right in moves over 12 mm. The thread was held again
 about 45 ms before the hoop had stopped, so that the last 2 mm pulled on it. Now
 it is held once the hoop stands still.
 
-This has been tested with the firmware running in a simulator, and not yet on a
-real machine.
+This has been tested on a real machine with V5.09.
 
 ### Embroidery: designs are sent faster, with the V5.09 firmware
 
@@ -115,8 +114,7 @@ set. The program finds out what the machine can do, and sends designs to older
 firmware as before. The progress bar still moves every few seconds while the
 machine sews.
 
-This has been tested with the firmware running in a simulator, and not yet on a
-real machine.
+This has been tested on a real machine with V5.09.
 
 ### PC Card: the tab is there without a card
 
