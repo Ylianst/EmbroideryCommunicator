@@ -1,5 +1,16 @@
 # Release notes
 
+## Next version
+
+### Self-update on Linux
+
+- On an ARM computer the program updates itself to the ARM build again. **Do this
+  one by hand**: v0.0.12 and older are offered the build for ordinary PCs, which
+  doesn't run there, so download the ARM package from the release page instead.
+- On ordinary PCs (x64) the update offered was the ARM build, up to v0.0.12. That
+  was put right on the update site, and updating works from there. If an update
+  has already left the program unable to start, install the x64 package by hand.
+
 ## v0.0.12
 
 ### Firmware: V5.10 and V5.11

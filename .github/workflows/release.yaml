@@ -501,7 +501,7 @@ jobs:
           cp -r ../artifacts/linux-update-arm64/* dist/desktop_updater/releases/ || true
           cp -r ../artifacts/macos-update/* dist/desktop_updater/releases/ || true
 
-          # Generate the combined app-archive.json referencing every platform.
+          # Generate the combined app-archive.json for every platform but Linux arm64.
           dart run desktop_updater:app_archive upsert \
             --archive dist/desktop_updater/app-archive.json \
             --app-name "Embroidery Communicator" \
@@ -520,8 +520,11 @@ jobs:
             --channel stable \
             --release-url "$BASE_URL/releases/$VERSION/linux-x64/release.json"
 
+          # An archive holds one Linux entry per version, whatever the processor,
+          # so arm64 has an archive of its own. Older arm64 installs read the
+          # common one, as every x64 install does. See update_index_io.dart.
           dart run desktop_updater:app_archive upsert \
-            --archive dist/desktop_updater/app-archive.json \
+            --archive dist/desktop_updater/app-archive-linux-arm64.json \
             --app-name "Embroidery Communicator" \
             --version "$VERSION" \
             --build-number "$BUILD_NUMBER" \
@@ -538,8 +541,12 @@ jobs:
             --channel stable \
             --release-url "$BASE_URL/releases/$VERSION/macos/release.json"
 
-          echo "=== app-archive.json ==="
-          cat dist/desktop_updater/app-archive.json
+          for f in app-archive.json app-archive-linux-arm64.json; do
+            echo "=== $f ==="
+            cat "dist/desktop_updater/$f"
+          done
+          grep -q '/linux-x64/release.json' dist/desktop_updater/app-archive.json
+          grep -q '/linux-arm64/release.json' dist/desktop_updater/app-archive-linux-arm64.json
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -569,7 +576,7 @@ jobs:
           find docs/releases -name '*.zip' -delete
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add docs/app-archive.json docs/releases/
+          git add docs/app-archive.json docs/app-archive-linux-arm64.json docs/releases/
           git commit -m "Update desktop_updater metadata for ${{ needs.build-windows.outputs.version }}" || echo "No changes to commit"
           git push origin main
 

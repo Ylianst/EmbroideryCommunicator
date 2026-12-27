@@ -11,6 +11,9 @@
 # Self-updater zip payloads are served from GitHub Releases, not committed here.
 docs/releases/**/*.zip
 
+# Downloaded designs: copyrighted by others, never to be published.
+/downloaded_pes/
+
 
 
 # Flutter repo-specific

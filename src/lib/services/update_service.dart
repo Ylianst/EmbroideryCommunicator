@@ -4,6 +4,8 @@ import 'package:desktop_updater/desktop_updater.dart';
 import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:path_provider/path_provider.dart';
 
+import 'update_index.dart';
+
 /// Outcome of a silent, background update check.
 enum BackgroundUpdateCheck {
   /// A newer version is available to download.
@@ -35,9 +37,9 @@ class UpdateService {
   /// helper, or `null` when self-update is unsupported.
   String? logPath;
 
-  /// URL of the hosted app-archive.json index.
-  static const String _appArchiveUrl =
-      'https://ylianst.github.io/EmbroideryCommunicator/app-archive.json';
+  /// Where the update lists are hosted.
+  static const String _updateSite =
+      'https://ylianst.github.io/EmbroideryCommunicator';
 
   /// Initialise the update controller on desktop platforms.
   Future<void> init() async {
@@ -59,7 +61,7 @@ class UpdateService {
     }
 
     controller = DesktopUpdaterController(
-      appArchiveUrl: Uri.parse(_appArchiveUrl),
+      appArchiveUrl: Uri.parse('$_updateSite/${updateIndexFile()}'),
       skipInitialVersionCheck: true,
       diagnosticsLogPath: diagnosticsLogPath,
     );
