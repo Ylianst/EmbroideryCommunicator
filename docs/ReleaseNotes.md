@@ -116,6 +116,13 @@ machine sews.
 This has been tested with the firmware running in a simulator, and not yet on a
 real machine.
 
+### PC Card: the tab is there without a card
+
+The **PC Card** tab is now shown whenever an embroidery module is attached. It
+used to need a card in the slot when the program connected, so a card put in
+later could not be read without connecting again. Put the card in and press the
+refresh button beside the title of the tab.
+
 ## v0.0.10
 
 ### Machine Settings: the hoop guard time

@@ -56,7 +56,7 @@ void main() {
     final state = container.read(machineSessionProvider);
     expect(state.isConnected, isTrue);
     expect(state.moduleFiles, isEmpty);
-    expect(state.pcCardPresent, isFalse);
+    expect(state.module?.pcCardInserted, isFalse);
     expect(state.baudRate, 115200);
     expect(fake.commandLog, contains('J02'));
     expect(

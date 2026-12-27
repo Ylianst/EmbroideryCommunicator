@@ -83,7 +83,6 @@ class _CardSession extends MachineSessionNotifier {
       mode: machine.SessionMode.embroideryModule,
       pcCardInserted: true,
     ),
-    pcCardPresent: true,
     pcCardFiles: [EmbroideryFile(fileId: 0, fileName: 'Rose')],
   );
 
@@ -173,18 +172,31 @@ void main() {
       expect(device.fake.rawSent.toString(), endsWith('TrME'));
     });
 
-    test('an empty slot empties the list and leaves the tab', () async {
-      await connect(['Rose']);
-      device.insert(null);
-      expect(await notifier.refreshPcCard(), isTrue);
+    test(
+      'an empty slot empties the list, and the next card fills it',
+      () async {
+        await connect(['Rose']);
+        device.insert(null);
+        expect(await notifier.refreshPcCard(), isTrue);
+        expect(names(), isEmpty);
+        expect(state().module!.pcCardInserted, isFalse);
+        expect(state().module!.version, 'NMMV03.01');
+
+        device.insert(['Dragon']);
+        expect(await notifier.refreshPcCard(), isTrue);
+        expect(names(), ['Dragon']);
+        expect(state().module!.pcCardInserted, isTrue);
+      },
+    );
+
+    test('a card put in after connecting is found', () async {
+      await connect(null);
       expect(names(), isEmpty);
       expect(state().module!.pcCardInserted, isFalse);
-      expect(state().module!.version, 'NMMV03.01');
-      expect(state().pcCardPresent, isTrue);
 
-      device.insert(['Dragon']);
+      device.insert(['Rose']);
       expect(await notifier.refreshPcCard(), isTrue);
-      expect(names(), ['Dragon']);
+      expect(names(), ['Rose']);
       expect(state().module!.pcCardInserted, isTrue);
     });
 
@@ -520,6 +532,28 @@ void main() {
       expect(find.text('PC Card (0)'), findsOneWidget);
       expect(find.text('Not Inserted'), findsOneWidget);
       expect(tester.widget<IconButton>(button).onPressed, isNotNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('is there with a module, card or no card', (tester) async {
+      await start(tester);
+      final tab = find.widgetWithText(Tab, 'PC Card');
+      final module = session.state.module!;
+      session.publish(
+        const MachineSessionState(status: machine.ConnectionState.connected),
+      );
+      await tester.pump();
+      expect(tab, findsNothing);
+
+      session.publish(
+        session.state.copyWith(module: module.copyWith(pcCardInserted: false)),
+      );
+      await tester.pump();
+      await openTab(tester, 'PC Card');
+      expect(find.text('Not Inserted'), findsOneWidget);
+      await tester.tap(button);
+      await tester.pump();
+      expect(session.refreshes, 1);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 

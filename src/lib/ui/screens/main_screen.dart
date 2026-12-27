@@ -747,8 +747,7 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
   Widget build(BuildContext context) {
     ref.watch(
       machineSessionProvider.select(
-        (s) =>
-            (s.status, s.busy, s.message, s.sewing, s.module, s.pcCardPresent),
+        (s) => (s.status, s.busy, s.message, s.sewing, s.module),
       ),
     );
     final session = ref.read(machineSessionProvider);
@@ -756,7 +755,6 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
       final index = _ids?.indexOf(id ?? '') ?? -1;
       if (index >= 0) _controller?.animateTo(index);
     });
-    final showPcCard = session.pcCardPresent;
     final visible = ref.watch(visibleTabsProvider);
     final l10n = AppLocalizations.of(context);
 
@@ -783,7 +781,8 @@ class _ConnectedViewState extends ConsumerState<_ConnectedView>
         ),
       ),
     ];
-    if (showPcCard) {
+    // With or without a card, as the refresh button that finds one is there.
+    if (session.module != null) {
       ids.add('pccard');
       tabs.add(Tab(text: l10n.pcCard));
       views.add(

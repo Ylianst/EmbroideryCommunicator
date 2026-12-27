@@ -81,12 +81,6 @@ class MachineSessionState {
   final FirmwareInfo? module;
   final List<EmbroideryFile> moduleFiles;
   final List<EmbroideryFile> pcCardFiles;
-
-  /// Whether there is a PC card to show: one was in when the machine was last
-  /// read as a whole. It stays set when [MachineSessionNotifier.refreshPcCard]
-  /// finds the slot empty, so that the tab and its refresh button are still
-  /// there for the next card; [module] says whether one is in now.
-  final bool pcCardPresent;
   final bool busy;
 
   /// Current machine baud rate, including rates reported by a relay.
@@ -99,7 +93,6 @@ class MachineSessionState {
     this.module,
     this.moduleFiles = const [],
     this.pcCardFiles = const [],
-    this.pcCardPresent = false,
     this.busy = false,
     this.baudRate,
   });
@@ -115,7 +108,6 @@ class MachineSessionState {
     FirmwareInfo? module,
     List<EmbroideryFile>? moduleFiles,
     List<EmbroideryFile>? pcCardFiles,
-    bool? pcCardPresent,
     bool? busy,
     int? baudRate,
   }) {
@@ -126,7 +118,6 @@ class MachineSessionState {
       module: module ?? this.module,
       moduleFiles: moduleFiles ?? this.moduleFiles,
       pcCardFiles: pcCardFiles ?? this.pcCardFiles,
-      pcCardPresent: pcCardPresent ?? this.pcCardPresent,
       busy: busy ?? this.busy,
       baudRate: baudRate ?? this.baudRate,
     );
@@ -452,7 +443,6 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     state = state.copyWith(
       sewing: firmware?.sewingMachine,
       module: firmware?.embroideryModule,
-      pcCardPresent: pcCard,
     );
 
     // Publish each file as it arrives so names and thumbnails appear
