@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 3,
+  "packageId": "com.ylianst.embroideryCommunicator",
+  "appName": "embroidery_communicator",
+  "version": "0.0.13",
+  "buildNumber": 13,
+  "platform": "linux",
+  "channel": "stable",
+  "artifact": {
+    "kind": "zip",
+    "url": "https://github.com/Ylianst/EmbroideryCommunicator/releases/download/v0.0.13/embroidery_communicator-0.0.13-linux-x64.zip",
+    "sha256": "812bfc46b2713f01a3ed69e95c2f8f64b0e16fd370e1a597c7eceae3339d508d",
+    "length": 21297123
+  },
+  "install": {
+    "strategy": "wholeDirectoryReplace"
+  },
+  "minimumUpdaterVersion": "2.0.0",
+  "generatedAt": "2026-12-27T23:49:33.651100Z"
+}

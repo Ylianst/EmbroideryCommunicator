@@ -3,12 +3,12 @@
   "appName": "Embroidery Communicator",
   "items": [
     {
-      "version": "0.0.12",
-      "buildNumber": 12,
+      "version": "0.0.13",
+      "buildNumber": 13,
       "platform": "linux",
       "channel": "stable",
       "mandatory": false,
-      "release": "https://ylianst.github.io/EmbroideryCommunicator/releases/0.0.12/linux-arm64/release.json"
+      "release": "https://ylianst.github.io/EmbroideryCommunicator/releases/0.0.13/linux-arm64/release.json"
     }
   ]
 }
