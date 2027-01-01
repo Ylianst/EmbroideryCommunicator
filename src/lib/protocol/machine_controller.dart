@@ -143,7 +143,12 @@ class ModuleLayout {
 class FirmwareInfoPair {
   final FirmwareInfo? sewingMachine;
   final FirmwareInfo? embroideryModule;
-  const FirmwareInfoPair(this.sewingMachine, this.embroideryModule);
+
+  /// There is a module, but the sewing machine has put it away: see
+  /// [MachineController._modulePutAway].
+  final bool modulePutAway;
+  const FirmwareInfoPair(this.sewingMachine, this.embroideryModule,
+      {this.modulePutAway = false});
 }
 
 /// High-level operations for the Bernina embroidery machine.
@@ -186,6 +191,7 @@ class MachineController {
   // Well-known machine addresses.
   static const int _addrFirmware = 0x200100;
   static const int _addrPcCard = 0xFFFED9;
+  static const int _addrModuleState = 0x114D78; // in the sewing machine
   static const int _addrFunction = 0xFFFED0;
   static const int _previewSize = 0x22E; // 558 bytes
   // Everything else the flows touch is in [layout]: it moved between
@@ -342,7 +348,10 @@ class MachineController {
       if (sewing == null) return null;
 
       final start = await engine.sessionStart();
-      if (!start.success) return FirmwareInfoPair(sewing, null);
+      if (!start.success) {
+        return FirmwareInfoPair(sewing, null,
+            modulePutAway: await _modulePutAway(sewing));
+      }
 
       await engine.protocolReset();
       final module = await readFirmwareInfo();
@@ -354,6 +363,29 @@ class MachineController {
       await engine.sessionEnd();
       return FirmwareInfoPair(sewing, module);
     });
+  }
+
+  /// Whether the sewing machine has a module, but is showing its sewing screens.
+  ///
+  /// It takes the module off line when one of the keys for those is pressed, and
+  /// then does not answer 'TrMEYQ' until the embroidery key is pressed. Its
+  /// firmware has always done so. 0x114D78 is where it keeps how far it has got
+  /// with the module, and 0xEE is for one that was there and has been put away.
+  /// That was read out of V3.01, which V5 is made from; in others it may be
+  /// elsewhere, so they are not asked.
+  Future<bool> _modulePutAway(FirmwareInfo sewing) async {
+    final code = sewing.versionCode;
+    if (!sewing.version.startsWith('NMMV') ||
+        (code != 0x0301 && code >> 8 != 0x05)) {
+      return false;
+    }
+    await engine.protocolReset();
+    final result = await engine.read(_addrModuleState & ~0x1F);
+    final data = result.binaryData;
+    return result.success &&
+        data != null &&
+        data.length == 32 &&
+        data[_addrModuleState & 0x1F] == 0xEE;
   }
 
   /// Whether a PC card is in the embroidery module's slot right now, or null

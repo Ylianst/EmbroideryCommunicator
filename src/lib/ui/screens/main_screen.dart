@@ -975,7 +975,9 @@ class _MachineInfoListState extends ConsumerState<_MachineInfoList> {
         !session.isConnected
             ? l10n.unknown
             : module == null
-            ? l10n.notAttached
+            ? (session.modulePutAway
+                  ? l10n.modulePutAway
+                  : l10n.notAttached)
             : (module.pcCardInserted
                   ? l10n.connectedWithPcCard
                   : l10n.connected),

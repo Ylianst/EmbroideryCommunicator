@@ -93,6 +93,7 @@
   "manufacturer": "Manufacturer",
   "firmwareDate": "Firmware Date",
   "notAttached": "Not Attached",
+  "modulePutAway": "Press the embroidery button on the machine, then connect again",
   "connectedWithPcCard": "Connected + PC Card",
   "inserted": "Inserted",
   "notInserted": "Not Inserted",
@@ -251,6 +252,14 @@
   "changingBaud": "Changing baud rate…",
   "updateRelayForBaud": "Update the relay/server to enable remote baud changes",
   "cannotChangeBaud": "This connection cannot change baud rate",
+  "modulePagesNeedBaud": "Reading pages of the embroidery module needs {baud} baud, and the connection could not be changed to that",
+  "@modulePagesNeedBaud": {
+    "placeholders": {
+      "baud": {
+        "type": "String"
+      }
+    }
+  },
   "baudChangeError": "Baud rate change failed: {error}",
   "@baudChangeError": {
     "placeholders": {

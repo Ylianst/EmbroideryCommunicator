@@ -247,6 +247,103 @@ void main() {
       expect(fake.commandLog, isNot(contains('H')));
     },
   );
+  for (final (version, moduleState, putAway) in [
+    ('NMMV05.12', 0xEE, true),
+    ('NMMV03.01', 0xEE, true),
+    ('NMMV05.12', 0x01, false),
+    ('NMMV02.10', 0xEE, false),
+  ]) {
+    test(
+      '$version with its module state at $moduleState ${putAway ? "has" : "does not have"} a module put away',
+      () async {
+        final fake = FakeMachine()..moduleAnswers = false;
+        fake.memory.addAll({
+          0x57FF80: 0xB4,
+          0x57FF81: 0xA5,
+          0x114D78: moduleState,
+          for (final (i, c) in '$version\x00'.codeUnits.indexed) 0x200100 + i: c,
+        });
+        final container = ProviderContainer(
+          overrides: [
+            transportFactoryProvider.overrideWithValue(
+              (port, {int baudRate = 19200}) => fake,
+            ),
+            protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+            controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+          ],
+        );
+        addTearDown(container.dispose);
+        final notifier = container.read(machineSessionProvider.notifier);
+        await notifier.connect('COM-TEST');
+        var session = container.read(machineSessionProvider);
+        expect(session.isConnected, isTrue);
+        expect(session.module, isNull);
+        expect(session.modulePutAway, putAway);
+
+        // The embroidery button pressed.
+        fake.moduleAnswers = true;
+        fake.onCommand = (command) {
+          if (command == 'TrMEYQ') fake.memory[0x57FF80] = 0;
+          if (command == 'TrME') fake.memory[0x57FF80] = 0xB4;
+        };
+        await notifier.refresh();
+        session = container.read(machineSessionProvider);
+        expect(session.module, isNotNull);
+        expect(session.modulePutAway, isFalse);
+      },
+    );
+  }
+  for (final refused in [false, true]) {
+    test(
+      'module firmware at 19200 baud ${refused ? "says so if the rate is refused" : "is read at 57600, and the rate put back"}',
+      () async {
+        // A module's page loses 111 bytes at 19200 baud, as measured.
+        final fake = FakeMachine()
+          ..largeReadOmittedRange = (start: 100, end: 211)
+          ..largeReadOmittedBelow = 57600;
+        for (var i = 0; i < 0x80000; i++) {
+          fake.memory[0x200000 + i] = (i ^ (i >> 8)) & 0xFF;
+        }
+        fake.memory.addAll({
+          for (final (i, c) in 'SRMV03.01\x00'.codeUnits.indexed) 0x200100 + i: c,
+        });
+        final container = ProviderContainer(
+          overrides: [
+            transportFactoryProvider.overrideWithValue(
+              (port, {int baudRate = 19200}) => fake,
+            ),
+            protocolTimingProvider.overrideWithValue(ProtocolTiming.fast),
+            controllerTimingProvider.overrideWithValue(ControllerTiming.fast),
+          ],
+        );
+        addTearDown(container.dispose);
+        final notifier = container.read(machineSessionProvider.notifier);
+        await notifier.connect('COM-TEST');
+        await notifier.selectBaudRate(19200);
+        expect(fake.baudRate, 19200);
+        fake.baudChangeConfirmed = !refused;
+        final seen = <int>{};
+        final result = await notifier.runFirmware(
+          target: SessionMode.embroideryModule,
+          operation: FirmwareOperation.download,
+          progress: (_, _, _) => seen.add(fake.baudRate),
+        );
+        expect(result.success, !refused, reason: result.errorMessage);
+        if (refused) {
+          expect(result.errorMessage, contains('57600'));
+          expect(seen, isEmpty);
+        } else {
+          final image = FirmwareImage.decode(result.binaryData!);
+          expect(image.version, 'SRMV03.01');
+          expect(image.banks.first.paddedData()[150], 150);
+          expect(seen, {57600});
+        }
+        expect(fake.baudRate, 19200);
+        expect(container.read(machineSessionProvider).baudRate, 19200);
+        expect(container.read(machineSessionProvider).busy, isFalse);
+      },
+    );
+  }
   for (final pageStatus in ['OE', 'VE']) {
     test(
       'firmware upload $pageStatus releases halted connection and requires restart',

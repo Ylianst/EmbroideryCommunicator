@@ -44,6 +44,12 @@ class FakeMachine implements Transport {
   /// in physical module reads at 19200 baud.
   ({int start, int end})? largeReadOmittedRange;
 
+  /// Whether a module comes on line for 'TrMEYQ'. Without, it is only echoed.
+  bool moduleAnswers = true;
+
+  /// Drop [largeReadOmittedRange] only when the link is slower than this.
+  int? largeReadOmittedBelow;
+
   /// Addresses that reject ordinary reads, to exercise failed fallback handling.
   final Set<int> failedReadAddresses = {};
 
@@ -214,7 +220,7 @@ class FakeMachine implements Transport {
     }
     if (command == 'RF?' || command == 'TrME') return; // echo-only
     if (command == 'TrMEYQ') {
-      _emit('O');
+      if (moduleAnswers) _emit('O');
       return;
     }
     // Boot-loader command set (v2/v3): identity, version, ping, confirm and
@@ -280,7 +286,9 @@ class FakeMachine implements Transport {
       final addr = int.parse(command.substring(1), radix: 16);
       final bytes = _readBytes(addr, largeReadByteLimit ?? 256);
       final omitted = largeReadOmittedRange;
-      if (omitted != null) bytes.removeRange(omitted.start, omitted.end);
+      if (omitted != null && baudRate < (largeReadOmittedBelow ?? baudRate + 1)) {
+        bytes.removeRange(omitted.start, omitted.end);
+      }
       _emitBytes(bytes);
       _emit('O');
     } else if (type == 'L') {

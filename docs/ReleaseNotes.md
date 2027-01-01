@@ -1,5 +1,36 @@
 # Release notes
 
+## Next version
+
+### Firmware: V5.12
+
+**Firmware > Burn v5.12 Application Firmware** installs a newer version, as for the
+earlier ones. Both of these work on a real machine:
+
+- **An embroidery module with V3.01 firmware** is shown properly on the sewing
+  machine. With the V5 versions before this one the pictures of its designs, and
+  of those on its PC card, came out in strips, and the machine stopped.
+- **The computer gets the embroidery module** while the machine shows its sewing
+  stitches too, except while it is sewing. Before, the embroidery button had to be
+  pressed first.
+
+### Downloading the embroidery module's firmware at 19200 baud
+
+- Downloading the firmware of the embroidery module failed with "Command timeout"
+  when the connection was at 19200 baud. The sewing machine takes the module's
+  bytes in faster than it can pass them on at that rate, and loses some. The
+  program now goes to 57600 baud for the download and back again afterwards. This
+  has been tested with a simulated machine, and not yet on a real one. In older
+  versions, choose 57600 or 115200 baud before the download.
+
+### An embroidery module that is there, but "Not Attached"
+
+- While the sewing machine shows its sewing stitches it has put the embroidery
+  module away, and gives the computer no access to it. Its firmware has always
+  done so. The program said "Not Attached", as if there were no module. It now says
+  to press the embroidery button on the machine and connect again. It can tell on
+  machines with V3.01 or V5 firmware.
+
 ## v0.0.13
 
 ### Self-update on Linux

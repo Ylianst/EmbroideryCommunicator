@@ -18,6 +18,7 @@ import '../protocol/application_burner.dart';
 import '../protocol/command_result.dart';
 import '../protocol/firmware_transfer.dart';
 import '../protocol/machine_controller.dart';
+import '../protocol/protocol_engine.dart';
 import '../protocol/protocol_timing.dart';
 import '../protocol/relay/relay_connection.dart';
 import '../protocol/relay/relay_engine.dart';
@@ -73,12 +74,23 @@ const List<int> _connectBauds = [19200, 57600, 115200, 4800];
 /// the rate that has been proven on a real one; a full block takes 0.13 s.
 const int _sewingBaud = 19200;
 
+/// The slowest rate a 256 byte page of the embroidery module comes through at.
+/// The sewing machine passes the module's bytes on, and takes them in at 57600
+/// baud whatever the rate to the computer is. It can keep only 111 that it has
+/// not passed on yet, so at 19200 a page loses some in the middle. The 32 byte
+/// reads fit, but those don't show 0x204000-0x207FFF.
+const int _modulePageBaud = 57600;
+
 /// Immutable snapshot of the machine session for the UI.
 class MachineSessionState {
   final ConnectionState status;
   final String? message;
   final FirmwareInfo? sewing;
   final FirmwareInfo? module;
+
+  /// There is a module, but the sewing machine shows its sewing screens and
+  /// gives no access to it until the embroidery key is pressed.
+  final bool modulePutAway;
   final List<EmbroideryFile> moduleFiles;
   final List<EmbroideryFile> pcCardFiles;
   final bool busy;
@@ -91,6 +103,7 @@ class MachineSessionState {
     this.message,
     this.sewing,
     this.module,
+    this.modulePutAway = false,
     this.moduleFiles = const [],
     this.pcCardFiles = const [],
     this.busy = false,
@@ -106,6 +119,7 @@ class MachineSessionState {
     String? message,
     FirmwareInfo? sewing,
     FirmwareInfo? module,
+    bool? modulePutAway,
     List<EmbroideryFile>? moduleFiles,
     List<EmbroideryFile>? pcCardFiles,
     bool? busy,
@@ -116,6 +130,7 @@ class MachineSessionState {
       message: message ?? this.message,
       sewing: sewing ?? this.sewing,
       module: module ?? this.module,
+      modulePutAway: modulePutAway ?? this.modulePutAway,
       moduleFiles: moduleFiles ?? this.moduleFiles,
       pcCardFiles: pcCardFiles ?? this.pcCardFiles,
       busy: busy ?? this.busy,
@@ -443,6 +458,7 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     state = state.copyWith(
       sewing: firmware?.sewingMachine,
       module: firmware?.embroideryModule,
+      modulePutAway: firmware?.modulePutAway ?? false,
     );
 
     // Publish each file as it arrives so names and thumbnails appear
@@ -857,19 +873,40 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     final wasRecording = log.recordEvents;
     log.recordEvents = false;
     var result = CommandResult.failure(_l10n.firmwareIncomplete);
+    final rate = state.baudRate;
+    final tooSlow =
+        operation == FirmwareOperation.download &&
+        target == SessionMode.embroideryModule &&
+        rate != null &&
+        rate < _modulePageBaud;
     try {
-      result = await transfer.run(
-        image: image,
-        candidates: candidates,
-        target: target,
-        operation: operation,
-        fastModuleSession: (state.baudRate ?? 0) > 19200,
-        progress: progress,
-        cancelled: () => _firmwareCancelled,
-      );
+      if (tooSlow && !await _moveFirmwareTo(engine, _modulePageBaud)) {
+        result = CommandResult.failure(
+          _l10n.modulePagesNeedBaud('$_modulePageBaud'),
+        );
+      } else {
+        result = await transfer.run(
+          image: image,
+          candidates: candidates,
+          target: target,
+          operation: operation,
+          fastModuleSession: (state.baudRate ?? 0) > 19200,
+          progress: progress,
+          cancelled: () => _firmwareCancelled,
+        );
+      }
     } catch (error) {
       result = CommandResult.failure(_l10n.firmwareOperationError('$error'));
     } finally {
+      if (tooSlow && state.baudRate != rate) {
+        // What was read is good either way. If the machine will not go back,
+        // the link stays up at the faster rate.
+        try {
+          await _moveFirmwareTo(engine, rate);
+        } catch (_) {
+          // The port has gone; the next command will say so.
+        }
+      }
       if (transfer.requiresPowerCycle) {
         try {
           await _teardown(propagateErrors: true);
@@ -1231,6 +1268,15 @@ class MachineSessionNotifier extends Notifier<MachineSessionState> {
     if (ref.mounted) state = state.copyWith(baudRate: baud);
     // The handshake at the new rate leaves the module on the line.
     return _settle(engine);
+  }
+
+  /// [_moveTo] for either kind of connection.
+  Future<bool> _moveFirmwareTo(ProtocolEngine engine, int baud) async {
+    if (engine is SerialProtocolEngine) return _moveTo(engine, baud);
+    if (engine is! RelayEngine || !engine.supportsBaudChange) return false;
+    if (!(await engine.changeBaudRate(baud)).success) return false;
+    state = state.copyWith(baudRate: baud);
+    return true;
   }
 
   /// Disconnects and releases resources.
