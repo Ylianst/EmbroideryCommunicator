@@ -1021,7 +1021,7 @@
     }
   },
   "remoteScaleLabel": "Scale:",
-  "remoteNoDesign": "Add a PES, EXP, DST or JEF file to begin",
+  "remoteNoDesign": "Add a PES, EXP, DST, JEF, VP3 or XXX file to begin",
   "remoteOutside": "{name} goes over the edge of this hoop",
   "@remoteOutside": {
     "placeholders": {
@@ -1108,7 +1108,7 @@
       }
     }
   },
-  "remoteUnknownFile": "{name} is not a PES, EXP, DST or JEF file",
+  "remoteUnknownFile": "{name} is not a PES, EXP, DST, JEF, VP3 or XXX file",
   "@remoteUnknownFile": {
     "placeholders": {
       "name": {
@@ -1142,6 +1142,22 @@
   },
   "remoteNotJef": "{name} is not a JEF file this can read",
   "@remoteNotJef": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteNotVp3": "{name} is not a VP3 file this can read",
+  "@remoteNotVp3": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "remoteNotXxx": "{name} is not an XXX file this can read",
+  "@remoteNotXxx": {
     "placeholders": {
       "name": {
         "type": "String"

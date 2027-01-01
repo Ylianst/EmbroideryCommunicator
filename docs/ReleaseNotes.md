@@ -1,5 +1,22 @@
 # Release notes
 
+## Next version
+
+### Embroidery: VP3 and XXX files
+
+Remote Control Embroidery now adds, and saves, Husqvarna Viking and Pfaff VP3 files
+and Singer XXX files, and the **Text** tab saves them. Both keep the colours of the
+threads, and a VP3 also their names.
+
+- Where the hoop only travels a short way, a VP3 doesn't say so. It is shown and
+  sewn as a stitch.
+- Some designs with more than 15 threads come as two XXX files. Each ends with two
+  stitches at opposite corners of the whole design, which are left out here: they
+  would lay a thread across it. So the two parts don't line up by themselves. If
+  there is another format with the design in one piece, use that.
+- XXX files are saved in one piece, however many threads there are. No file seen
+  from elsewhere has more than 15, so a Singer machine may not take one that does.
+
 ## v0.0.14
 
 ### Firmware: V5.12

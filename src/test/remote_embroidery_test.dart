@@ -164,6 +164,10 @@ void main() {
       expect(state().message, 'L.dst is not a DST file');
       notifier.addFile(_exp, 'L.JEF');
       expect(state().message, 'L.JEF is not a JEF file this can read');
+      notifier.addFile(_exp, 'L.vp3');
+      expect(state().message, 'L.vp3 is not a VP3 file this can read');
+      notifier.addFile(_exp, 'L.xxx');
+      expect(state().message, 'L.xxx is not an XXX file this can read');
       expect(names(), ['L.exp']);
       notifier.rotate(1);
       expect(state().message, isNull);
@@ -180,15 +184,20 @@ void main() {
       final design = DesignFormat.pes.read(_pes, 'x');
       notifier
         ..addFile(DesignFormat.dst.write(design), 'e.dst')
-        ..addFile(DesignFormat.jef.write(design), 'f.JEF');
+        ..addFile(DesignFormat.jef.write(design), 'f.JEF')
+        ..addFile(DesignFormat.vp3.write(design), 'g.VP3')
+        ..addFile(DesignFormat.xxx.write(design), 'h.xxx');
       expect(state().message, isNull);
-      expect(names().skip(4), ['e.dst', 'f.JEF']);
-      for (final name in ['e.vp3', 'pes.', 'exp', 'f']) {
+      expect(names().skip(4), ['e.dst', 'f.JEF', 'g.VP3', 'h.xxx']);
+      for (final name in ['e.hus', 'pes.', 'exp', 'f']) {
         notifier.addFile(_exp, name);
-        expect(state().message, '$name is not a PES, EXP, DST or JEF file');
+        expect(
+          state().message,
+          '$name is not a PES, EXP, DST, JEF, VP3 or XXX file',
+        );
         expect(state().failed, isTrue);
       }
-      expect(state().patterns, hasLength(6));
+      expect(state().patterns, hasLength(8));
     });
 
     test('the buttons change the selected pattern and no other', () {

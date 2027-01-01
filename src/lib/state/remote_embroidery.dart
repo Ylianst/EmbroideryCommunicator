@@ -349,6 +349,8 @@ class RemoteEmbroideryNotifier extends Notifier<RemoteEmbroideryState> {
           DesignError.notPes => _l10n.remoteNotPes(name),
           DesignError.notDst => _l10n.remoteNotDst(name),
           DesignError.notJef => _l10n.remoteNotJef(name),
+          DesignError.notVp3 => _l10n.remoteNotVp3(name),
+          DesignError.notXxx => _l10n.remoteNotXxx(name),
           DesignError.cutShort => _l10n.remoteCutShort(name),
           DesignError.noStitches => _l10n.remoteNoStitches(name),
         },

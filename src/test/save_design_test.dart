@@ -91,6 +91,28 @@ void main() {
       expect(again.shownColors[1], const Color(0xFFE3311F));
     });
 
+    test('has the colours as they look in a VP3 and an XXX', () {
+      final design = SewingDesign(
+        'c',
+        const [
+          [NeedlePoint(0, 0), NeedlePoint(9, 9)],
+          [NeedlePoint(0, 9), NeedlePoint(9, 0)],
+          [NeedlePoint(5, 9), NeedlePoint(5, 0)],
+        ],
+        colors: const [20, null, 5],
+        threadNames: const ['Grün', null, null],
+        shownColors: const [Color(0xFF123456), null, null],
+      );
+      const shown = [Color(0xFF123456), Color(0xFFED171F), Color(0xFFED171F)];
+      final vp3 = DesignFormat.vp3.read(DesignFormat.vp3.write(design), 'x');
+      expect(vp3.shownColors, shown);
+      expect(vp3.threadNames, ['Grün', null, null]);
+      final xxx = DesignFormat.xxx.read(DesignFormat.xxx.write(design), 'x');
+      expect(xxx.shownColors, shown);
+      expect(xxx.threadNames, [null, null, null]);
+      expect(xxx.colors.skip(1), [5, 5]);
+    });
+
     test('has no colours in a DST', () {
       final again = DesignFormat.dst.read(
         DesignFormat.dst.write(everyStep()),
@@ -195,6 +217,212 @@ void main() {
       () => DesignFormat.dst.read(dst.sublist(0, 512), 'x'),
       fails(DesignError.noStitches),
     );
+  });
+
+  Matcher failsWith(DesignError error) => throwsA(
+    isA<DesignFormatException>().having((e) => e.error, 'error', error),
+  );
+
+  test('a VP3 has its blocks, and its size in thousandths', () {
+    final data = DesignFormat.vp3.write(small);
+    final view = ByteData.sublistView(data);
+    expect(String.fromCharCodes(data, 0, 6), '%vsm%\x00');
+    // Each block says how far it is to its end, which is the file's too.
+    final file = 8 + view.getUint16(6);
+    expect(data.sublist(file, file + 3), [0, 2, 0]);
+    expect(file + 7 + view.getUint32(file + 3), data.length);
+    expect(
+      [for (var i = 0; i < 4; i++) view.getInt32(file + 9 + 4 * i)],
+      [10000, 5000, -10000, -5000],
+      reason: 'right, top, left, bottom',
+    );
+    final design = file + 9 + 16 + 9;
+    expect(data.sublist(design, design + 3), [0, 3, 0]);
+    expect(design + 7 + view.getUint32(design + 3), data.length);
+  });
+
+  test('a VP3 by another program is read', () {
+    List<int> u16(int v) => [v >> 8 & 0xFF, v & 0xFF];
+    List<int> u32(int v) => [...u16(v >> 16), ...u16(v)];
+    List<int> text(String s) => [...u16(s.length), ...s.codeUnits];
+    List<int> block(int kind, List<int> inside) => [
+      0,
+      kind,
+      0,
+      ...u32(inside.length),
+      ...inside,
+    ];
+    List<int> thread((int, int) from, List<int> look, List<int> stitches) =>
+        block(5, [
+          ...u32(from.$1),
+          ...u32(from.$2),
+          ...look,
+          ...u32(0),
+          ...u32(0),
+          ...block(1, [0x0A, 0xF6, 0, ...stitches]),
+          0,
+        ]);
+    final data = Uint8List.fromList([
+      ...'%vsm%\x00'.codeUnits,
+      ...text('me'),
+      ...block(2, [
+        ...text('notes'),
+        ...List.filled(25, 0),
+        ...block(3, [
+          ...u32(1000), // the middle, 1 mm right and 2 mm up
+          ...u32(2000),
+          ...List.filled(27, 0),
+          ...text(''),
+          ...List.filled(24, 0),
+          ...text('me'),
+          ...u16(2),
+          // Two colours in one thread, with no name; a long step, a trim.
+          ...thread(
+            (500, -500),
+            [
+              2, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0xFF, 0, 0, 0, 0, 5, 40, //
+              ...text('1037'), ...text(''), ...text('Sulky'),
+            ],
+            [
+              1, 2, 0x80, 1, ...u16(300), ...u16(-200), 0x80, 2, //
+              0xFF, 0xFE, 0x80, 3, 3, 0, 0x80, 3,
+            ],
+          ),
+          // It starts where it says, not where the one before it stopped.
+          ...thread(
+            (0, 0),
+            [
+              1, 0, 1, 2, 3, 0, 0, 0, 5, 40, //
+              ...text(''), ...text('Sky'), ...text('Sulky'),
+            ],
+            [0, 0, 5, 5],
+          ),
+        ]),
+      ]),
+    ]);
+    final design = DesignFormat.vp3.read(data, 'x');
+    expect(
+      [
+        for (final t in design.threads)
+          [for (final p in t) (p.x, p.y, p.afterMove)],
+      ],
+      [
+        [(16, 13, true), (316, 213, true), (315, 215, false), (318, 215, true)],
+        [(10, 20, true), (15, 15, false)],
+      ],
+    );
+    expect(design.threadNames, ['Sulky 1037', 'Sky']);
+    expect(design.shownColors, const [Color(0xFFFF0000), Color(0xFF010203)]);
+  });
+
+  test('an XXX has the header other programs look for', () {
+    final data = DesignFormat.xxx.write(small);
+    final view = ByteData.sublistView(data);
+    int u32(int at) => view.getUint32(at, Endian.little);
+    final end = u32(0xFC);
+    expect(u32(0x27), 2, reason: 'threads');
+    expect(
+      [for (var at = 0x2D; at < 0x35; at += 2) view.getInt16(at, Endian.little)],
+      [200, 100, -100, 0],
+      reason: 'its size, and where it ends',
+    );
+    expect(data.sublist(end, end + 6), [0x7F, 0x7F, 3, 0x14, 0, 0]);
+    expect(data.length, end + 6 + 22 * 4 + 2);
+  });
+
+  /// An XXX with these stitches and one thread.
+  Uint8List xxx(List<int> stitches) => Uint8List.fromList([
+    ...List.filled(0x27, 0),
+    1,
+    ...List.filled(0xFC - 0x28, 0),
+    0,
+    1,
+    0,
+    0,
+    ...stitches,
+    0x7F, 0x7F, 3, 0x14, 0, 0, 0, 1, 2, 3,
+  ]);
+
+  test('an XXX tells a long stitch from a long move', () {
+    final design = DesignFormat.xxx.read(
+      xxx([
+        0, 0, 0x7D, 125, 0, 0xFE, 0xFF, 0x7E, 0x2C, 1, 0, 0, 1, 1, //
+        0x7F, 1, 9, 0, 1, 1, 0x7F, 3, 0, 0, 1, 1,
+      ]),
+      'x',
+    );
+    expect(
+      [for (final p in design.threads.single) (p.x, p.y, p.afterMove)],
+      [
+        (0, 0, false),
+        (125, -2, false),
+        (426, -1, true),
+        (436, 0, true),
+        (437, 1, true),
+      ],
+    );
+    expect(design.shownColors, const [Color(0xFF010203)]);
+  });
+
+  test('an XXX that is part of a design is read without the corners', () {
+    List<int> long(int x, int y) => [
+      0x7D, x & 0xFF, x >> 8 & 0xFF, y & 0xFF, y >> 8 & 0xFF, //
+    ];
+    const body = [10, 10, 10, 0];
+    final half = DesignFormat.xxx.read(
+      xxx([...body, ...long(-520, 390), ...long(1001, -800)]),
+      'x',
+    );
+    expect(places(half), [
+      [(10, 10), (20, 10)],
+    ]);
+    // Two long stitches anywhere else are part of it.
+    for (final other in [
+      [...body, ...long(-520, 390), ...long(900, -800)],
+      [...body, ...long(-520, 390), ...long(1001, -800), 1, 1],
+      [...long(600, 0), ...long(-620, 400), ...long(520, -800)],
+    ]) {
+      final design = DesignFormat.xxx.read(xxx(other), 'x');
+      expect(design.bounds.width, greaterThan(300));
+    }
+  });
+
+  test('what is not a VP3 or an XXX, or is cut short, is said to be', () {
+    final vp3 = DesignFormat.vp3.write(small);
+    final xxx = DesignFormat.xxx.write(small);
+    final others = [
+      Uint8List(0),
+      for (final f in [DesignFormat.pes, DesignFormat.dst, DesignFormat.jef])
+        f.write(small),
+    ];
+    for (final data in [...others, xxx]) {
+      expect(
+        () => DesignFormat.vp3.read(data, 'x'),
+        failsWith(DesignError.notVp3),
+      );
+    }
+    for (final data in [...others, vp3, Uint8List(600)]) {
+      expect(
+        () => DesignFormat.xxx.read(data, 'x'),
+        failsWith(DesignError.notXxx),
+      );
+    }
+    for (var n = 6; n < vp3.length; n++) {
+      expect(
+        () => DesignFormat.vp3.read(vp3.sublist(0, n), 'x'),
+        failsWith(DesignError.cutShort),
+      );
+    }
+    final end = ByteData.sublistView(xxx).getUint32(0xFC, Endian.little);
+    for (var n = 0x100; n < end + 4; n++) {
+      expect(
+        () => DesignFormat.xxx.read(xxx.sublist(0, n), 'x'),
+        failsWith(DesignError.cutShort),
+      );
+    }
+    // Without its colours it can still be sewn.
+    final plain = DesignFormat.xxx.read(xxx.sublist(0, end + 4), 'x');
+    expect(plain.shownColors, [null, null]);
   });
 
   test('names get the extension of the format', () {

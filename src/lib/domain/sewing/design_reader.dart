@@ -6,7 +6,16 @@ import 'jef_threads.dart';
 import 'sewing_design.dart';
 
 /// Why a design file could not be read.
-enum DesignError { notExp, notPes, notDst, notJef, cutShort, noStitches }
+enum DesignError {
+  notExp,
+  notPes,
+  notDst,
+  notJef,
+  notVp3,
+  notXxx,
+  cutShort,
+  noStitches,
+}
 
 class DesignFormatException implements Exception {
   final DesignError error;
@@ -31,6 +40,12 @@ class _Builder {
     _moved = true;
   }
 
+  void moveTo(double toX, double toY) {
+    x = toX;
+    y = toY;
+    _moved = true;
+  }
+
   void stitch(int dx, int dy) {
     x += dx;
     y += dy;
@@ -41,6 +56,24 @@ class _Builder {
   void nextThread() {
     threads.add([]);
     _moved = true;
+  }
+
+  /// Takes the last two stitches out again if they are opposite corners of a
+  /// box round 0,0 that all the others are in.
+  void dropCorners() {
+    final thread = threads.last;
+    if (thread.length < 2) return;
+    final [a, b] = thread.sublist(thread.length - 2);
+    final halfWidth = (a.x - b.x).abs() / 2;
+    final halfHeight = (a.y - b.y).abs() / 2;
+    // The middle is half a step out if the size is an odd number of them.
+    bool inside(NeedlePoint p) =>
+        p.x.abs() <= halfWidth + 1 && p.y.abs() <= halfHeight + 1;
+    if ((a.x + b.x).abs() <= 1 &&
+        (a.y + b.y).abs() <= 1 &&
+        threads.every((t) => t.every(inside))) {
+      thread.length -= 2;
+    }
   }
 
   SewingDesign build(
@@ -255,6 +288,226 @@ SewingDesign readJefDesign(Uint8List data, String name) {
   );
 }
 
+/// Text in a file that doesn't say how it is encoded, without what can't be
+/// shown.
+String _text(Uint8List raw) {
+  String decoded;
+  try {
+    decoded = utf8.decode(raw);
+  } on FormatException {
+    decoded = latin1.decode(raw);
+  }
+  return decoded.runes
+      .where((c) => c >= 0x20 && c != 0x7F)
+      .map(String.fromCharCode)
+      .join()
+      .trim();
+}
+
+/// Reads a Husqvarna Viking and Pfaff .VP3 file: a block for the file, in it
+/// one for the design, in it one for each thread with its colour, name, maker
+/// and number, and in that its stitches. All numbers are big-endian. Places
+/// are in 0.001 mm, +y upwards, and steps in 0.1 mm, +y downwards.
+///
+/// A step is a pair of signed bytes. 0x80 introduces a control pair: 03 trims,
+/// and after 01 comes a step of 16 bits each way and 80 02. There is no code
+/// for a move without a stitch. In files that are also there in other formats
+/// those have a move at every 80 01, so that is taken for one.
+SewingDesign readVp3Design(Uint8List data, String name) {
+  const magic = '%vsm%\x00';
+  if (data.length < magic.length ||
+      String.fromCharCodes(data, 0, magic.length) != magic) {
+    throw const DesignFormatException(DesignError.notVp3);
+  }
+  final view = ByteData.sublistView(data);
+  var at = magic.length;
+  // Where the next [n] bytes are, which are then behind.
+  int take(int n) {
+    if (at + n > data.length) {
+      throw const DesignFormatException(DesignError.cutShort);
+    }
+    at += n;
+    return at - n;
+  }
+
+  int u8() => data[take(1)];
+  int u16() => view.getUint16(take(2));
+  int s32() => view.getInt32(take(4));
+  Uint8List bytes() {
+    final n = u16();
+    final from = take(n);
+    return Uint8List.sublistView(data, from, from + n);
+  }
+
+  // A block's three bytes of [kind], and then where it ends.
+  int block(int kind) {
+    final from = take(3);
+    if (data[from] != 0 || data[from + 1] != kind || data[from + 2] != 0) {
+      throw const DesignFormatException(DesignError.notVp3);
+    }
+    final length = view.getUint32(take(4));
+    if (at + length > data.length) {
+      throw const DesignFormatException(DesignError.cutShort);
+    }
+    return at + length;
+  }
+
+  bytes(); // what wrote it
+  block(2);
+  bytes(); // notes
+  take(25); // how far it goes each way, and how much there is in it
+  block(3);
+  final middleX = s32();
+  final middleY = s32();
+  take(27); // its size
+  bytes(); // notes
+  take(24);
+  bytes(); // what wrote it, again
+  final count = u16();
+
+  final out = _Builder();
+  final names = <String?>[];
+  final colors = <Color>[];
+  for (var t = 0; t < count; t++) {
+    final end = block(5);
+    if (t > 0) out.nextThread();
+    final startX = s32();
+    final startY = s32();
+    out.moveTo((middleX + startX) / 100, (middleY + startY) / 100);
+
+    // A thread of several colours is shown in its first.
+    final parts = u8();
+    take(1);
+    var rgb = 0;
+    for (var i = 0; i < parts; i++) {
+      final from = take(6);
+      if (i == 0) rgb = view.getUint32(from) >> 8;
+    }
+    take(2); // what it is made of, and how thick
+    final number = _text(bytes());
+    final title = _text(bytes());
+    final maker = '${_text(bytes())} $number'.trim();
+    names.add(
+      title.isNotEmpty
+          ? title
+          : maker.isNotEmpty
+          ? maker
+          : null,
+    );
+    colors.add(Color(0xFF000000 | rgb));
+
+    take(8); // how far it is from the first stitch to the last
+    final stitchesEnd = block(1);
+    take(3);
+    while (at + 1 < stitchesEnd) {
+      final a = u8();
+      final b = u8();
+      if (a != 0x80) {
+        out.stitch(_signed(a), -_signed(b));
+      } else if (b == 0x01) {
+        final from = take(6);
+        out
+          ..move(view.getInt16(from), -view.getInt16(from + 2))
+          ..stitch(0, 0);
+      } else if (b == 0x03) {
+        out.move(0, 0);
+      } else if (b != 0x02) {
+        throw const DesignFormatException(DesignError.notVp3);
+      }
+    }
+    at = end;
+  }
+  return out.build(
+    name,
+    colors: [for (final c in colors) SewingDesign.nearestPaletteColor(c)],
+    threadNames: names,
+    shownColors: colors,
+  );
+}
+
+/// Reads a Singer .XXX file: 256 bytes of header, signed pairs in 0.1 mm, +y
+/// upwards, and then the colours of the threads.
+///
+/// 0x7D is a stitch and 0x7E a move of 16 bits each way, little-endian. 0x7F
+/// introduces a control pair, and a pair that belongs to it: 01 moves without
+/// a stitch, 03 trims, 08 and 0A to 17 change the thread, 7F and 18 are the
+/// end.
+///
+/// A design that was split over two files ends in both with two 0x7D to
+/// opposite corners of the whole of it. They are left out: sewn, they would
+/// lay a thread across the cloth.
+SewingDesign readXxxDesign(Uint8List data, String name) {
+  const header = 0x100;
+  const unused = 0x17; // bytes at the start that are always 0
+  if (data.length < header || data.take(unused).any((b) => b != 0)) {
+    throw const DesignFormatException(DesignError.notXxx);
+  }
+  final view = ByteData.sublistView(data);
+  final count = view.getUint16(0x27, Endian.little);
+  if (view.getUint32(0xFC, Endian.little) < header) {
+    throw const DesignFormatException(DesignError.notXxx);
+  }
+  final out = _Builder();
+  var i = header;
+  // Where the next [n] bytes are, which are then behind.
+  int take(int n) {
+    if (i + n > data.length) {
+      throw const DesignFormatException(DesignError.cutShort);
+    }
+    i += n;
+    return i - n;
+  }
+
+  var longAtEnd = 0;
+  var ended = false;
+  while (!ended) {
+    final a = data[take(1)];
+    if (a == 0x7D) {
+      longAtEnd++;
+    } else if (a != 0x7F || i >= data.length || data[i] != 0x7F) {
+      longAtEnd = 0;
+    }
+    if (a == 0x7D || a == 0x7E) {
+      final from = take(4);
+      final dx = view.getInt16(from, Endian.little);
+      final dy = view.getInt16(from + 2, Endian.little);
+      a == 0x7D ? out.stitch(dx, dy) : out.move(dx, dy);
+      continue;
+    }
+    final b = data[take(1)];
+    if (a != 0x7F) {
+      out.stitch(_signed(a), _signed(b));
+      continue;
+    }
+    final from = take(2);
+    final dx = _signed(data[from]);
+    final dy = _signed(data[from + 1]);
+    switch (b) {
+      case 0x7F || 0x18:
+        ended = true;
+      case 0x01 || 0x03:
+        out.move(dx, dy);
+      case 0x08 || >= 0x0A && <= 0x17:
+        out
+          ..nextThread()
+          ..move(dx, dy);
+      default:
+        throw const DesignFormatException(DesignError.notXxx);
+    }
+  }
+  if (longAtEnd == 2) out.dropCorners();
+  i += 2;
+  final colors = [
+    for (var t = 0; t < count && i + 4 <= data.length; t++, i += 4)
+      Color(0xFF000000 | view.getUint32(i) & 0xFFFFFF),
+  ];
+  return out.build(
+    name,
+    colors: [for (final c in colors) SewingDesign.nearestPaletteColor(c)],
+    shownColors: colors,
+  );
+}
+
 /// For each version of .PES that lists its threads: the bytes before the
 /// hoop's name (null: it has none), before the picture's file name, and after
 /// it. Versions before 5 have no list.
@@ -288,20 +541,7 @@ List<_PesThread> _pesThreads(Uint8List data, int pec) {
   }
 
   int u16() => ByteData.sublistView(take(2)).getUint16(0, Endian.little);
-  String text() {
-    final raw = take(take(1)[0]);
-    String decoded;
-    try {
-      decoded = utf8.decode(raw);
-    } on FormatException {
-      decoded = latin1.decode(raw);
-    }
-    return decoded.runes
-        .where((c) => c >= 0x20 && c != 0x7F)
-        .map(String.fromCharCode)
-        .join()
-        .trim();
-  }
+  String text() => _text(take(take(1)[0]));
 
   try {
     for (var i = 0; i < 5; i++) {

@@ -10,7 +10,9 @@ enum DesignFormat {
   pes(readPesDesign, writePesDesign),
   exp(readExpDesign, writeExpDesign),
   dst(readDstDesign, writeDstDesign),
-  jef(readJefDesign, writeJefDesign);
+  jef(readJefDesign, writeJefDesign),
+  vp3(readVp3Design, writeVp3Design),
+  xxx(readXxxDesign, writeXxxDesign);
 
   const DesignFormat(this.read, this.write);
 

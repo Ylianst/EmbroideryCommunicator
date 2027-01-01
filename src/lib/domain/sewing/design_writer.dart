@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -252,6 +253,195 @@ Uint8List writeJefDesign(SewingDesign design) {
   return out.takeBytes();
 }
 
+/// What thread [i] of [design] looks like, in the colour it has or the one it
+/// is drawn in, as red, green and blue.
+int _rgb(SewingDesign design, int i) =>
+    (design.shownColors[i] ?? SewingDesign.paletteColor(design.colorOf(i)))
+        .toARGB32() &
+    0xFFFFFF;
+
+/// Writes a Husqvarna Viking and Pfaff .VP3 file, as `readVp3Design` reads it,
+/// with the middle of the design at 0,0. Every move, and every stitch over
+/// 12.7 mm, is one long step.
+Uint8List writeVp3Design(SewingDesign design) {
+  const limit = 127; // -128 is the byte that introduces a control pair
+  const writer = 'Produced by     Software Ltd';
+  final placed = design.placed();
+  final box = placed.bounds;
+  final left = box.left.round();
+  final right = box.right.round();
+  final bottom = box.top.round(); // of a Rect: the smallest y
+  final top = box.bottom.round();
+
+  void place(_Bytes out, int v) => out.u32be(v * 100);
+  void wide(_Bytes out, String s) {
+    out.u16be(2 * s.length);
+    s.codeUnits.forEach(out.u16be);
+  }
+
+  void narrow(_Bytes out, String s) {
+    final bytes = utf8.encode(s);
+    out
+      ..u16be(bytes.length)
+      ..add(bytes);
+  }
+
+  void block(_Bytes out, int kind, _Bytes content) {
+    final bytes = content.takeBytes();
+    out
+      ..add([0, kind, 0])
+      ..u32be(bytes.length)
+      ..add(bytes);
+  }
+
+  final threads = _Bytes();
+  var x = 0;
+  var y = 0;
+  for (final (i, thread) in placed.threads.indexed) {
+    final startX = x;
+    final startY = y;
+    final stitches = _Bytes()..add([0x0A, 0xF6, 0x00]);
+    for (final (n, p) in thread.indexed) {
+      final dx = p.x.round() - x;
+      final dy = y - p.y.round();
+      x += dx;
+      y -= dy;
+      if (n == 0 || p.afterMove || dx.abs() > limit || dy.abs() > limit) {
+        stitches
+          ..add([0x80, 0x01])
+          ..u16be(dx)
+          ..u16be(dy)
+          ..add([0x80, 0x02]);
+      } else {
+        stitches
+          ..u8(dx)
+          ..u8(dy);
+      }
+    }
+    final content = _Bytes();
+    place(content, startX);
+    place(content, startY);
+    final rgb = _rgb(placed, i);
+    content
+      ..add([1, 0]) // colours, and how they run into each other
+      ..add([rgb >> 16, rgb >> 8 & 0xFF, rgb & 0xFF, 0, 0, 0])
+      ..add([5, 40]); // rayon, 40 weight
+    narrow(content, '');
+    narrow(content, placed.threadNames[i] ?? '');
+    narrow(content, '');
+    place(content, x - startX);
+    place(content, y - startY);
+    block(content, 1, stitches);
+    content.u8(0);
+    block(threads, 5, content);
+  }
+
+  final inner = _Bytes()
+    ..u32be(0) // the middle
+    ..u32be(0)
+    ..add([0, 0, 0]);
+  for (final v in [left, right, bottom, top, right - left, top - bottom]) {
+    place(inner, v);
+  }
+  wide(inner, '');
+  inner.add([0x64, 0x64]);
+  for (final v in [0x1000, 0, 0, 0x1000]) {
+    inner.u32be(v);
+  }
+  inner
+    ..text('xxPP')
+    ..add([1, 0]);
+  wide(inner, writer);
+  inner
+    ..u16be(placed.threads.length)
+    ..add(threads.takeBytes());
+
+  final outer = _Bytes();
+  wide(outer, '');
+  for (final v in [right, top, left, bottom]) {
+    place(outer, v);
+  }
+  outer
+    ..u32be(placed.stitchCount)
+    ..u8(0)
+    ..u8(placed.threads.length)
+    ..add([0x0C, 0, 1]);
+  block(outer, 3, inner);
+
+  final out = _Bytes()..text('%vsm%\x00');
+  wide(out, writer);
+  block(out, 2, outer);
+  return out.takeBytes();
+}
+
+/// Writes a Singer .XXX file, as `readXxxDesign` reads it, with the middle of
+/// the design at 0,0. It has the colours of the threads and not their names.
+Uint8List writeXxxDesign(SewingDesign design) {
+  const limit = 120; // the bytes from 0x7D on introduce something else
+  const colorSlots = 22;
+  final placed = design.placed();
+  final body = _Bytes();
+  var records = 0;
+  void record(int dx, int dy, {bool move = false}) {
+    final short = dx.abs() <= limit && dy.abs() <= limit;
+    if (!short) {
+      body
+        ..u8(move ? 0x7E : 0x7D)
+        ..u16(dx)
+        ..u16(dy);
+    } else {
+      if (move) body.add([0x7F, 0x01]);
+      body
+        ..u8(dx)
+        ..u8(dy);
+    }
+    records++;
+  }
+
+  var x = 0;
+  var y = 0;
+  for (final (i, thread) in placed.threads.indexed) {
+    if (i > 0) {
+      body.add([0x7F, 0x08, 0, 0]);
+      records++;
+    }
+    for (final (n, p) in thread.indexed) {
+      final dx = p.x.round() - x;
+      final dy = p.y.round() - y;
+      x += dx;
+      y += dy;
+      if (n == 0 || p.afterMove) {
+        if (dx != 0 || dy != 0) record(dx, dy, move: true);
+        record(0, 0);
+      } else {
+        record(dx, dy);
+      }
+    }
+  }
+  final stitches = body.takeBytes();
+
+  final box = placed.bounds;
+  final out = _Bytes()
+    ..add(Uint8List(0x17))
+    ..u32(records)
+    ..add(Uint8List(0x0C))
+    ..u32(placed.threads.length)
+    ..u16(0)
+    ..u16(box.width.round())
+    ..u16(box.height.round())
+    ..u16(x) // where it ends
+    ..u16(y)
+    ..add(Uint8List(0xFC - 0x35))
+    ..u32(0x100 + stitches.length)
+    ..add(stitches)
+    ..add([0x7F, 0x7F, 0x03, 0x14, 0, 0]);
+  for (var i = 0; i < math.max(colorSlots, placed.threads.length); i++) {
+    out.u32be(i < placed.threads.length ? _rgb(placed, i) : 0xFFFFFF);
+  }
+  out.add([0, 1]);
+  return out.takeBytes();
+}
+
 /// The most threads a .PES file has room for.
 const int _maxPesThreads = 256;
 
@@ -301,6 +491,11 @@ class _Bytes {
   void u32(int v) {
     u16(v);
     u16(v >> 16);
+  }
+
+  void u32be(int v) {
+    u16be(v >> 16);
+    u16be(v);
   }
 
   void f32(double v) =>
