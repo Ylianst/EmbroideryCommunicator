@@ -20,8 +20,8 @@ earlier ones. Both of these work on a real machine:
   when the connection was at 19200 baud. The sewing machine takes the module's
   bytes in faster than it can pass them on at that rate, and loses some. The
   program now goes to 57600 baud for the download and back again afterwards. This
-  has been tested with a simulated machine, and not yet on a real one. In older
-  versions, choose 57600 or 115200 baud before the download.
+  works on a real machine. In older versions, choose 57600 or 115200 baud before
+  the download.
 
 ### An embroidery module that is there, but "Not Attached"
 
